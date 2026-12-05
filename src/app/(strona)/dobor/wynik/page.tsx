@@ -117,7 +117,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
             {inst ? (
               <div className="mt-3 flex items-center gap-3">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-granat text-plomien"><Ikona nazwa="narzedzia" /></span>
-                <div><p className="font-semibold">{inst.nazwa} {inst.demo && <Demo />}</p><p className="text-sm text-pomocniczy">{inst.miasto} · sprawdzony przez Piecomat</p></div>
+                <div><p className="font-semibold">{inst.nazwa} {inst.demo && <Demo />}</p><p className="text-sm text-pomocniczy">{inst.miasto ? `${inst.miasto} · ` : ""}sprawdzony przez Piecomat</p></div>
               </div>
             ) : (
               <p className="mt-2 text-sm text-pomocniczy">Dobierzemy instalatora ręcznie i oddzwonimy.</p>

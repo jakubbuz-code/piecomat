@@ -10,7 +10,7 @@ import { schematProfilu } from "@/lib/hurtownie/mapowanie";
 import { odrzucImport, powiazRecznie, przeliczImport, zatwierdzImport } from "@/lib/hurtownie/serwer";
 import { KLUCZ_VAT } from "@/lib/hurtownie/ceny";
 import { normalizujEan, normalizujKod, oczyscEan, parsujLiczbe, poprawnyEan, wariantyEan } from "@/lib/hurtownie/csv";
-import { polnocWarszawy } from "@/lib/strefa";
+import { polnocWarszawy } from "@/lib/strefaCzasowa";
 import type { StanCennika } from "@/components/panel/cenniki/FormularzStawek";
 
 const t = (f: FormData, k: string) => { const v = f.get(k); return typeof v === "string" ? v : ""; };

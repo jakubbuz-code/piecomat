@@ -10,7 +10,7 @@
  *  - zestaw bez montażu – kwalifikowalność według flagi w regule, domyślnie „nie”.
  */
 import { z } from "zod";
-import { dzienWarszawa } from "@/lib/strefa";
+import { dzienWarszawa } from "@/lib/strefaCzasowa";
 import { DO_WERYFIKACJI } from "@/lib/format";
 import type { TakNie } from "@/lib/typy";
 

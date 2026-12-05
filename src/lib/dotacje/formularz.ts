@@ -4,7 +4,7 @@
  */
 import { DaneRegulyDotacji, etykietyPoziomow, poziomy } from "./reguly";
 import { TrescRegulyAntysmogowej, paliwa } from "@/lib/antysmog/reguly";
-import { polnocWarszawy } from "@/lib/strefa";
+import { polnocWarszawy } from "@/lib/strefaCzasowa";
 
 type Pola = Record<string, string>;
 export type Wynik<T> = { ok: true; wartosc: T } | { ok: false; blad: string };

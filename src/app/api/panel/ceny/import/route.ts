@@ -3,7 +3,7 @@ import { z } from "zod";
 import { bazaDostepna } from "@/lib/db";
 import { pobierzSesje, sesjaWazna } from "@/lib/sesja";
 import { LIMIT_CENNIKA, wczytajCennik } from "@/lib/hurtownie/serwer";
-import { polnocWarszawy } from "@/lib/strefa";
+import { polnocWarszawy } from "@/lib/strefaCzasowa";
 
 export const dynamic = "force-dynamic";
 

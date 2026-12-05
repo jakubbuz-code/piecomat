@@ -5,7 +5,7 @@ import { budujRaport, dopasujWiersz, skrotRaportu, zbudujIndeks } from "./dopaso
 import { aktualneZakupy, cenaSprzedazy, doGrosza, vatZKonfiguracji, wybierzMarze, type WierszCeny, type WierszMarzy } from "./ceny";
 import { csvZamowienia, pozycjeZBom, sprawdzPrzejscie, sumaNetto } from "./zamowienia";
 import { WYCENA_PO_KONTAKCIE, kwota } from "@/lib/format";
-import { dzienWarszawa, polnocWarszawy } from "@/lib/strefa";
+import { dzienWarszawa, polnocWarszawy } from "@/lib/strefaCzasowa";
 
 // Kwoty, marże i stawki VAT w testach to wartości umowne (fikstury), nie dane rynkowe ani decyzje właściciela.
 const enc = (s: string) => new TextEncoder().encode(s);

@@ -4,7 +4,7 @@ import { bazaDostepna, db } from "@/lib/db";
 import { data, dataGodzina } from "@/lib/format";
 import { POLA_MAPOWANIA, type ProfilKolumn } from "@/lib/hurtownie/mapowanie";
 import { LIMIT_CENNIKA } from "@/lib/hurtownie/serwer";
-import { dzienWarszawa } from "@/lib/strefa";
+import { dzienWarszawa } from "@/lib/strefaCzasowa";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { Demo } from "@/components/ui/Odznaka";

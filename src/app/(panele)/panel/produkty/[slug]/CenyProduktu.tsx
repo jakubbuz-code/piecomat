@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { dataGodzina, kwota } from "@/lib/format";
 import { cenaProduktu } from "@/lib/hurtownie/serwer";
 import { kwotaDokladna, roznicaDoGrosza } from "@/lib/hurtownie/ceny";
-import { dzienWarszawa } from "@/lib/strefa";
+import { dzienWarszawa } from "@/lib/strefaCzasowa";
 import { Tabela } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { Demo } from "@/components/ui/Odznaka";

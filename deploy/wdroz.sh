@@ -11,8 +11,8 @@ sudo docker compose build < /dev/null
 sudo docker compose up -d < /dev/null
 sudo docker compose ps
 PORT="$(grep -E '^PORT_APLIKACJI=' .env | cut -d= -f2)"
-for i in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:${PORT:-3100}/api/zdrowie" > /dev/null; then echo "Piecomat działa (gałąź $GALAZ)."; exit 0; fi
+for i in $(seq 1 60); do  # aplikacja startuje kilkanaście sekund – próby po cichu
+  if curl -fs "http://127.0.0.1:${PORT:-3100}/api/zdrowie" > /dev/null 2>&1; then echo "Piecomat działa (gałąź $GALAZ)."; exit 0; fi
   sleep 2
 done
 echo "Aplikacja nie odpowiada – sprawdź: sudo docker compose logs aplikacja" >&2

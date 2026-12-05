@@ -1,5 +1,7 @@
 /**
- * Konfiguracja obliczeń edytowalna z panelu nadzoru (w fazie B w tabeli Konfiguracja).
+ * Pozostałe założenia porównań (ceny energii, horyzont, godziny call center).
+ * Współczynniki silnika doboru (W/m², ocieplenie, próg, godziny, paliwa, C.W.U.) są w tabeli Konfiguracja
+ * – definicje w src/lib/silnik/wspolczynniki.ts, edycja i zatwierdzanie w /panel/wspolczynniki.
  * Każda wartość ma źródło. „spec” = wartość orientacyjna wprost ze specyfikacji, do kalibracji przez nadzór.
  * „demo” = wartość pokazowa fazy A, NIE do użycia produkcyjnego. null = do uzupełnienia.
  */
@@ -17,25 +19,6 @@ export const przedzialyRokuBudowy = [
 export type PrzedzialRoku = (typeof przedzialyRokuBudowy)[number]["klucz"];
 
 export const konfiguracja = {
-  wskaznikiWm2: { wartosc: przedzialyRokuBudowy, zrodlo: "spec", opis: "Wskaźniki W/m² wg roku budowy (sekcja 7, orientacyjne, do kalibracji)" } as Wartosc<typeof przedzialyRokuBudowy>,
-  /** Położenie w przedziale W/m² wg ocieplenia: 1 = górna granica, 0 = dolna. */
-  pozycjaWPrzedziale: { wartosc: { brak: 1, czesciowe: 0.5, pelne: 0, nie_wiem: 0.5 }, zrodlo: "demo", opis: "Ocieplenie przesuwa wynik w przedziale roku budowy" } as Wartosc<Record<string, number>>,
-  progRozbieznosci: { wartosc: 0.25, zrodlo: "spec", opis: "Różnica metod powyżej progu → do weryfikacji (sekcja 7)" } as Wartosc<number>,
-  rownowazneGodziny: { wartosc: 2000, zrodlo: "demo", opis: "Równoważna liczba godzin pracy w roku" } as Wartosc<number | null>,
-  metrazDomyslny: { wartosc: 120, zrodlo: "demo", opis: "Metraż przy odpowiedzi „nie wiem”" } as Wartosc<number>,
-  paliwa: {
-    wartosc: {
-      wegiel: { etykieta: "węgiel / ekogroszek", jednostka: "t", kWhNaJednostke: 7000, sprawnoscStara: 0.6 },
-      pellet: { etykieta: "pellet", jednostka: "t", kWhNaJednostke: 4800, sprawnoscStara: 0.85 },
-      drewno: { etykieta: "drewno", jednostka: "mp", kWhNaJednostke: 1600, sprawnoscStara: 0.6 },
-      gaz: { etykieta: "gaz ziemny", jednostka: "m³", kWhNaJednostke: 10, sprawnoscStara: 0.85 },
-      olej: { etykieta: "olej opałowy", jednostka: "l", kWhNaJednostke: 10, sprawnoscStara: 0.85 },
-      prad: { etykieta: "prąd", jednostka: "kWh", kWhNaJednostke: 1, sprawnoscStara: 1 },
-    },
-    zrodlo: "demo",
-    opis: "Wartości opałowe i sprawności starych źródeł – pokazowe, do uzupełnienia przez nadzór",
-  },
-  cwuNaOsobe: { wartosc: null, zrodlo: "demo", opis: "Zużycie C.W.U. na osobę – do uzupełnienia przez nadzór" } as Wartosc<number | null>,
   /** Ceny energii do porównania źródeł ciepła (zł/kWh energii końcowej) – pokazowe. */
   cenyEnergii: {
     wartosc: { prad: 1.0, pellet: 0.33, drewno: 0.2, gaz: 0.35, wegiel: 0.25 },

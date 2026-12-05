@@ -16,6 +16,7 @@ import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
 import { dozwoloneWRegionie } from "@/lib/antysmog/reguly";
 import type { Klasa } from "@/lib/typy";
 import { Kalkulator, type DaneKalkulatora } from "./Kalkulator";
+import { schematyDoDoboru } from "@/lib/silnik/serwer";
 
 export const metadata: Metadata = { title: "Policz dokładnie koszt z montażem" };
 
@@ -38,7 +39,7 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
     const inst = lok ? rekomendowanyInstalator(woj, powiat, wybrany.kategoria) : null;
     const klasa: Klasa = wybrany.klasa ?? "srednia";
     const teraz = new Date();
-    const [wiersze, regulaDotacji, przepisyRegionu] = await Promise.all([stawkiDoWyceny(lok ? woj : null, inst?.id), regulaDotacjiNaDzien(teraz), regulyAntysmogowe(lok ? woj : null)]);
+    const [wiersze, regulaDotacji, przepisyRegionu, schematy] = await Promise.all([stawkiDoWyceny(lok ? woj : null, inst?.id), regulaDotacjiNaDzien(teraz), regulyAntysmogowe(lok ? woj : null), schematyDoDoboru()]);
     const przepisy = dozwoloneWRegionie({ kategoria: wybrany.kategoria, ekoprojekt: wybrany.ekoprojekt }, przepisyRegionu, lok ? woj : null, lok?.gmina, teraz);
     const stawki = {} as DaneKalkulatora["stawki"];
     for (const p of pozycjePrac) {
@@ -48,7 +49,7 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
     const zestawy = {} as DaneKalkulatora["zestawy"];
     let schemat: string | null = null;
     for (const s of stany) {
-      const z = zbudujZestaw({ kategoria: wybrany.kategoria, mocKw: wybrany.mocKw, klasa, woj, powiat, komin: s, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa, stawki: wiersze });
+      const z = zbudujZestaw({ kategoria: wybrany.kategoria, mocKw: wybrany.mocKw, klasa, woj, powiat, komin: s, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa, stawki: wiersze, schematy });
       schemat = z?.schemat?.nazwa ?? schemat;
       zestawy[s] = {
         osprzet: z?.bom.filter((b) => b.rodzaj === "osprzet") ?? [],

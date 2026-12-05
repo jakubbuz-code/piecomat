@@ -74,6 +74,12 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
           </div>
           <p className="mt-3 px-1 text-xs text-pomocniczy">Cena montażu: {z.cennikMontazu}. Dotacja: {z.szacunekDotacji.powod}.</p>
         </div>
+        {z.kominDoSprawdzenia.length > 0 && (
+          <div className="px-5 py-4">
+            <p className="mb-2 text-xs font-semibold tracking-wide text-pomocniczy uppercase">Wymagania kominowe producenta – instalator sprawdzi</p>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-pomocniczy">{z.kominDoSprawdzenia.map((t) => <li key={t}>{t}</li>)}</ul>
+          </div>
+        )}
         {z.doWeryfikacji.length > 0 && (
           <div className="px-5 py-4">
             <div className="mb-2"><DoWeryfikacji /></div>
@@ -83,9 +89,10 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
         <div className="px-5 py-4 text-sm">
           {z.schemat ? (
             <p className="flex items-start gap-2"><Ikona nazwa="dokument" className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>Schemat producenta: {z.schemat.nazwa}. Grafika niedostępna (brak zgody producenta), zobacz: {z.schemat.zrodlo.dokument}{z.schemat.zrodlo.strona ? `, str. ${z.schemat.zrodlo.strona}` : ""}.</span></p>
+              <span>Schemat producenta: {z.schemat.nazwa}{z.schemat.demo && <> <Demo /></>}. {z.schemat.zrodlo.licencja === "zielony" ? "Zobacz" : "Grafika niedostępna (brak zgody producenta), zobacz"}:{" "}
+                {z.schemat.zrodlo.url ? <a className="link" href={z.schemat.zrodlo.url} target="_blank" rel="noopener noreferrer">{z.schemat.zrodlo.dokument}</a> : z.schemat.zrodlo.dokument}{z.schemat.zrodlo.strona ? `, str. ${z.schemat.zrodlo.strona}` : ""}.</span></p>
           ) : (
-            <p className="text-pomocniczy">Brak zatwierdzonego schematu producenta.</p>
+            <p className="text-pomocniczy">Brak zatwierdzonego schematu producenta dla tego układu – zestaw przygotuje instalator.</p>
           )}
         </div>
       </div>

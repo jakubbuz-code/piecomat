@@ -8,6 +8,7 @@ import { zMontazemOd, etykietaKlasy } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { kwota } from "@/lib/format";
 import { FormularzZapytania } from "./Formularz";
+import { schematyDoDoboru } from "@/lib/silnik/serwer";
 
 export const metadata: Metadata = { title: "Zapytanie o wycenę", robots: { index: false } };
 
@@ -22,7 +23,7 @@ export default async function Zapytanie({ searchParams }: { searchParams: Promis
   const kod = pierwszy(sp.kod).slice(0, 6);
   const p = produktPoSlugu(pierwszy(sp.produkt));
   const lok = lokalizacjaZKodu(kod);
-  const odKwoty = p && lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo)) : null;
+  const odKwoty = p && lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru()) : null;
 
   return (
     <>

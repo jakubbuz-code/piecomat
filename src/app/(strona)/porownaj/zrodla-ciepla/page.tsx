@@ -11,6 +11,7 @@ import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
 import { dozwoloneWRegionie, niedozwolone } from "@/lib/antysmog/reguly";
 import { zbudujZestaw, etykietaKlasy, type Zestaw } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
+import { schematyDoDoboru, wspolczynnikiDoboru } from "@/lib/silnik/serwer";
 import { kwota, kw, DO_WERYFIKACJI } from "@/lib/format";
 import type { Klasa, Produkt } from "@/lib/typy";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
@@ -66,7 +67,8 @@ const liczba = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 1 });
 export default async function ZrodlaCiepla({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const dane = daneZParametrow(sp);
-  const wynik = dobierz(dane);
+  const [wsp, schematy] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru()]);
+  const wynik = dobierz(dane, wsp);
   const lok = lokalizacjaZKodu(dane.kodPocztowy);
   const komin = kominZParametru(sp);
   const woj = lok?.wojewodztwo ?? "";
@@ -74,8 +76,10 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
 
   const ceny = Object.fromEntries(kluczeCen.map((c) => [c, liczbaZParametru(sp, `cena_${c}`) ?? konfiguracja.cenyEnergii.wartosc[c]])) as Record<(typeof kluczeCen)[number], number>;
   const horyzont = Math.min(30, Math.max(1, Math.round(liczbaZParametru(sp, "lata") ?? konfiguracja.horyzontLat.wartosc)));
-  const godziny = konfiguracja.rownowazneGodziny.wartosc;
-  const energiaCieplaKWh = godziny ? wynik.mocKw * godziny : null;
+  const godziny = wsp.rownowazneGodziny;
+  const godzinyDemo = wsp.zrodla["dobor.rownowazne_godziny"] === "demo";
+  // Energia na C.O. (bez C.W.U.) – moc C.O. × równoważne godziny; brak którejkolwiek wartości = do weryfikacji.
+  const energiaCieplaKWh = godziny && wynik.mocCoKw != null ? wynik.mocCoKw * godziny : null;
   const temp = wynik.temperaturaZasilania === "W35" ? "W35" : "W55";
 
   // Parametry domu bez ustawień tej strony – do linków wychodzących.
@@ -89,7 +93,8 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
   const wiersze = technologie.map((t) => {
     let zestaw: Zestaw | null = null;
     for (const klasa of klasy) {
-      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki, regulaDotacji, data: teraz, dozwolony });
+      if (wynik.mocKw == null) break;
+      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki, regulaDotacji, data: teraz, dozwolony, schematy, ogrzewanie: dane.ogrzewanie, cwuZasobnikL: wynik.cwu.zasobnikL });
       if (zestaw) break;
     }
     const wzor = zestaw?.produkt ?? produktyKategorii(t.kategoria).find((p) => typeof p.atrybuty[t.klucz === "pompa" ? (temp === "W35" ? "scop35" : "scop55") : "sprawnosc"] === "number") ?? null;
@@ -107,8 +112,9 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
   // Obecne ogrzewanie: tylko gdy podano paliwo i zużycie oraz mamy cenę tego paliwa (olej nie ma ceny w konfiguracji).
   const paliwo = dane.paliwo;
   const cenaObecna = paliwo !== "nie_wiem" ? (konfiguracja.cenyEnergii.wartosc as Record<string, number>)[paliwo] : undefined;
-  const obecnyRoczny = paliwo !== "nie_wiem" && dane.zuzycie && cenaObecna != null
-    ? dane.zuzycie * konfiguracja.paliwa.wartosc[paliwo].kWhNaJednostke * cenaObecna
+  const kWhNaJednostke = paliwo !== "nie_wiem" ? wsp.paliwa[paliwo].kWhNaJednostke : null;
+  const obecnyRoczny = paliwo !== "nie_wiem" && dane.zuzycie && cenaObecna != null && kWhNaJednostke != null
+    ? dane.zuzycie * kWhNaJednostke * cenaObecna
     : null;
 
   const wykres = Array.from({ length: horyzont + 1 }, (_, rok) => {
@@ -145,7 +151,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
         <section className="karta flex flex-wrap items-center justify-between gap-4 p-6">
           <div>
             <p className="text-sm font-semibold text-pomocniczy">Zapotrzebowanie na moc grzewczą</p>
-            <p className="font-naglowek text-4xl font-extrabold">{wynik.mocKw.toLocaleString("pl-PL")} <span className="text-xl">kW</span></p>
+            <p className="font-naglowek text-4xl font-extrabold">{wynik.mocKw == null ? DO_WERYFIKACJI : <>{wynik.mocKw.toLocaleString("pl-PL")} <span className="text-xl">kW</span></>}{wynik.demo && <> <Demo /></>}</p>
             <p className="mt-1 text-sm text-pomocniczy">{lok ? `${lok.gmina}, pow. ${lok.powiat}` : "Lokalizacja: podaj kod pocztowy w doborze"}{lok?.demo && <> <Demo /></>}</p>
           </div>
           <Link href={`/dobor?${bazaDomu}`} className="przycisk-drugi">Zmień dane domu</Link>
@@ -244,7 +250,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
                   <th scope="row" className="p-3 font-semibold">Dalej</th>
                   {wiersze.map(({ t, zestaw }) => (
                     <td key={t.klucz} className="space-y-1 p-3">
-                      <Link className="link block" href={`/porownaj/${t.kategoria}?moc=${wynik.mocKw}${lok ? `&kod=${encodeURIComponent(lok.kod)}` : ""}`}>Porównaj urządzenia</Link>
+                      <Link className="link block" href={`/porownaj/${t.kategoria}?${wynik.mocKw != null ? `moc=${wynik.mocKw}` : ""}${lok ? `&kod=${encodeURIComponent(lok.kod)}` : ""}`}>Porównaj urządzenia</Link>
                       <Link className="link block" href={`/dobor/wynik?${zParametrami(spDom, { kat: t.kategoria })}`}>{zestaw ? "Zobacz zestaw z doboru" : "Zobacz wynik doboru"}</Link>
                     </td>
                   ))}
@@ -296,7 +302,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
         <section className="karta p-5" aria-labelledby="t-zalozenia">
           <h2 id="t-zalozenia" className="flex items-center gap-2 text-lg">Założenia tego szacunku <Demo /></h2>
           <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-pomocniczy">
-            <li>Roczna energia cieplna = moc {wynik.mocKw.toLocaleString("pl-PL")} kW × {godziny ?? DO_WERYFIKACJI} godzin równoważnych{konfiguracja.rownowazneGodziny.zrodlo === "demo" ? " (wartość pokazowa)" : ""}.</li>
+            <li>Roczna energia cieplna = moc C.O. {kw(wynik.mocCoKw)} × {godziny ?? DO_WERYFIKACJI} godzin równoważnych{godzinyDemo ? " (wartość pokazowa)" : ""}.</li>
             <li>Roczny koszt = energia cieplna × cena energii ÷ sprawność. Sprawność z karty urządzenia z zestawu: SCOP dla pompy ({temp === "W35" ? "przy 35°C" : "przy 55°C"}), sprawność w % dla kotłów.</li>
             <li>Ceny energii (zł/kWh): prąd {ceny.prad.toLocaleString("pl-PL")}, pellet {ceny.pellet.toLocaleString("pl-PL")}, drewno {ceny.drewno.toLocaleString("pl-PL")}, gaz {ceny.gaz.toLocaleString("pl-PL")}. Stałe w całym horyzoncie {horyzont} {horyzont === 1 ? "roku" : "lat"}.</li>
             <li>Koszt z montażem: najtańszy dostępny zestaw (kolejność wersji: budżet, średnia, premium) i cennik regionalny; bez cennika dla regionu: „wycena po kontakcie”.</li>

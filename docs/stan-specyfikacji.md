@@ -2,10 +2,10 @@
 
 Stan na: 2026-12-05, gałąź `faza-e-luki` (baza: `faza-cde-calosc`, fazy A–E 14).
 Legenda: **gotowe** – działa na bazie danych; **częściowo** – działa, ale brakuje elementu ze specyfikacji; **tylko demo** – ekran istnieje, ale pokazuje dane pokazowe z kodu (`src/lib/demo/*`) lub formularz nic nie zapisuje; **brak** – nie ma.
-Kolumna „poprawka” – co uzupełniono w tej gałęzi. Kolumna „czeka na” – dane lub decyzje właściciela.
+Kolumna „poprawka” – co uzupełniono w tej gałęzi (wszystkie pozycje z tej kolumny są zrobione i pokryte testami). Kolumna „czeka na” – dane lub decyzje właściciela. Bieżące braki danych widać w panelu: **/panel/do-weryfikacji**.
 Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatności klienta i weryfikacja przed płatnością, zamówienia do hurtowni od klienta, regulamin sprzedaży, `cenaProduktu` na stronie publicznej (a); e2e, mobile, WCAG, analityka (b); instrukcja wdrożenia, monitoring, test kopii, okresowe kontrole linków / cen / ZUM (c).
 
-## Najważniejsze luki przed startem publicznym (kolejność prac)
+## Najważniejsze luki przed startem publicznym (kolejność prac – wszystkie uzupełnione w tej gałęzi)
 
 1. **Lokalizacja z kodu pocztowego** – zapytania i wycena używały pokazowego mapowania kilku kodów (`src/lib/demo/regiony.ts`), a każdy nieznany kod trafiał do „małopolskie / nieznany (demo)”. To psuło przydział instalatora i cennik regionalny.
 2. **Katalog na stronie publicznej** – produkty, kategorie, atrybuty i osprzęt na stronie były czytane ze stałych w kodzie, a nie z bazy; zmiany z panelu produktów nie trafiały na stronę.
@@ -21,7 +21,7 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | # | Ekran | Stan przed | Poprawka w tej gałęzi | Czeka na |
 |---|---|---|---|---|
 | 1 | Strona główna | gotowe (hasło, 3 pytania, kafelki, „Nie wiem”, pas dotacji, miejsce partnera, stopka) | – | – |
-| 2 | Ankieta „nie wiem, co wybrać” | gotowe (jawne reguły punktowe, przejście do doboru / porównania) | kategorie z bazy | – |
+| 2 | Ankieta „nie wiem, co wybrać” | gotowe (jawne reguły punktowe, przejście do doboru / porównania) | – | – |
 | 3 | Dobór krok po kroku | gotowe (pasek postępu, zapis postępu, 7 pól + „chcę dokładniej”) | – | strefy klimatyczne z normy |
 | 4 | Wynik: 3 wersje, schemat, BOM, komin, wycena, dotacja, instalator | częściowo – katalog z kodu, lokalizacja demo | katalog i lokalizacja z bazy | dane produktów, schematy, cenniki |
 | 5 | Karta produktu | częściowo – katalog z kodu | katalog z bazy, grafiki tylko z zielonym statusem | parametry producentów; cena – gałąź (a) |
@@ -31,10 +31,10 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | 8 | Formularz zapytania (≤5 pól + zgody) i formularz poradnika | częściowo – treści zgód na stałe, wersja 1 | treści zgód z bazy z wersjami | treść zgód (prawnik) |
 | 9 | Upload zdjęć, status weryfikacji | gotowe | – | – |
 | 10 | Płatność za zatwierdzony zestaw | – | poza zakresem (gałąź a) | – |
-| 11 | Poradniki (MDX) z wejściem do doboru | częściowo – obiekty TS | pliki MDX (podzbiór), komponent wejścia do doboru | treść poradników (szkice „do uzupełnienia”) |
+| 11 | Poradniki (MDX) z wejściem do doboru | częściowo – obiekty TS | pliki `content/poradniki/*.mdx` (bezpieczny podzbiór MDX bez zależności: nagłówki, akapity, listy, linki, `<WejscieDoDoboru>`, `<Uwaga>`); nowy szkic „Czyste Powietrze – od czego zacząć”; test pilnuje braku liczb | akceptacja treści i daty aktualizacji; pełny MDX (JSX) wymaga dodania pakietu `@next/mdx` – decyzja |
 | 12 | Rejestracja instalatora | gotowe (NIP, obszar, kategorie, certyfikaty, OC) | – | dostęp do API białej listy / CEIDG / KRS |
 | 13 | Strefa klienta przez link | gotowe | – | – |
-| 15 | Formularz poradnika PDF | częściowo – PDF tylko z pliku `PORADNIK_PDF` | PDF generowany z poradnika MDX (szkic, z datą aktualizacji) | treść poradnika Czyste Powietrze |
+| 15 | Formularz poradnika PDF | częściowo – PDF tylko z pliku `PORADNIK_PDF` | PDF generowany z poradnika MDX z `pdf: tak` (wersja = skrót treści, data aktualizacji i status szkicu w PDF); `PORADNIK_PDF` nadal ma pierwszeństwo | treść i data aktualizacji poradnika Czyste Powietrze |
 
 ## Panel nadzoru / admina (sekcja 18)
 
@@ -58,7 +58,7 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | Weryfikacje | gotowe (u instalatora, historia) | – | – |
 | Zamówienia | gotowe (hurtownie) | – | – |
 | Statusy licencji | tylko demo | statusy licencji producenta i grafik z bazy, zatwierdzanie grafik | zgody producentów |
-| Lista „do weryfikacji” | tylko demo, tylko produkty | zbiorcza lista z bazy: produkty, komin, kategorie, grafiki, kody pocztowe/strefy, współczynniki, założenia porównań, dotacje, przepisy, cenniki, treści zgód i umowy | – |
+| Lista „do weryfikacji” | tylko demo, tylko produkty | zbiorcza lista z bazy (13 obszarów: produkty, komin, ceny, cenniki prac, grafiki, licencje producentów, schematy, współczynniki i założenia porównań, kody/strefy, dotacje, przepisy, treści zgód i umowa, poradniki) z kolumną „czeka na”; licznik w menu z bazy | – |
 | Przełączniki i parametry modułów (15) | gotowe | – | – |
 | Kampanie reklamowe | gotowe | sloty e-mail i PDF osadzone | – |
 | Partnerzy ofert dodatkowych i finansowania | gotowe (mock) | – | wybór partnerów |
@@ -66,7 +66,7 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | Treści zgód (wersjonowane) | brak | edycja i wersje treści zgód | treść zgód (prawnik) |
 | Umowa instalatora | brak | wgrywanie treści, wersje, log akceptacji | treść umowy |
 | Kody pocztowe i regiony (TERYT) | brak (tabele puste) | import CSV kodów pocztowych z gminą/powiatem/województwem | plik PNA/TERYT |
-| Pulpit nadzoru | tylko demo | – (liczniki z bazy w liście „do weryfikacji”) | – |
+| Pulpit nadzoru | tylko demo | liczniki i ostatnie zapytania z bazy | – |
 | Łączniki CRM | tylko demo | – | dostęp do API CRM (sekcja 20) |
 
 ## Panel instalatora (sekcja 12)
@@ -77,11 +77,11 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | Podgląd konfiguracji, BOM, zdjęć | gotowe | – | – |
 | Weryfikacja konfiguracji (sekcja 11) | gotowe | – | – |
 | Cennik prac | gotowe | – | – |
-| Kategorie i obszar działania, dostępność (wstrzymanie) | tylko demo | zapis z bazy: obszar, kategorie, wstrzymanie | – |
-| Firma, certyfikaty, przypomnienie o wygaśnięciu | tylko demo (lista), brak przypomnień | dane firmy i certyfikaty z bazy | – |
+| Kategorie i obszar działania, dostępność (wstrzymanie) | tylko demo | zapis z bazy: województwa, powiaty, kategorie, wstrzymanie (log audytu) | – |
+| Firma, certyfikaty, przypomnienie o wygaśnięciu | tylko demo (lista), brak przypomnień | dane kontaktowe, certyfikaty i polisa OC z plikiem (żółty → nadzór), przypomnienie w menu i na pasku | próg przypomnienia (roboczo 30 dni, jak w makiecie) – potwierdzenie; e-mail z przypomnieniem – po wyborze dostawcy e-mail |
 | Integracja: webhook (URL, klucz, HMAC, test), CRM, e-mail; dokumentacja API; statusy przez API | gotowe | – | – |
 | Portfel | gotowe | – | sposób fakturowania doładowań |
-| Umowa z Piecomatem | brak | akceptacja wersji w panelu, log (IP, data) | treść umowy |
+| Umowa z Piecomatem | brak | akceptacja wersji w panelu, log (konto, IP, data), pasek przy nowej wersji | treść umowy; decyzja, czy brak akceptacji nowej wersji wstrzymuje przekazywanie zapytań (teraz: nie blokuje) |
 
 ## Moduły (sekcja 15)
 
@@ -93,7 +93,7 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | 15d Pomoc we wniosku | gotowe | lista dokumentów programu |
 | 15e Finansowanie (mock) | gotowe | partner i jego parametry |
 | 15f Oferty dodatkowe | gotowe | partnerzy |
-| 15g Reklamy | częściowo → gotowe (sloty e-mail i PDF osadzone w tej gałęzi) | reklamodawcy |
+| 15g Reklamy | częściowo → gotowe: slot „email-sekcja” (e-mail z poradnikiem, sekcja tekstowa „REKLAMA” na końcu) i „pdf-sekcja” (osobna ostatnia strona PDF wyceny i porównania do pobrania; załącznik do zapytania bez reklam); bez zliczania wyświetleń w e-mailu i PDF | reklamodawcy |
 | 15h Raporty | gotowe | – |
 | 15i Portfel i KSeF (test) | gotowe | decyzja księgowej, dostęp KSeF |
 | 15j Centralka (mock) | gotowe | operator VoIP |
@@ -125,3 +125,23 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | 9 Cenniki prac | gotowe | stawki |
 | 10 Kalkulator, dotacje, antysmog | gotowe | reguły |
 | 16 Fundamenty | gotowe; monitoring i kopie – gałąź (c) | – |
+
+## Czeka na właściciela – zbiorczo
+
+Dane (puste pola = „do weryfikacji” na stronie, nic nie jest zgadywane):
+- plik PNA z kodami TERYT (import: /panel/regiony, format CSV `kod_pocztowy;teryt_gminy;gmina;powiat;wojewodztwo[;strefa_klimatyczna]`); strefy klimatyczne gmin z normy;
+- ceny energii i paliw, sprawności domyślne i horyzont porównania źródeł ciepła (/panel/wspolczynniki, grupy „porownanie.*”);
+- parametry i dokumenty producentów, wartości wymagań kominowych z DTR, zgody producentów na zdjęcia i schematy;
+- cenniki hurtowni, stawki prac, reguły dotacji i uchwały antysmogowe;
+- treści zgód i umowy instalatora od prawnika (/panel/tresci-prawne – nowa wersja = nowy numer; obecne zgody to tekst startowy w wersji 1);
+- treść i data aktualizacji poradników (content/poradniki/*.mdx), w tym poradnika Czyste Powietrze do PDF.
+
+Decyzje:
+- czy brak akceptacji nowej wersji umowy wstrzymuje przekazywanie zapytań instalatorowi (teraz: tylko przypomnienie);
+- czy PDF porównania źródeł dołączony do zapytania ma iść także w webhooku / CRM (teraz: tylko jako plik zapytania w panelu);
+- czy dodać pakiet MDX (`@next/mdx`) – teraz bezpieczny podzbiór bez zależności;
+- próg przypomnienia o wygasających certyfikatach (roboczo 30 dni) i e-mail z przypomnieniem po wyborze dostawcy e-mail;
+- kryteria oceny produktu (ocena na stronie z bazy = brak, dopóki nie ma kryteriów);
+- osprzęt w bazie: dopóki baza nie ma osprzętu, w trybie DEMO_MODE zestaw używa osprzętu pokazowego (oznaczonego „demo”).
+
+Pozostałe ekrany „tylko demo”: łączniki CRM (czeka na dostęp do API), integracje instalatora pokazują demo tylko bez bazy.

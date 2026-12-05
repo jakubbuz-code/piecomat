@@ -42,4 +42,10 @@ describe.runIf(wlaczone)("panel nadzoru – ekrany z bazy", () => {
     expect(html).toContain("Podsumowanie");
     expect(html).toContain("Współczynniki i założenia obliczeń");
   });
+  it("pulpit nadzoru z bazy", async () => {
+    const { default: Strona } = await import("./page");
+    const html = renderToStaticMarkup(await Strona());
+    expect(html).toContain("Bieżący stan serwisu");
+    expect(html).not.toContain("dane pokazowe");
+  });
 });

@@ -10,7 +10,10 @@ RUN npm ci
 # Budowa aplikacji
 FROM zaleznosci AS budowa
 COPY . .
-RUN npx prisma generate && npm run build
+# prisma.config.ts wymaga DATABASE_URL; przy budowie baza nie jest potrzebna, więc wystarczy atrapa.
+# Prawdziwy adres podaje docker-compose przy uruchomieniu.
+RUN DATABASE_URL=postgres://budowa:budowa@127.0.0.1:1/budowa npx prisma generate \
+ && DATABASE_URL=postgres://budowa:budowa@127.0.0.1:1/budowa npm run build
 
 # Narzędzia: migracje bazy, seed, tworzenie kont (docker compose run --rm migracje …)
 FROM budowa AS narzedzia

@@ -3,13 +3,15 @@ import { TytulPanelu } from "@/components/panel/Powloka";
 import { Odznaka, Demo } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { pobierzSesje } from "@/lib/sesja";
+import { bazaDostepna } from "@/lib/db";
+import { ListaZBazy } from "@/components/panel/instalator/ZBazy";
 import { zapytania, etykietaStatusu } from "@/lib/demo/operacje";
 import { kategoria } from "@/lib/demo/katalog";
 import { kwota, kw, dataGodzina } from "@/lib/format";
 import { zakladki, licznikCzasu, pozostaloMin, rodzajOdznaki } from "@/components/panel/instalator/pomocnicze";
 
-export default async function SkrzynkaZapytan({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status } = await searchParams;
+export default async function SkrzynkaZapytan({ searchParams }: { searchParams: Promise<{ status?: string; odrzucono?: string }> }) {
+  const { status, odrzucono } = await searchParams;
   const sesja = await pobierzSesje();
   const id = sesja?.instalatorId ?? "i1";
   const moje = zapytania.filter((z) => z.instalatorId === id);
@@ -20,6 +22,9 @@ export default async function SkrzynkaZapytan({ searchParams }: { searchParams: 
   return (
     <>
       <TytulPanelu tytul="Skrzynka zapytań" opis="Zapytania przydzielone do Twojej firmy." akcje={<Demo />} />
+      {odrzucono && <p role="status" className="mb-6 rounded-xl bg-popiol px-4 py-3 text-sm text-granat">Zapytanie {odrzucono.slice(0, 20)} odrzucone. Nadzór przekaże je dalej.</p>}
+      {bazaDostepna() && <ListaZBazy instalatorId={id} />}
+      {bazaDostepna() && <h2 className="mb-3 text-lg">Przykładowe zapytania (demo)</h2>}
       <nav aria-label="Statusy zapytań" className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
         {zakladki.map((z) => (
           <Link key={z.klucz} href={z.klucz === "wszystkie" ? "/instalator" : `/instalator?status=${z.klucz}`}

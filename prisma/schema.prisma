@@ -323,6 +323,7 @@ model Instalator {
   polaczenia    PolaczenieCrm[]
   zapytania     Zapytanie[]
   kluczeApi     KluczApi[]
+  zgloszenia    ZgloszenieNiepoprawne[]
 }
 
 model ObszarDzialania {
@@ -395,8 +396,11 @@ model Zapytanie {
   zgody         Zgoda[]
   dostarczenia  Dostarczenie[]
   kodSms        KodSms?
+  przyjeto      DateTime?
+  zgloszenie    ZgloszenieNiepoprawne?
 
   @@index([telefon, utworzono])
+  @@index([instalatorId, status])
 }
 
 model Dostarczenie {
@@ -438,4 +442,30 @@ model KodSms {
   wygasa       DateTime
   wyslano      Int       @default(1)
   potwierdzono DateTime?
+}
+
+// ───────── Zgłoszenia niepoprawnych zapytań (sekcja 16) ─────────
+
+enum StatusZgloszenia {
+  OCZEKUJE
+  UZNANE
+  ODRZUCONE
+}
+
+model ZgloszenieNiepoprawne {
+  id           String           @id @default(cuid())
+  zapytanieId  String           @unique
+  zapytanie    Zapytanie        @relation(fields: [zapytanieId], references: [id])
+  instalatorId String
+  instalator   Instalator       @relation(fields: [instalatorId], references: [id])
+  powod        String
+  opis         String?
+  zglosil      String // e-mail użytkownika albo api:<instalatorId>
+  status       StatusZgloszenia @default(OCZEKUJE)
+  uzasadnienie String? // decyzja nadzoru
+  rozpatrzyl   String?
+  utworzono    DateTime         @default(now())
+  rozpatrzono  DateTime?
+
+  @@index([status, utworzono])
 }

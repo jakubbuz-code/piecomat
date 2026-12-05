@@ -1,0 +1,135 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { TytulPanelu, Tabela } from "@/components/panel/Powloka";
+import { Odznaka } from "@/components/ui/Odznaka";
+import { Ikona } from "@/components/ui/Ikona";
+import { dataGodzina } from "@/lib/format";
+import type { StatusZapytania } from "@/generated/prisma/enums";
+import { ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
+import { PrzyjmijOdrzuc, ZmianaStatusu, ZglosNiepoprawne } from "./FormularzeZapytania";
+
+const POWODY_ODRZUCENIA = ["Poza obszarem działania", "Brak mocy przerobowych", "Kategoria poza ofertą", "Inny powód"];
+
+const odznaka = (s: StatusZapytania) =>
+  s === "WYGRANA" || s === "PRZYJETE" ? "ok" : s === "PRZEGRANA" || s === "ODRZUCONE" || s === "WYGASLE" ? "blad" : s === "PRZYDZIELONE" ? "weryfikacja" : "neutralna";
+
+const czytelnie = (v: unknown) => (v == null || v === "" ? "brak danych" : v === "nie_wiem" ? "nie wiem" : String(v).replaceAll("_", " "));
+
+/** Zapytania firmy zapisane w bazie (prawdziwe zgłoszenia z formularza). */
+export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
+  const lista = await db().zapytanie.findMany({ where: { instalatorId }, orderBy: { utworzono: "desc" }, take: 50, include: { zgloszenie: true } });
+  return (
+    <section className="mb-8">
+      <h2 className="mb-3 text-lg">Zapytania z formularza ({lista.length})</h2>
+      <Tabela naglowki={["Numer", "Data", "Kategoria", "Lokalizacja", "Status"]}>
+        {lista.length === 0 && <tr><td colSpan={5} className="px-4 py-6 text-pomocniczy">Brak zapytań przydzielonych do Twojej firmy.</td></tr>}
+        {lista.map((z) => (
+          <tr key={z.id}>
+            <td className="px-4 py-3 font-semibold"><Link className="link" href={`/instalator/zapytania/${z.numer}`}>{z.numer}</Link></td>
+            <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(z.utworzono)}</td>
+            <td className="px-4 py-3">{czytelnie(z.kategoria)}</td>
+            <td className="px-4 py-3">{z.kodPocztowy}{z.powiat ? `, pow. ${z.powiat}` : ""}</td>
+            <td className="px-4 py-3"><div className="flex flex-wrap gap-1">
+              <Odznaka rodzaj={odznaka(z.status)}>{ETYKIETY_STATUSU[z.status]}</Odznaka>
+              {z.zgloszenie && <Odznaka rodzaj="weryfikacja">zgłoszone</Odznaka>}
+            </div></td>
+          </tr>
+        ))}
+      </Tabela>
+    </section>
+  );
+}
+
+const STATUS_ZGLOSZENIA = { OCZEKUJE: ["czeka na decyzję nadzoru", "weryfikacja"], UZNANE: ["uznane", "ok"], ODRZUCONE: ["nieuznane", "blad"] } as const;
+
+export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: string; numer: string }) {
+  const z = await db().zapytanie.findUnique({ where: { numer }, include: { zgloszenie: true } });
+  if (!z || z.instalatorId !== instalatorId) notFound();
+  const kontakt = widocznyKontakt(z.status);
+  const dom = (z.daneDomu ?? {}) as Record<string, unknown>;
+  const historia = await db().logAudytu.findMany({ where: { obiekt: "Zapytanie", obiektId: z.id }, orderBy: { kiedy: "asc" } });
+  const zglos = mozeZglosic(z.status, Boolean(z.zgloszenie));
+  const statusyPracy = STATUSY_PRACY.filter((s) => s !== z.status).map((s) => [s, ETYKIETY_STATUSU[s]] as [string, string]);
+
+  return (
+    <>
+      <Link href="/instalator" className="link mb-3 inline-flex items-center gap-1 text-sm"><Ikona nazwa="wstecz" className="h-4 w-4" /> Skrzynka zapytań</Link>
+      <TytulPanelu tytul={`Zapytanie ${z.numer}`} opis={dataGodzina(z.utworzono)}
+        akcje={<Odznaka rodzaj={odznaka(z.status)}>{ETYKIETY_STATUSU[z.status]}</Odznaka>} />
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px] [&>*]:min-w-0">
+        <div className="space-y-6">
+          <section className="karta p-5">
+            <h2 className="mb-3 text-lg">Dane klienta</h2>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div><dt className="text-pomocniczy">Imię</dt><dd className="font-semibold">{z.imie}</dd></div>
+              <div><dt className="text-pomocniczy">Telefon</dt><dd className="font-semibold">{kontakt ? z.telefon.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3") : <>••• ••• ••• <span className="font-normal text-pomocniczy">(widoczny po przyjęciu)</span></>}</dd></div>
+              <div><dt className="text-pomocniczy">E-mail</dt><dd className="font-semibold">{kontakt ? (z.email ?? "nie podano") : "widoczny po przyjęciu"}</dd></div>
+              <div><dt className="text-pomocniczy">Lokalizacja</dt><dd className="font-semibold">{z.kodPocztowy}{z.powiat ? `, pow. ${z.powiat}` : ""}{z.wojewodztwo ? `, woj. ${z.wojewodztwo}` : ""}</dd></div>
+              <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{czytelnie(z.termin)}</dd></div>
+              <div><dt className="text-pomocniczy">Urządzenie</dt><dd className="font-semibold">{czytelnie(z.produktSlug ?? z.kategoria)}{z.wersja ? ` (wersja: ${z.wersja})` : ""}</dd></div>
+            </dl>
+          </section>
+          <section className="karta p-5">
+            <h2 className="mb-3 text-lg">Dane domu</h2>
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <div><dt className="text-pomocniczy">Metraż</dt><dd className="font-semibold">{dom.metraz != null ? `${dom.metraz} m²` : "brak danych"}</dd></div>
+              <div><dt className="text-pomocniczy">Rok budowy</dt><dd className="font-semibold">{czytelnie(dom.rokBudowy)}</dd></div>
+              <div><dt className="text-pomocniczy">Ocieplenie</dt><dd className="font-semibold">{czytelnie(dom.ocieplenie)}</dd></div>
+              <div><dt className="text-pomocniczy">Obecne ogrzewanie</dt><dd className="font-semibold">{czytelnie(dom.ogrzewanie)}</dd></div>
+              <div><dt className="text-pomocniczy">Paliwo</dt><dd className="font-semibold">{czytelnie(dom.paliwo)}</dd></div>
+              <div><dt className="text-pomocniczy">Osoby</dt><dd className="font-semibold">{czytelnie(dom.osoby)}</dd></div>
+            </dl>
+          </section>
+          <section className="karta p-5">
+            <h2 className="mb-3 text-lg">Historia</h2>
+            <ol className="space-y-2 text-sm">
+              <li><span className="text-pomocniczy">{dataGodzina(z.utworzono)}</span> · utworzono zapytanie</li>
+              {historia.map((h) => {
+                const m = (h.zmiany ?? {}) as Record<string, string | null>;
+                const opis = h.akcja === "zapytanie.status" ? `status: ${ETYKIETY_STATUSU[m.po as StatusZapytania] ?? m.po}`
+                  : h.akcja === "zapytanie.status.api" ? `status przez API: ${m.po}`
+                  : h.akcja === "zapytanie.zgloszenie" ? `zgłoszono jako niepoprawne (${m.powod})` : h.akcja;
+                return <li key={h.id}><span className="text-pomocniczy">{dataGodzina(h.kiedy)}</span> · {opis}</li>;
+              })}
+            </ol>
+          </section>
+        </div>
+
+        <aside className="space-y-6">
+          {z.status === "PRZYDZIELONE" && (
+            <section className="karta p-5">
+              <h2 className="mb-3 text-lg">Przyjęcie</h2>
+              <p className="mb-4 text-sm text-pomocniczy">Po przyjęciu zobaczysz numer telefonu i e-mail klienta.</p>
+              <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} />
+            </section>
+          )}
+          {kontakt && (
+            <section className="karta p-5">
+              <h2 className="mb-3 text-lg">Status</h2>
+              <ZmianaStatusu numer={z.numer} statusy={statusyPracy} />
+            </section>
+          )}
+          {(z.zgloszenie || zglos.ok) && (
+            <section className="karta p-5">
+              <h2 className="mb-3 text-lg">Zapytanie niepoprawne?</h2>
+              {z.zgloszenie ? (
+                <div className="space-y-2 text-sm">
+                  <p>Zgłoszono {dataGodzina(z.zgloszenie.utworzono)}: <strong>{z.zgloszenie.powod}</strong></p>
+                  <Odznaka rodzaj={STATUS_ZGLOSZENIA[z.zgloszenie.status][1]}>{STATUS_ZGLOSZENIA[z.zgloszenie.status][0]}</Odznaka>
+                  {z.zgloszenie.uzasadnienie && <p className="text-pomocniczy">Uzasadnienie nadzoru: {z.zgloszenie.uzasadnienie}</p>}
+                </div>
+              ) : (
+                <>
+                  <p className="mb-3 text-sm text-pomocniczy">Np. fałszywy numer. Nadzór rozpatrzy zgłoszenie; uznane zgłoszenie jest podstawą zwrotu opłaty za zapytanie.</p>
+                  <ZglosNiepoprawne numer={z.numer} powody={POWODY_NIEPOPRAWNEGO} />
+                </>
+              )}
+            </section>
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}

@@ -4,6 +4,8 @@ import { Demo, DoWeryfikacji } from "@/components/ui/Odznaka";
 import { TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, PrzyciskDemo, Sekcja, SwiatloLicencji } from "@/components/panel/nadzor/Wspolne";
 import { atrybutyKategorii, kategorie, produkt } from "@/lib/demo/katalog";
+import { bazaDostepna } from "@/lib/db";
+import { EdycjaZBazy } from "./EdycjaZBazy";
 
 const poziomy = [["musi", "musi"], ["powinno", "powinno"], ["nie_dotyczy", "nie dotyczy"], ["do_weryfikacji", "do weryfikacji"]] as const;
 const tn = ["tak", "nie", "nieznane"] as const;
@@ -14,6 +16,10 @@ function Pole({ id, etykieta, wartosc, typ = "text" }: { id: string; etykieta: s
 
 export default async function EdycjaProduktu({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  if (bazaDostepna()) {
+    const zBazy = await EdycjaZBazy({ slug });
+    if (zBazy) return zBazy;
+  }
   const p = produkt(slug);
   if (!p) notFound();
   const atrybuty = atrybutyKategorii[p.kategoria] ?? [];

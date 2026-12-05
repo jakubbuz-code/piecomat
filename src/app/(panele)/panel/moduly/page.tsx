@@ -1,5 +1,5 @@
 import { Demo } from "@/components/ui/Odznaka";
-import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
+import { TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, Przelacznik, PrzyciskDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { konfiguracja } from "@/lib/konfiguracja";
 import { bazaDostepna, db } from "@/lib/db";
@@ -14,7 +14,6 @@ const moduly = [
   { n: "15g Reklamy", w: false }, { n: "15i Portfel / KSeF", w: false }, { n: "15j Centralka", w: false },
   { n: "SMS przy podwyższonym ryzyku", w: false },
 ];
-const retencja = ["Zapytania i dane klienta", "Zdjęcia domu", "Zgody marketingowe", "Logi dostarczenia", "Nagrania rozmów (centralka)"];
 
 export default async function Moduly() {
   const g = konfiguracja.godzinyCallCenter.wartosc;
@@ -42,10 +41,8 @@ export default async function Moduly() {
           <p className="mt-1 text-pomocniczy">Poza godzinami zapytania trafiają do kolejki na następny dzień roboczy.</p>
         </div>
       </Sekcja>
-      <Sekcja tytul="Okresy retencji RODO" opis="Okresy przechowywania do ustalenia z inspektorem ochrony danych.">
-        <Tabela naglowki={["Rodzaj danych", "Okres (miesiące)"]}>
-          {retencja.map((r, i) => <tr key={r}><td className="px-4 py-3">{r}</td><td className="px-4 py-3"><label className="sr-only" htmlFor={`ret${i}`}>Okres dla: {r}</label><input id={`ret${i}`} type="number" className="pole min-h-10 w-40" placeholder="do ustalenia" /></td></tr>)}
-        </Tabela>
+      <Sekcja tytul="Okresy retencji RODO" opis="Ustawiane w zakładce RODO.">
+        <a className="link" href="/panel/rodo">Przejdź do ustawień RODO</a>
       </Sekcja>
     </>
   );

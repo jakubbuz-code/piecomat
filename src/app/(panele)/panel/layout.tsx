@@ -24,6 +24,7 @@ export default async function UkladNadzoru({ children }: { children: React.React
     { href: "/panel/zgloszenia", etykieta: "Zgłoszenia niepoprawnych" },
     { href: "/panel/crm", etykieta: "Łączniki CRM" },
     { href: "/panel/moduly", etykieta: "Moduły i przełączniki" },
+    { href: "/panel/rodo", etykieta: "RODO" },
     { href: "/panel/kampanie", etykieta: "Kampanie i partnerzy" },
     { href: "/panel/raporty", etykieta: "Raporty" },
   ];

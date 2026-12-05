@@ -4,6 +4,7 @@ import { bazaDostepna } from "@/lib/db";
 import { przetworzKolejke } from "@/lib/leady/przyjmij";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
 import { sprawdzTerminy } from "@/lib/czasReakcji/serwer";
+import { wykonajRetencje } from "@/lib/rodo/serwer";
 
 export const dynamic = "force-dynamic";
 
@@ -17,5 +18,6 @@ export async function POST(req: Request) {
   const zal = zaleznosciProdukcyjne();
   const wyniki = await przetworzKolejke(zal);
   const przekazane = await sprawdzTerminy(zal); // czas reakcji (15a)
-  return NextResponse.json({ przetworzono: wyniki.length, statusy: wyniki.map((w) => w.status), wygasle: przekazane.length });
+  const rodo = await wykonajRetencje(); // okresy przechowywania (RODO)
+  return NextResponse.json({ przetworzono: wyniki.length, statusy: wyniki.map((w) => w.status), wygasle: przekazane.length, rodo });
 }

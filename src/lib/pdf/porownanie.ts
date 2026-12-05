@@ -5,11 +5,12 @@ import { etykietaDotacji } from "@/lib/dotacje/reguly";
 import type { DanePorownania } from "@/lib/porownanie/serwer";
 import { K } from "./wycena";
 import { nowyPdf } from "./wspolne";
+import { dodajReklamePdf, type ReklamaPdf } from "./reklama";
 
 const liczba = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 3 });
 
 /** PDF porównania źródeł ciepła (sekcja 8a): te same liczby i założenia co na stronie; do pobrania i jako załącznik zapytania. */
-export async function pdfPorownania(d: DanePorownania, teraz = new Date()): Promise<Uint8Array> {
+export async function pdfPorownania(d: DanePorownania, teraz = new Date(), reklama: ReklamaPdf | null = null): Promise<Uint8Array> {
   const { doc, u } = await nowyPdf({
     tytul: "Porównanie źródeł ciepła", podtytul: "Przygotowane {data}. To szacunek, nie oferta – wiążącą wycenę przygotuje instalator po weryfikacji.",
     demo: d.demo, teraz, opisStopki: "Porównanie",
@@ -38,5 +39,6 @@ export async function pdfPorownania(d: DanePorownania, teraz = new Date()): Prom
   u.tekst(`Horyzont: ${d.horyzont} lat, stałe ceny. Koszt roczny = energia cieplna × cena ÷ sprawność. Bez C.W.U., serwisu, inflacji. Dotacja wg reguł programu; decyzję podejmuje fundusz.`, { rozmiar: 9 });
   u.tekst("Porównanie nie uwzględnia reklam ani płatnych wyróżnień.", { rozmiar: 9 });
   for (const z of d.wynik.zalozenia) u.tekst(`• ${z}`, { rozmiar: 9 });
+  await dodajReklamePdf(doc, u, reklama);
   return doc.save();
 }

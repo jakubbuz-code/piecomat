@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import { dodajReklamePdf, type ReklamaPdf } from "./reklama";
 import { marka } from "@/config/marka";
 import { kw, kwota } from "@/lib/format";
 import { etykietyDomu } from "@/lib/parametry";
@@ -68,7 +69,7 @@ export class Uklad {
   }
 }
 
-export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array> {
+export async function pdfWyceny(d: Dane, teraz = new Date(), reklama: ReklamaPdf | null = null): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const katalog = path.join(process.cwd(), "assets", "fonts");
@@ -155,5 +156,6 @@ export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array
 
   u.naglowek("Co dalej");
   u.tekst("Wyślij zapytanie na piecomat.pl – instalator z Twojego regionu sprawdzi dane domu i komina, potwierdzi zestaw i cenę.", { rozmiar: 10 });
+  await dodajReklamePdf(doc, u, reklama);
   return doc.save();
 }

@@ -130,3 +130,36 @@ describe.skipIf(!p)("reklamy – baza", () => {
     expect((await utworzFaktureKampanii(p!, bezNip.id, FAKTURY, "test")).ok).toBe(false);
   });
 });
+
+describe.skipIf(!p)("reklamy w e-mailu i PDF – baza (sloty email-sekcja, pdf-sekcja)", async () => {
+  const { reklamaDoEmaila, reklamaDoPdf } = await import("./kanaly");
+  async function kampania(slot: string, status: "DO_AKCEPTACJI" | "ZAAKCEPTOWANA") {
+    const plik = await p!.plik.create({ data: { rodzaj: "kreacja", nazwa: "k.png", typ: "image/png", rozmiar: 1, sha256: "x", klucz: `test-${randomUUID()}`, status: "ZIELONY" } });
+    pliki.push(plik.id);
+    const tytul = `Kanał ${randomUUID().slice(0, 6)}`;
+    const k = await p!.kampaniaReklamowa.create({
+      data: { nazwa: "Kampania kanałów", reklamodawca: "Reklamodawca", slot, kategorie: [KAT], wojewodztwa: [], od: new Date(Date.now() - 86_400_000), do: new Date(Date.now() + 86_400_000), tytul, link: "https://example.com/o", kreacjaPlikId: plik.id, status, utworzyl: "test" },
+    });
+    kampanie.push(k.id);
+    return { ...k, tytul };
+  }
+
+  it("tylko zaakceptowana kampania trafia do e-maila; moduł wyłączony = brak sekcji", async () => {
+    const zgloszona = await kampania("email-sekcja", "DO_AKCEPTACJI");
+    await p!.konfiguracja.upsert({ where: { klucz: KLUCZ_REKLAM }, update: { wartosc: { wlaczony: true } }, create: { klucz: KLUCZ_REKLAM, wartosc: { wlaczony: true } } });
+    expect((await reklamaDoEmaila({ kategoria: KAT })) ?? "").not.toContain(zgloszona.tytul);
+    const ok = await kampania("email-sekcja", "ZAAKCEPTOWANA");
+    const s = await reklamaDoEmaila({ kategoria: KAT });
+    expect(s).toContain(ok.tytul);
+    expect(s).toContain(`/api/reklamy/klik/${ok.id}`);
+    await p!.konfiguracja.update({ where: { klucz: KLUCZ_REKLAM }, data: { wartosc: { wlaczony: false } } });
+    expect(await reklamaDoEmaila({ kategoria: KAT })).toBeNull();
+  });
+
+  it("PDF: zaakceptowana kampania slotu pdf-sekcja (kreacja niedostępna na dysku = sam tekst)", async () => {
+    await p!.konfiguracja.upsert({ where: { klucz: KLUCZ_REKLAM }, update: { wartosc: { wlaczony: true } }, create: { klucz: KLUCZ_REKLAM, wartosc: { wlaczony: true } } });
+    const k = await kampania("pdf-sekcja", "ZAAKCEPTOWANA");
+    const r = await reklamaDoPdf({ kategoria: KAT });
+    expect(r).toMatchObject({ tytul: k.tytul, oznaczenie: "Reklama", obraz: null });
+  });
+});

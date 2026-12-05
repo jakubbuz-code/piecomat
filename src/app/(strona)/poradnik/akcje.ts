@@ -8,6 +8,7 @@ import { poradnik } from "@/lib/email/szablony";
 import { adresKlienta, limitDlaIp } from "@/lib/ip";
 import { wersjeDoLogu } from "@/lib/zgody/serwer";
 import { plikPoradnika } from "@/lib/tresci/plikPoradnika";
+import { reklamaDoEmaila } from "@/lib/reklamy/kanaly";
 
 export interface StanPoradnika { ok?: boolean; blad?: string; komunikat?: string; email?: string }
 
@@ -43,8 +44,10 @@ export async function pobierzPoradnik(_: StanPoradnika | undefined, f: FormData)
   });
   const plik = await plikPoradnika().catch(() => null);
   const tresc = poradnik({ maPlik: !!plik, dataAktualizacji: plik?.dataAktualizacji ?? null });
+  // Slot „email-sekcja” (15g): na końcu wiadomości, oznaczony „Reklama”; brak kampanii = brak sekcji.
+  const reklama = await reklamaDoEmaila();
   await wyslijEmail({
-    ...tresc, do: email,
+    ...tresc, tekst: reklama ? tresc.tekst + reklama : tresc.tekst, do: email,
     zalaczniki: [{ nazwa: "poradnik-czyste-powietrze.pdf", sciezka: plik?.sciezka ?? null, uwaga: plik ? (plik.zrodlo === "mdx" ? "wygenerowany z poradnika MDX (szkic do akceptacji)" : undefined) : "brak poradnika do wysłania – do uzupełnienia przez właściciela" }],
   });
   await db().odbiorcaPoradnika.update({ where: { id: o.id }, data: { wyslano: new Date() } });

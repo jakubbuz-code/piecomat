@@ -84,6 +84,23 @@ describe("historia stawek", () => {
     const lista = [w({ pozycja: "montaz", kwota: 100, woj: "małopolskie" }), w({ pozycja: "montaz", kwota: 150, woj: "małopolskie", obowiazujeOd: d("2027-01-01") })];
     expect(zapytaj("małopolskie", "Kraków", null, lista).kwota).toBe(100);
   });
+  it("remis obowiazujeOd rozstrzyga nr (kolejność zapisu), niezależnie od kolejności w tablicy", () => {
+    const starszy = w({ id: "b", pozycja: "montaz", kwota: 100, woj: "małopolskie", obowiazujeOd: d("2026-06-01"), nr: 7 });
+    const nowszy = w({ id: "a", pozycja: "montaz", kwota: 120, woj: "małopolskie", obowiazujeOd: d("2026-06-01"), nr: 8 });
+    expect(aktualneStawki([starszy, nowszy], TERAZ).map((x) => x.id)).toEqual(["a"]);
+    expect(aktualneStawki([nowszy, starszy], TERAZ).map((x) => x.id)).toEqual(["a"]);
+    expect(wybierzStawke([nowszy, starszy], { pozycja: "montaz", woj: "małopolskie", powiat: null, teraz: TERAZ }).kwota).toBe(120);
+  });
+  it("remis obowiazujeOd: usunięcie (null) z większym nr unieważnia stawkę", () => {
+    const stawka = w({ pozycja: "montaz", kwota: 100, woj: "małopolskie", obowiazujeOd: d("2026-06-01"), nr: 2 });
+    const usuniecie = w({ pozycja: "montaz", kwota: null, woj: "małopolskie", obowiazujeOd: d("2026-06-01"), nr: 3 });
+    expect(wybierzStawke([usuniecie, stawka], { pozycja: "montaz", woj: "małopolskie", powiat: null, teraz: TERAZ }).czyj).toBe(BRAK_CENNIKA);
+  });
+  it("późniejsza obowiazujeOd wygrywa mimo mniejszego nr", () => {
+    const a = w({ id: "a", pozycja: "montaz", kwota: 100, woj: "x", obowiazujeOd: d("2026-07-01"), nr: 1 });
+    const b = w({ id: "b", pozycja: "montaz", kwota: 120, woj: "x", obowiazujeOd: d("2026-06-01"), nr: 9 });
+    expect(aktualneStawki([b, a], TERAZ).map((x) => x.id)).toEqual(["a"]);
+  });
   it("aktualneStawki zwraca jeden wiersz na klucz", () => {
     const lista = [w({ pozycja: "a", kwota: 1, woj: "x" }), w({ pozycja: "a", kwota: 2, woj: "X", obowiazujeOd: d("2026-03-01") }), w({ pozycja: "b", kwota: 3, woj: "x" })];
     expect(aktualneStawki(lista, TERAZ).map((x) => x.kwota).sort()).toEqual([2, 3]);
@@ -123,6 +140,16 @@ describe("formularz stawek", () => {
     expect(parsujKwote("-5").ok).toBe(false);
     expect(parsujKwote("abc").ok).toBe(false);
     expect(parsujKwote("1,234").ok).toBe(false);
+  });
+  it("odrzuca zero z komunikatem i kwoty powyżej 1 000 000 zł", () => {
+    expect(parsujKwote("0")).toEqual({ ok: false, blad: "Podaj kwotę większą od zera albo zostaw puste" });
+    expect(parsujKwote("0,00")).toEqual({ ok: false, blad: "Podaj kwotę większą od zera albo zostaw puste" });
+    expect(parsujKwote("0,01")).toEqual({ ok: true, kwota: 0.01 });
+    expect(parsujKwote("1 000 000")).toEqual({ ok: true, kwota: 1_000_000 });
+    expect(parsujKwote("1000000,01").ok).toBe(false);
+  });
+  it("zero w formularzu przerywa zapis stawek", () => {
+    expect(zmianyStawek({ a: 100 }, { a: "0" })).toEqual({ ok: false, blad: "Podaj kwotę większą od zera albo zostaw puste" });
   });
   it("zwraca tylko zmiany; wyczyszczenie pola = usunięcie (null)", () => {
     const r = zmianyStawek({ a: 100, b: 50, c: null }, { a: "100", b: "", c: "", d: "70" });

@@ -3,8 +3,9 @@ import { Demo, Odznaka } from "@/components/ui/Odznaka";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { Uwaga } from "@/components/ui/Sekcja";
+import { wymagajRoli } from "@/lib/sesja";
 import { bazaDostepna, db } from "@/lib/db";
-import { pozycjeZBazy, progOdchylenia, regionyInstalatora, wszystkieStawki } from "@/lib/cenniki/serwer";
+import { pozycjeZBazy, progOdchylenia, regionyInstalatorow, wszystkieStawki } from "@/lib/cenniki/serwer";
 import { aktualneStawki, odchylenieProc, przekraczaProg, wybierzStawke } from "@/lib/cenniki/wybor";
 import { kwota } from "@/lib/format";
 import { DoWyjasnienia, FormularzProgu } from "./Formularze";
@@ -12,6 +13,7 @@ import { DoWyjasnienia, FormularzProgu } from "./Formularze";
 export const dynamic = "force-dynamic";
 
 export default async function Odchylenia() {
+  await wymagajRoli("nadzor", "admin");
   if (!bazaDostepna()) {
     return (
       <>
@@ -43,12 +45,15 @@ export default async function Odchylenia() {
 
   const nazwaPoz = (k: string) => pozycje.find((p) => p.klucz === k)?.nazwa ?? k;
   const firmy = new Map(instalatorzy.map((i) => [i.id, i]));
-  const regiony = new Map<string, Awaited<ReturnType<typeof regionyInstalatora>>>();
-  for (const id of new Set(wiersze.map((w) => w.instalatorId!))) regiony.set(id, await regionyInstalatora(id));
+  const idInstalatorow = [...new Set(wiersze.map((w) => w.instalatorId!))];
+  const [regiony, oznaczone] = await Promise.all([
+    regionyInstalatorow(idInstalatorow),
+    db().stawkaPrac.findMany({ where: { instalatorId: { not: null }, OR: [{ doWyjasnienia: true }, { notatkaNadzoru: { not: null } }] }, select: { id: true, notatkaNadzoru: true } }),
+  ]);
+  const notatki = new Map(oznaczone.map((r) => [r.id, r.notatkaNadzoru]));
 
   type Pozycja = { klucz: string; id: string; instalator: string; demo: boolean; pozycja: string; zakres: string; stawka: number; regionalna: number | null; czyj: string; odch: number | null; doWyj: boolean; notatka: string | null };
   const wynik: Pozycja[] = [];
-  const notatki = new Map((await db().stawkaPrac.findMany({ where: { instalatorId: { not: null }, OR: [{ doWyjasnienia: true }, { notatkaNadzoru: { not: null } }] }, select: { id: true, notatkaNadzoru: true } })).map((r) => [r.id, r.notatkaNadzoru]));
   for (const w of aktualneStawki(wiersze)) {
     if (w.kwota == null) continue;
     // Stawka ogólna: porównanie z cennikiem regionalnym każdego województwa z obszaru instalatora.

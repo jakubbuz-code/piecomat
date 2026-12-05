@@ -15,7 +15,7 @@ export interface DaneKalkulatora {
   kod: string;
   woj: string;
   powiat: string;
-  stawki: Record<KluczPracy, { kwota: number | null; czyj: string }>;
+  stawki: Record<KluczPracy, { kwota: number | null; czyj: string; demo: boolean }>;
   zestawy: Record<StanKomina, { osprzet: PozycjaBom[]; komin: PozycjaBom[]; zalecenia: PozycjaBom[]; doWeryfikacji: string[] }>;
   schemat: string | null;
   pracaMontazu: KluczPracy;
@@ -57,7 +57,7 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
     if (solid) for (const o of zest.zalecenia) if (zalecane[o.nazwa]) l.push({ id: `z-${o.nazwa}`, grupa: "Komin (zalecane, wybrane przez Ciebie)", nazwa: o.nazwa, ilosc: o.ilosc, jednostka: o.jednostka, cena: o.cena, uwaga: o.uwaga, demo: o.demo });
     const praca = (k: KluczPracy, nazwa: string, ilosc: number, jednostka: string, grupa = "Montaż i prace") => {
       const s = stawki[k];
-      l.push({ id: `p-${k}`, grupa, nazwa, ilosc, jednostka, cena: s.kwota, zrodlo: s.czyj });
+      l.push({ id: `p-${k}`, grupa, nazwa, ilosc, jednostka, cena: s.kwota, zrodlo: s.czyj, demo: s.demo });
     };
     if (prace.demontaz) praca("demontaz", "Demontaż starego źródła ciepła", 1, "kpl.");
     if (prace.montaz) praca(dane.pracaMontazu, `Montaż: ${p.kategoriaNazwa.toLowerCase()}`, 1, "kpl.");
@@ -186,7 +186,7 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
                   {linie.filter((x) => x.grupa === g).map((x) => (
                     <li key={x.id} className="flex items-start justify-between gap-4 text-sm">
                       <span>
-                        {x.nazwa}{x.ilosc > 1 && <span className="text-pomocniczy"> × {x.ilosc} {x.jednostka}</span>}
+                        {x.nazwa}{x.ilosc > 1 && <span className="text-pomocniczy"> × {x.ilosc} {x.jednostka}</span>}{x.demo && <> <Demo /></>}
                         {x.uwaga && <span className="block text-xs text-pomocniczy">{x.uwaga}</span>}
                         {x.zrodlo && <span className="block text-xs text-pomocniczy">cennik: {x.zrodlo}</span>}
                       </span>

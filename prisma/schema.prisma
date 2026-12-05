@@ -284,6 +284,7 @@ model StawkaPrac {
   powiatId      String? // nazwa powiatu (do czasu importu TERYT, jak w Przydzial); powiat nadpisuje województwo
   kwotaNetto    Decimal?
   obowiazujeOd  DateTime     @default(now())
+  nr            Int          @unique @default(autoincrement()) // kolejność zapisu: rozstrzyga remis przy tej samej obowiazujeOd
   zmienil       String?
   demo          Boolean      @default(false)
   doWyjasnienia Boolean      @default(false) // nadzór: odchylenie od cennika regionalnego do wyjaśnienia

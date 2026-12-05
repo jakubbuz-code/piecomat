@@ -8,15 +8,18 @@ export const KLUCZ_PROGU = "cenniki.prog_odchylenia_proc";
 
 const wybierz = { pozycja: { select: { klucz: true } }, wojewodztwo: { select: { nazwa: true } } } as const;
 
+/** Kolejność historii: data obowiązywania, a przy remisie kolejność zapisu (nr). */
+const KOLEJNOSC_ROSNACO = [{ obowiazujeOd: "asc" as const }, { nr: "asc" as const }];
+
 type RekordStawki = {
   id: string; instalatorId: string | null; powiatId: string | null; kwotaNetto: { toString(): string } | null;
-  obowiazujeOd: Date; demo: boolean; doWyjasnienia: boolean;
+  obowiazujeOd: Date; nr: number; demo: boolean; doWyjasnienia: boolean;
   pozycja: { klucz: string }; wojewodztwo: { nazwa: string } | null;
 };
 
 export const naWiersz = (r: RekordStawki): WierszStawki => ({
   id: r.id, pozycja: r.pozycja.klucz, instalatorId: r.instalatorId, woj: r.wojewodztwo?.nazwa ?? null, powiat: r.powiatId,
-  kwota: r.kwotaNetto == null ? null : Number(r.kwotaNetto.toString()), obowiazujeOd: r.obowiazujeOd, demo: r.demo, doWyjasnienia: r.doWyjasnienia,
+  kwota: r.kwotaNetto == null ? null : Number(r.kwotaNetto.toString()), obowiazujeOd: r.obowiazujeOd, nr: r.nr, demo: r.demo, doWyjasnienia: r.doWyjasnienia,
 });
 
 /**
@@ -35,7 +38,7 @@ export async function stawkiDoWyceny(woj: string | null | undefined, instalatorI
         ],
       },
       include: wybierz,
-      orderBy: { obowiazujeOd: "asc" },
+      orderBy: KOLEJNOSC_ROSNACO,
     });
     return rekordy.map(naWiersz);
   } catch (e) {
@@ -50,7 +53,7 @@ export async function wszystkieStawki(filtr: { instalatorId?: string | null; tyl
     filtr.tylkoInstalatorzy ? { instalatorId: { not: null } }
     : filtr.instalatorId !== undefined ? { instalatorId: filtr.instalatorId }
     : {};
-  const rekordy = await db().stawkaPrac.findMany({ where, include: wybierz, orderBy: { obowiazujeOd: "asc" } });
+  const rekordy = await db().stawkaPrac.findMany({ where, include: wybierz, orderBy: KOLEJNOSC_ROSNACO });
   return rekordy.map(naWiersz);
 }
 
@@ -66,7 +69,7 @@ async function obecneWZakresie(z: ZakresStawek): Promise<Record<string, number |
   const rekordy = await db().stawkaPrac.findMany({
     where: { instalatorId: z.instalatorId, wojewodztwoId: z.wojewodztwoId },
     include: { ...wybierz, pozycja: { select: { klucz: true, id: true } } },
-    orderBy: { obowiazujeOd: "asc" },
+    orderBy: KOLEJNOSC_ROSNACO,
   });
   const wiersze = rekordy
     .filter((r) => normalizujPowiat(r.powiatId) === z.powiat)
@@ -110,23 +113,38 @@ export async function progOdchylenia(): Promise<number | null> {
   return progZKonfiguracji(k?.wartosc);
 }
 
+export type RegionInstalatora = { wojewodztwoId: string; nazwa: string; powiaty: string[]; calosc: boolean };
+
 /** Regiony instalatora: obszary działania i przydziały (nazwy województw → powiaty; pusta lista = całe województwo). */
-export async function regionyInstalatora(instalatorId: string): Promise<{ wojewodztwoId: string; nazwa: string; powiaty: string[]; calosc: boolean }[]> {
+export async function regionyInstalatora(instalatorId: string): Promise<RegionInstalatora[]> {
+  return (await regionyInstalatorow([instalatorId])).get(instalatorId) ?? [];
+}
+
+/** Regiony wielu instalatorów naraz – trzy zapytania niezależnie od liczby instalatorów. */
+export async function regionyInstalatorow(ids: string[]): Promise<Map<string, RegionInstalatora[]>> {
+  const wynik = new Map<string, RegionInstalatora[]>();
+  if (ids.length === 0) return wynik;
   const [obszary, przydzialy, woj] = await Promise.all([
-    db().obszarDzialania.findMany({ where: { instalatorId } }),
-    db().przydzial.findMany({ where: { instalatorId } }),
+    db().obszarDzialania.findMany({ where: { instalatorId: { in: ids } } }),
+    db().przydzial.findMany({ where: { instalatorId: { in: ids } } }),
     db().wojewodztwo.findMany(),
   ]);
-  const m = new Map<string, { powiaty: Set<string>; calosc: boolean }>();
+  const nazwy = new Map(woj.map((w) => [w.id, w.nazwa]));
+  const m = new Map<string, Map<string, { powiaty: Set<string>; calosc: boolean }>>();
   for (const o of [...obszary, ...przydzialy]) {
-    const e = m.get(o.wojewodztwoId) ?? { powiaty: new Set<string>(), calosc: false };
+    const inst = m.get(o.instalatorId) ?? new Map<string, { powiaty: Set<string>; calosc: boolean }>();
+    const e = inst.get(o.wojewodztwoId) ?? { powiaty: new Set<string>(), calosc: false };
     const p = normalizujPowiat(o.powiatId);
     if (p) e.powiaty.add(p); else e.calosc = true;
-    m.set(o.wojewodztwoId, e);
+    inst.set(o.wojewodztwoId, e);
+    m.set(o.instalatorId, inst);
   }
-  return [...m.entries()]
-    .map(([id, e]) => ({ wojewodztwoId: id, nazwa: woj.find((w) => w.id === id)?.nazwa ?? id, powiaty: [...e.powiaty].sort((a, b) => a.localeCompare(b, "pl")), calosc: e.calosc }))
-    .sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl"));
+  for (const id of ids) {
+    wynik.set(id, [...(m.get(id)?.entries() ?? [])]
+      .map(([wid, e]) => ({ wojewodztwoId: wid, nazwa: nazwy.get(wid) ?? wid, powiaty: [...e.powiaty].sort((a, b) => a.localeCompare(b, "pl")), calosc: e.calosc }))
+      .sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")));
+  }
+  return wynik;
 }
 
 /** Pozycje prac z bazy w kolejności słownika. */
@@ -140,7 +158,7 @@ export async function pozycjeZBazy() {
 export async function historiaStawki(pozycjaId: string, z: ZakresStawek) {
   const rekordy = await db().stawkaPrac.findMany({
     where: { pozycjaId, instalatorId: z.instalatorId, wojewodztwoId: z.wojewodztwoId },
-    orderBy: { obowiazujeOd: "desc" },
+    orderBy: [{ obowiazujeOd: "desc" }, { nr: "desc" }],
   });
   return rekordy.filter((r) => normalizujPowiat(r.powiatId) === z.powiat);
 }

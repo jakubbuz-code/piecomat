@@ -38,7 +38,7 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
     const stawki = {} as DaneKalkulatora["stawki"];
     for (const p of pozycjePrac) {
       const s = wybierzStawke(wiersze, { pozycja: p.klucz, woj, powiat, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa });
-      stawki[p.klucz as KluczPracy] = { kwota: s.kwota, czyj: s.czyj };
+      stawki[p.klucz as KluczPracy] = { kwota: s.kwota, czyj: s.czyj, demo: s.demo };
     }
     const zestawy = {} as DaneKalkulatora["zestawy"];
     let schemat: string | null = null;

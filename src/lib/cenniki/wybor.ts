@@ -5,7 +5,7 @@
  * regionalny-województwo → „wycena po kontakcie”.
  *
  * Historia: każda zmiana to nowy wiersz. Dla klucza (pozycja, instalator, województwo, powiat) obowiązuje
- * najnowszy wiersz z obowiazujeOd ≤ teraz. Kwota null w najnowszym wierszu = stawka usunięta
+ * najnowszy wiersz z obowiazujeOd ≤ teraz (remis rozstrzyga `nr` – kolejność zapisu w bazie). Kwota null w najnowszym wierszu = stawka usunięta
  * (unieważnia starsze wiersze i przechodzimy do następnego poziomu).
  */
 import { WYCENA_PO_KONTAKCIE } from "@/lib/format";
@@ -22,6 +22,8 @@ export interface WierszStawki {
   powiat: string | null;
   kwota: number | null;
   obowiazujeOd: Date;
+  /** Kolejność zapisu (StawkaPrac.nr, sekwencja) – rozstrzyga remis przy tej samej obowiazujeOd. */
+  nr?: number;
   demo?: boolean;
   doWyjasnienia?: boolean;
 }
@@ -50,14 +52,26 @@ export const normalizuj = (s: string | null | undefined) => (s ?? "").trim().toL
 export const kluczStawki = (w: Pick<WierszStawki, "pozycja" | "instalatorId" | "woj" | "powiat">) =>
   [w.pozycja, w.instalatorId ?? "", normalizuj(w.woj), normalizuj(w.powiat)].join("|");
 
-/** Najnowszy wiersz dla każdego klucza (także z kwotą null – usunięcie). Przy równej dacie wygrywa późniejszy w tablicy. */
+/**
+ * Czy wiersz `a` jest nowszy niż `b`: późniejsza obowiazujeOd, a przy remisie większy `nr` (kolejność zapisu).
+ * Gdy któryś wiersz nie ma `nr` (dane spoza bazy), przy remisie wygrywa `a` – czyli późniejszy w tablicy.
+ */
+export function nowszy(a: WierszStawki, b: WierszStawki): boolean {
+  const da = a.obowiazujeOd.getTime();
+  const dbb = b.obowiazujeOd.getTime();
+  if (da !== dbb) return da > dbb;
+  if (a.nr != null && b.nr != null) return a.nr > b.nr;
+  return true;
+}
+
+/** Najnowszy wiersz dla każdego klucza (także z kwotą null – usunięcie). Remis dat rozstrzyga `nr`, niezależnie od kolejności w tablicy. */
 export function aktualneStawki(wiersze: WierszStawki[], teraz: Date = new Date()): WierszStawki[] {
   const m = new Map<string, WierszStawki>();
   for (const w of wiersze) {
     if (w.obowiazujeOd.getTime() > teraz.getTime()) continue;
     const k = kluczStawki(w);
     const b = m.get(k);
-    if (!b || w.obowiazujeOd.getTime() >= b.obowiazujeOd.getTime()) m.set(k, w);
+    if (!b || nowszy(w, b)) m.set(k, w);
   }
   return [...m.values()];
 }
@@ -119,13 +133,18 @@ export function progZKonfiguracji(wartosc: unknown): number | null {
 
 export type WynikParsowania = { ok: true; kwota: number | null } | { ok: false; blad: string };
 
-/** Kwota wpisana w formularzu: pusta = brak stawki (null). Akceptuje „1 200,50”. */
+/** Górny limit kwoty stawki w formularzu (zł). */
+export const KWOTA_MAKS = 1_000_000;
+
+/** Kwota wpisana w formularzu: pusta = brak stawki (null), wpisana musi być > 0 i ≤ 1 000 000 zł. Akceptuje „1 200,50”. */
 export function parsujKwote(tekst: string): WynikParsowania {
   const t = tekst.replace(/[\s  ]/g, "").replace(",", ".");
   if (t === "") return { ok: true, kwota: null };
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, blad: "Kwota: liczba nieujemna, najwyżej 2 miejsca po przecinku." };
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, blad: "Kwota: liczba dodatnia, najwyżej 2 miejsca po przecinku." };
   const k = Number(t);
-  if (!Number.isFinite(k) || k > 99_999_999) return { ok: false, blad: "Kwota poza zakresem." };
+  if (!Number.isFinite(k)) return { ok: false, blad: "Kwota poza zakresem." };
+  if (k <= 0) return { ok: false, blad: "Podaj kwotę większą od zera albo zostaw puste" };
+  if (k > KWOTA_MAKS) return { ok: false, blad: "Kwota poza zakresem (najwyżej 1 000 000 zł)." };
   return { ok: true, kwota: k };
 }
 

@@ -95,8 +95,8 @@ async function main() {
     await p.obszarDzialania.createMany({ data: obszary.map((o) => ({ instalatorId: i.id, wojewodztwoId: wojId(o.woj), powiatId: o.powiat })) });
   }
 
-  // Stawki prac (demo) – tylko gdy w bazie nie ma jeszcze stawek pokazowych.
-  if (!(await p.stawkaPrac.findFirst({ where: { demo: true } }))) {
+  // Stawki prac (demo) – tylko gdy tabela StawkaPrac jest pusta, żeby ponowny seed nie nadpisał prawdziwych stawek.
+  if ((await p.stawkaPrac.count()) === 0) {
     const pozycje = await p.pozycjaPrac.findMany();
     const pozId = (k: string) => pozycje.find((x) => x.klucz === k)!.id;
     await p.stawkaPrac.createMany({

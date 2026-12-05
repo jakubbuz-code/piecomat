@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { wymagajRoli } from "@/lib/sesja";
 import { bazaDostepna, db } from "@/lib/db";
-import { KLUCZ_PROGU, normalizujPowiat, zapiszStawki } from "@/lib/cenniki/serwer";
-import { parsujKwote } from "@/lib/cenniki/wybor";
+import { KLUCZ_PROGU, naWiersz, normalizujPowiat, zapiszStawki } from "@/lib/cenniki/serwer";
+import { aktualneStawki, parsujKwote } from "@/lib/cenniki/wybor";
 import type { StanCennika } from "@/components/panel/cenniki/FormularzStawek";
 
 const POWIAT = /^[\p{L} .-]{2,60}$/u;
@@ -49,6 +49,13 @@ export async function oznaczDoWyjasnienia(id: string, _: StanCennika, f: FormDat
   const notatka = String(f.get("notatka") ?? "").trim().slice(0, 500) || null;
   const r = await db().stawkaPrac.findUnique({ where: { id } });
   if (!r || !r.instalatorId) return { blad: "Nie znaleziono stawki instalatora." };
+  // Oznaczać można tylko wiersz obecnie obowiązujący dla swojego klucza (nie historię ani wpis z przyszłą datą).
+  const tenSamKlucz = await db().stawkaPrac.findMany({
+    where: { pozycjaId: r.pozycjaId, instalatorId: r.instalatorId, wojewodztwoId: r.wojewodztwoId },
+    include: { pozycja: { select: { klucz: true } }, wojewodztwo: { select: { nazwa: true } } },
+  });
+  const aktualny = aktualneStawki(tenSamKlucz.filter((x) => normalizujPowiat(x.powiatId) === normalizujPowiat(r.powiatId)).map(naWiersz));
+  if (aktualny.length !== 1 || aktualny[0].id !== id) return { blad: "Można oznaczyć tylko aktualnie obowiązującą stawkę – odśwież stronę, bo instalator mógł ją zmienić." };
   await db().$transaction([
     db().stawkaPrac.update({ where: { id }, data: { doWyjasnienia, notatkaNadzoru: notatka } }),
     db().logAudytu.create({ data: { akcja: doWyjasnienia ? "cennik.doWyjasnienia" : "cennik.wyjasniono", obiekt: "StawkaPrac", obiektId: id, uzytkownikId: s.uid, zmiany: { kto: s.email, instalatorId: r.instalatorId, notatka } } }),

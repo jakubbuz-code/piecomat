@@ -3,6 +3,7 @@ import { Demo } from "@/components/ui/Odznaka";
 import { TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, Pigulki, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { FormularzStawek, HistoriaStawki, type PozycjaFormularza } from "@/components/panel/cenniki/FormularzStawek";
+import { wymagajRoli } from "@/lib/sesja";
 import { bazaDostepna, db } from "@/lib/db";
 import { historiaStawki, normalizujPowiat, pozycjeZBazy, wszystkieStawki } from "@/lib/cenniki/serwer";
 import { aktualneStawki, normalizuj, odchylenieProc } from "@/lib/cenniki/wybor";
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
 type SP = { woj?: string; powiat?: string; historia?: string };
 
 export default async function Cenniki({ searchParams }: { searchParams: Promise<SP> }) {
+  await wymagajRoli("nadzor", "admin");
   if (!bazaDostepna()) {
     return (
       <>

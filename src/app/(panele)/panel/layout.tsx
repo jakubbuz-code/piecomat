@@ -3,6 +3,8 @@ import { Powloka } from "@/components/panel/Powloka";
 import { wymagajRoli } from "@/lib/sesja";
 import { zapytania } from "@/lib/demo/operacje";
 import { produkty } from "@/lib/demo/katalog";
+import { bazaDostepna } from "@/lib/db";
+import { listaDoWeryfikacji, sumaBrakow } from "@/lib/doWeryfikacji/serwer";
 
 export const dynamic = "force-dynamic";
 
@@ -10,10 +12,12 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function UkladNadzoru({ children }: { children: React.ReactNode }) {
   const sesja = await wymagajRoli("admin", "nadzor");
+  // Licznik braków z bazy; błąd odczytu nie blokuje panelu (licznik znika).
+  const doWeryfikacji = bazaDostepna() ? await listaDoWeryfikacji().then(sumaBrakow).catch(() => undefined) : produkty.filter((p) => p.status === "do_weryfikacji").length;
   const menu = [
     { href: "/panel", etykieta: "Pulpit" },
     { href: "/panel/zapytania", etykieta: "Zapytania i dostarczenia", licznik: zapytania.filter((z) => z.status === "do_recznego_przydzialu").length },
-    { href: "/panel/do-weryfikacji", etykieta: "Do weryfikacji", licznik: produkty.filter((p) => p.status === "do_weryfikacji").length },
+    { href: "/panel/do-weryfikacji", etykieta: "Do weryfikacji", licznik: doWeryfikacji },
     { href: "/panel/produkty", etykieta: "Produkty" },
     { href: "/panel/kategorie", etykieta: "Kategorie i atrybuty" },
     { href: "/panel/schematy", etykieta: "Schematy producentów" },

@@ -36,4 +36,10 @@ describe.runIf(wlaczone)("panel nadzoru – ekrany z bazy", () => {
     expect(html).toContain("Treści zgód i umowa instalatora");
     expect(html).toContain("Nowe wersje publikuje administrator");
   });
+  it("zbiorcza lista do weryfikacji", async () => {
+    const { default: Strona } = await import("./do-weryfikacji/page");
+    const html = renderToStaticMarkup(await Strona());
+    expect(html).toContain("Podsumowanie");
+    expect(html).toContain("Współczynniki i założenia obliczeń");
+  });
 });

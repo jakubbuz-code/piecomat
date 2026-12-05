@@ -1,0 +1,48 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Kontener, Uwaga } from "@/components/ui/Sekcja";
+import { Odznaka } from "@/components/ui/Odznaka";
+import { poradnik, poradniki } from "@/lib/tresci/poradniki";
+
+export function generateStaticParams() {
+  return poradniki.map((p) => ({ slug: p.slug }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const p = poradnik(slug);
+  return p ? { title: p.tytul, description: p.opis } : {};
+}
+
+export default async function StronaPoradnika({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const p = poradnik(slug);
+  if (!p) notFound();
+  return (
+    <Kontener className="max-w-3xl py-10 md:py-14">
+      <p className="mb-4 text-sm"><Link href="/poradniki" className="link">Wszystkie poradniki</Link></p>
+      <div className="flex flex-wrap items-center gap-2"><Odznaka rodzaj="weryfikacja">{p.status}</Odznaka><span className="text-xs text-pomocniczy">Data aktualizacji: {p.aktualizacja}</span></div>
+      <h1 className="mt-3 text-3xl leading-tight md:text-5xl">{p.tytul}</h1>
+      <p className="mt-3 text-lg text-pomocniczy">{p.opis}</p>
+
+      <div className="mt-8 space-y-8">
+        {p.sekcje.map((s) => (
+          <section key={s.naglowek}>
+            <h2 className="text-2xl">{s.naglowek}</h2>
+            {s.akapity.map((a) => <p key={a} className="mt-3 text-pomocniczy">{a}</p>)}
+          </section>
+        ))}
+      </div>
+
+      {/* Slot partnera: „wyróżnienie w poradniku” (sekcja 15g). Slot bez zatwierdzonej kampanii jest niewidoczny. Reklama zawsze oznaczona „Partner”. */}
+
+      <div className="karta mt-10 p-6">
+        <h2 className="text-xl">Przejdź do doboru</h2>
+        <p className="mt-2 text-pomocniczy">Odpowiedz na kilka prostych pytań, a pokażemy zestaw i koszt z montażem.</p>
+        <Link href={p.cta.href} className="przycisk mt-4">{p.cta.tekst}</Link>
+      </div>
+      <div className="mt-6"><Uwaga>Szkic do akceptacji. Treść ogólna, bez konkretnych liczb i cen. Wiążące dane podaje producent i instalator.</Uwaga></div>
+    </Kontener>
+  );
+}

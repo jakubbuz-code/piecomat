@@ -1,0 +1,39 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
+import { Ikona } from "@/components/ui/Ikona";
+import { Demo } from "@/components/ui/Odznaka";
+import { konfiguracja } from "@/lib/konfiguracja";
+
+export const metadata: Metadata = { title: "Dziękujemy za zapytanie", robots: { index: false } };
+
+export default async function Dziekujemy({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const surowy = Array.isArray(sp.numer) ? sp.numer[0] : sp.numer;
+  const numer = surowy && /^PCM-[A-Z0-9-]{3,24}$/.test(surowy) ? surowy : null;
+  const g = konfiguracja.godzinyCallCenter.wartosc;
+  return (
+    <>
+      <NaglowekStrony nadtytul="Zapytanie przyjęte" tytul="Dziękujemy, mamy Twoje zapytanie" />
+      <Kontener className="max-w-3xl space-y-5 pb-10">
+        <div className="karta p-6">
+          <p className="text-sm font-semibold text-pomocniczy">Numer zapytania {numer?.startsWith("PCM-DEMO") && <Demo />}</p>
+          <p className="mt-1 font-naglowek text-3xl font-extrabold">{numer ?? "brak numeru"}</p>
+        </div>
+        <section className="karta p-6">
+          <h2 className="text-lg">Co dalej</h2>
+          <ol className="mt-3 space-y-3 text-sm">
+            <li className="flex gap-3"><Ikona nazwa="telefon" className="mt-0.5 h-5 w-5 shrink-0 text-zar" /><span>W godzinach pracy call center ({g.od}–{g.do}, {g.dni}) zadzwonimy możliwie od razu. Poza godzinami dostaniesz SMS, że oddzwonimy.</span></li>
+            <li className="flex gap-3"><Ikona nazwa="narzedzia" className="mt-0.5 h-5 w-5 shrink-0 text-zar" /><span>Instalator z Twojego regionu sprawdzi konfigurację i przygotuje wiążącą ofertę. Nic nie jest sprzedawane bez tej weryfikacji.</span></li>
+            <li className="flex gap-3"><Ikona nazwa="zdjecie" className="mt-0.5 h-5 w-5 shrink-0 text-zar" /><span>Zdjęcia kotłowni, komina i starego kotła przyspieszą weryfikację.</span></li>
+          </ol>
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+            <Link href={`/zdjecia${numer ? `?numer=${numer}` : ""}`} className="przycisk">Dosyłam zdjęcia</Link>
+            <Link href="/strefa-klienta/demo" className="przycisk-drugi">Zobacz strefę klienta (demo)</Link>
+          </div>
+        </section>
+        <Uwaga>Wersja pokazowa: zapytanie nie zostało zapisane ani przekazane żadnemu instalatorowi.</Uwaga>
+      </Kontener>
+    </>
+  );
+}

@@ -1,0 +1,30 @@
+import { Powloka } from "@/components/panel/Powloka";
+import { wymagajRoli } from "@/lib/sesja";
+import { zapytania } from "@/lib/demo/operacje";
+import { produkty } from "@/lib/demo/katalog";
+
+export const dynamic = "force-dynamic";
+
+export default async function UkladNadzoru({ children }: { children: React.ReactNode }) {
+  const sesja = await wymagajRoli("admin", "nadzor");
+  const menu = [
+    { href: "/panel", etykieta: "Pulpit" },
+    { href: "/panel/zapytania", etykieta: "Zapytania i dostarczenia", licznik: zapytania.filter((z) => z.status === "do_recznego_przydzialu").length },
+    { href: "/panel/do-weryfikacji", etykieta: "Do weryfikacji", licznik: produkty.filter((p) => p.status === "do_weryfikacji").length },
+    { href: "/panel/produkty", etykieta: "Produkty" },
+    { href: "/panel/kategorie", etykieta: "Kategorie i atrybuty" },
+    { href: "/panel/schematy", etykieta: "Schematy producentów" },
+    { href: "/panel/producenci", etykieta: "Producenci i licencje" },
+    { href: "/panel/ceny", etykieta: "Ceny i import" },
+    { href: "/panel/cenniki", etykieta: "Cenniki prac" },
+    { href: "/panel/wspolczynniki", etykieta: "Współczynniki obliczeń" },
+    { href: "/panel/dotacje", etykieta: "Dotacje i antysmog" },
+    { href: "/panel/instalatorzy", etykieta: "Instalatorzy" },
+    { href: "/panel/przydzialy", etykieta: "Przydziały" },
+    { href: "/panel/crm", etykieta: "Łączniki CRM" },
+    { href: "/panel/moduly", etykieta: "Moduły i przełączniki" },
+    { href: "/panel/kampanie", etykieta: "Kampanie i partnerzy" },
+    { href: "/panel/raporty", etykieta: "Raporty" },
+  ];
+  return <Powloka tytul="Panel nadzoru" menu={menu} sesja={sesja}>{children}</Powloka>;
+}

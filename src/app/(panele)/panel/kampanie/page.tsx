@@ -10,6 +10,7 @@ import { KLUCZ_REKLAM, scalFlage } from "@/lib/moduly/flagi";
 import { LISTA_SLOTOW, SLOTY, type IdSlotu } from "@/lib/reklamy/sloty";
 import { ETYKIETY_KAMPANII } from "@/lib/reklamy/przejscia";
 import { zlote } from "@/lib/portfel/ustawienia";
+import { dataPolska } from "@/lib/portfel/faktury";
 import { przelaczModul } from "./akcje";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export default async function Kampanie() {
   return (
     <>
       {naglowek}
-      <Sekcja tytul="Moduł reklam" opis="Wyłączony moduł = żaden slot nic nie pokazuje. Pomiar wyświetleń i kliknięć działa tylko u osób, które zgodziły się na cookies statystyczne (zbiorcze liczniki dzienne, bez identyfikatorów).">
+      <Sekcja tytul="Moduł reklam" opis="Wyłączony moduł = żaden slot nic nie pokazuje. Pomiar wyświetleń i kliknięć działa tylko u osób, które zgodziły się na cookies statystyczne (zbiorcze liczniki dzienne, bez identyfikatorów). Liczniki są przybliżone (tylko z naszej strony, z limitem na adres IP); limit wyświetleń kampanii dotyczy wyświetleń zmierzonych po zgodzie na statystyki.">
         <FormularzAkcji akcja={przelaczModul.bind(null, KLUCZ_REKLAM)} przycisk="Zapisz" className="karta flex flex-wrap items-center gap-4 p-5">
           <label className="flex items-center gap-3 font-semibold"><input type="checkbox" name="wlaczony" defaultChecked={wlaczony} className="h-5 w-5" /> Reklamy włączone</label>
           {flaga?.zatwierdzil && <span className="text-xs text-pomocniczy">Ostatnia zmiana: {flaga.zatwierdzil}</span>}
@@ -56,9 +57,9 @@ export default async function Kampanie() {
               <tr key={k.id}>
                 <td className="px-4 py-3"><Link className="link font-semibold" href={`/panel/kampanie/${k.id}`}>{k.nazwa}</Link> {k.demo && <Demo />}<span className="block text-xs text-pomocniczy">{k.reklamodawca} · utworzono {dataGodzina(k.utworzono)}</span></td>
                 <td className="px-4 py-3">{SLOTY[k.slot as IdSlotu]?.nazwa ?? k.slot}</td>
-                <td className="px-4 py-3 whitespace-nowrap">{k.od.toISOString().slice(0, 10)} – {k.do.toISOString().slice(0, 10)}</td>
+                <td className="px-4 py-3 whitespace-nowrap">{dataPolska(k.od).iso} – {dataPolska(k.do).iso}</td>
                 <td className="px-4 py-3">{zlote(k.cenaGrosze)}</td>
-                <td className="px-4 py-3">{s?.wyswietlenia ?? 0} / {s?.klikniecia ?? 0}{k.limitWyswietlen != null && <span className="block text-xs text-pomocniczy">limit {k.limitWyswietlen}</span>}</td>
+                <td className="px-4 py-3">{s?.wyswietlenia ?? 0} / {s?.klikniecia ?? 0}{k.limitWyswietlen != null && <span className="block text-xs text-pomocniczy">limit {k.limitWyswietlen} (zmierzonych)</span>}</td>
                 <td className="px-4 py-3"><Odznaka rodzaj={k.status === "ZAAKCEPTOWANA" ? "ok" : k.status === "ODRZUCONA" ? "blad" : k.status === "DO_AKCEPTACJI" ? "weryfikacja" : "neutralna"}>{ETYKIETY_KAMPANII[k.status]}</Odznaka></td>
               </tr>
             );

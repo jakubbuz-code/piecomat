@@ -13,6 +13,7 @@ import { decyzjaKampanii, moznaEdytowac, type Decyzja } from "@/lib/reklamy/prze
 import { utworzFaktureKampanii } from "@/lib/reklamy/baza";
 import { wczytajFaktury } from "@/lib/portfel/serwer";
 import { przygotujPlik, zapiszSprawdzony } from "@/lib/pliki/serwer";
+import { usunZDysku } from "@/lib/pliki/katalog";
 import { LIMIT_DOKUMENTU, TYPY_PODGLADU } from "@/lib/pliki/sygnatury";
 import { trybDemo } from "@/lib/portfel/tryb";
 
@@ -79,14 +80,34 @@ export async function wgrajKreacje(id: string, _: StanAkcji, f: FormData): Promi
   if (!(plik instanceof File) || plik.size === 0) return { blad: "Wybierz plik obrazu (JPG, PNG albo WebP)." };
   const p = await przygotujPlik(plik, { dozwolone: TYPY_PODGLADU, maksBajtow: LIMIT_DOKUMENTU });
   if (!p.ok) return { blad: p.blad };
-  await db().$transaction(async (tx) => {
-    const { id: plikId } = await zapiszSprawdzony({ plik: p.plik, rodzaj: "kreacja", tx });
-    await tx.kampaniaReklamowa.update({ where: { id }, data: { kreacjaPlikId: plikId } });
-    await audyt(tx, "kampania.kreacja", id, { kto: s.email, plikId, typ: p.plik.typ, rozmiar: p.plik.bajty.length });
-  });
+  let nowyKlucz = null as string | null; // ustawiane w transakcji
+  let staryKlucz = null as string | null;
+  try {
+    await db().$transaction(async (tx) => {
+      const { id: plikId } = await zapiszSprawdzony({ plik: p.plik, rodzaj: "kreacja", tx });
+      nowyKlucz = (await tx.plik.findUniqueOrThrow({ where: { id: plikId }, select: { klucz: true } })).klucz;
+      // Warunek na status: kampania zaakceptowana w międzyczasie nie dostanie niesprawdzonej kreacji.
+      const n = await tx.kampaniaReklamowa.updateMany({ where: { id, status: k.status, kreacjaPlikId: k.kreacjaPlikId }, data: { kreacjaPlikId: plikId } });
+      if (!n.count) throw new KonfliktKampanii();
+      if (k.kreacjaPlikId) {
+        const stary = await tx.plik.update({ where: { id: k.kreacjaPlikId }, data: { usunieto: new Date() } });
+        staryKlucz = stary.klucz;
+      }
+      await audyt(tx, "kampania.kreacja", id, { kto: s.email, plikId, poprzedniPlikId: k.kreacjaPlikId, typ: p.plik.typ, rozmiar: p.plik.bajty.length });
+    });
+  } catch (e) {
+    // Transakcja wycofana: nowy plik nie ma wpisu w bazie – usuwamy go z dysku.
+    if (nowyKlucz) await usunZDysku(nowyKlucz).catch(() => {});
+    if (e instanceof KonfliktKampanii) return { blad: "Kampania zmieniła się w międzyczasie – odśwież stronę." };
+    throw e;
+  }
+  // Poprzednia kreacja oznaczona jako usunięta; treść usuwamy z dysku po zapisie (błąd dysku nie cofa zmiany).
+  if (staryKlucz) await usunZDysku(staryKlucz).catch((e) => console.error("Kampania: nie usunięto poprzedniej kreacji z dysku:", (e as Error).message));
   revalidatePath(`/panel/kampanie/${id}`);
   return { ok: "Kreacja zapisana – czeka na akceptację nadzoru razem z kampanią." };
 }
+
+class KonfliktKampanii extends Error {}
 
 const DECYZJE: Decyzja[] = ["zglos", "akceptuj", "odrzuc", "wstrzymaj", "wznow", "zakoncz"];
 

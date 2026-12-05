@@ -88,7 +88,7 @@ describe.skipIf(!p)("reklamy – baza", () => {
     const k = await kampania();
     const { GET } = await import("@/app/api/reklamy/klik/[id]/route");
     const { POST } = await import("@/app/api/reklamy/wyswietlenie/route");
-    const klik = (cookie?: string) => GET(new Request(`http://localhost/api/reklamy/klik/${k.id}?u=https://zly.example`, { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({ id: k.id }) });
+    const klik = (cookie?: string, site: string | null = "same-origin") => GET(new Request(`http://localhost/api/reklamy/klik/${k.id}?u=https://zly.example`, { headers: { ...(site ? { "sec-fetch-site": site } : {}), ...(cookie ? { cookie } : {}) } }), { params: Promise.resolve({ id: k.id }) });
     const bez = await klik();
     expect(bez.status).toBe(303);
     expect(bez.headers.get("location")).toBe("https://example.com/oferta");
@@ -97,11 +97,17 @@ describe.skipIf(!p)("reklamy – baza", () => {
     expect((await raportKampanii(p!, k.id)).suma.klikniecia).toBe(0);
     await klik("pcm_cookies=v1.s1.m0");
     expect((await raportKampanii(p!, k.id)).suma.klikniecia).toBe(1);
+    // Spoza naszej strony albo bez nagłówka Sec-Fetch-Site: przekierowanie bez zliczenia.
+    expect((await klik("pcm_cookies=v1.s1.m0", "cross-site")).status).toBe(303);
+    await klik("pcm_cookies=v1.s1.m0", null);
+    expect((await raportKampanii(p!, k.id)).suma.klikniecia).toBe(1);
 
-    const wysw = (cookie?: string, site = "same-origin") => POST(new Request("http://localhost/api/reklamy/wyswietlenie", { method: "POST", body: JSON.stringify({ kampaniaId: k.id }), headers: { "sec-fetch-site": site, ...(cookie ? { cookie } : {}) } }));
+    const wysw = (cookie?: string, site: string | null = "same-origin") => POST(new Request("http://localhost/api/reklamy/wyswietlenie", { method: "POST", body: JSON.stringify({ kampaniaId: k.id }), headers: { ...(site ? { "sec-fetch-site": site } : {}), ...(cookie ? { cookie } : {}) } }));
     await wysw();
     expect((await raportKampanii(p!, k.id)).suma.wyswietlenia).toBe(0);
-    expect((await wysw("pcm_cookies=v1.s1.m0", "cross-site")).status).toBe(403);
+    expect((await wysw("pcm_cookies=v1.s1.m0", "cross-site")).status).toBe(204);
+    expect((await wysw("pcm_cookies=v1.s1.m0", null)).status).toBe(204);
+    expect((await raportKampanii(p!, k.id)).suma.wyswietlenia).toBe(0);
     await wysw("pcm_cookies=v1.s1.m0");
     expect((await raportKampanii(p!, k.id)).suma.wyswietlenia).toBe(1);
 

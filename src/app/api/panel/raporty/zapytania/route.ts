@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** Eksport CSV zapytań do raportów (15h). Bez danych osobowych klienta (imię, telefon, e-mail). */
 export async function GET(req: Request) {
   const s = await pobierzSesje();
-  if (!s || (s.rola !== "nadzor" && s.rola !== "admin")) return NextResponse.json({ blad: "brak dostępu" }, { status: 401 });
+  if (!s || s.ustaw2fa || (s.rola !== "nadzor" && s.rola !== "admin")) return NextResponse.json({ blad: "brak dostępu" }, { status: 401 });
   if (!bazaDostepna()) return NextResponse.json({ blad: "brak bazy danych" }, { status: 503 });
   const u = new URL(req.url);
   const z = zakresDat(u.searchParams.get("od") ?? undefined, u.searchParams.get("do") ?? undefined);

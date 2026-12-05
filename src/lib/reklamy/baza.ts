@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { kwotyZBrutto, type Nabywca, type PozycjaFaktury } from "@/lib/portfel/faktury";
+import { dataPolska, kwotyZBrutto, type Nabywca, type PozycjaFaktury } from "@/lib/portfel/faktury";
 import { poprawnyNip, type UstawieniaFaktur } from "@/lib/portfel/ustawienia";
 import { KLUCZ_REKLAM, scalFlage } from "@/lib/moduly/flagi";
 import { SLOTY, type IdSlotu } from "./sloty";
@@ -52,8 +52,8 @@ export async function kampaniaPubliczna(p: PrismaClient, id: string, teraz = new
   return k;
 }
 
-/** Dzień (UTC) do liczników dziennych. */
-export const dzienLicznika = (d: Date) => new Date(`${d.toISOString().slice(0, 10)}T00:00:00Z`);
+/** Dzień licznika dziennego: data kalendarzowa w strefie Europe/Warsaw (kolumna typu DATE, zapisywana jako północ UTC tej daty). */
+export const dzienLicznika = (d: Date) => new Date(`${dataPolska(d).iso}T00:00:00Z`);
 
 /**
  * Zliczenie wyświetlenia albo kliknięcia – wyłącznie licznik dzienny kampanii (bez IP, ciasteczek, identyfikatorów).
@@ -94,7 +94,7 @@ export async function utworzFaktureKampanii(p: PrismaClient, kampaniaId: string,
     if (!k.reklamodawcaNip || !poprawnyNip(k.reklamodawcaNip)) return { ok: false, blad: "Uzupełnij poprawny NIP reklamodawcy." } as const;
     if (k.faktury.length) return { ok: true, id: k.faktury[0].id } as const;
     const kw = kwotyZBrutto(k.cenaGrosze, u.stawkaVatProc!);
-    const okres = `${k.od.toISOString().slice(0, 10)} – ${k.do.toISOString().slice(0, 10)}`;
+    const okres = `${dataPolska(k.od).iso} – ${dataPolska(k.do).iso}`;
     const pozycje: PozycjaFaktury[] = [{ nazwa: `Kampania reklamowa „${k.nazwa}” (${SLOTY[k.slot as IdSlotu]?.nazwa ?? k.slot}, ${okres})`, ilosc: 1, bruttoGrosze: k.cenaGrosze }];
     const nabywca: Nabywca = { nazwa: k.reklamodawca, nip: k.reklamodawcaNip, adres: k.reklamodawcaAdres };
     const f = await tx.faktura.create({

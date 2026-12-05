@@ -155,7 +155,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
               <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} />
             </section>
           )}
-          {kontakt && !z.zanonimizowano && <KontaktCentralka zapytanieId={z.id} numer={z.numer} zamkniete={z.status === "WYGRANA" || z.status === "PRZEGRANA"} />}
+          {kontakt && !z.zanonimizowano && <KontaktCentralka zapytanieId={z.id} instalatorId={instalatorId} numer={z.numer} zamkniete={z.status === "WYGRANA" || z.status === "PRZEGRANA"} />}
           {kontakt && (
             <section className="karta p-5">
               <h2 className="mb-2 text-lg">Weryfikacja konfiguracji</h2>

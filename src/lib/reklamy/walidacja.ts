@@ -2,6 +2,7 @@ import { z } from "zod";
 import { kategorie } from "@/lib/demo/katalog";
 import { wojewodztwa } from "@/lib/demo/regiony";
 import { naGrosze, poprawnyNip } from "@/lib/portfel/ustawienia";
+import { poczatekDniaPolskiego } from "@/lib/portfel/faktury";
 import { czySlot } from "./sloty";
 
 /** Walidacja formularza kampanii (panel nadzoru). Cena pusta = do ustalenia (null) – nie podstawiamy żadnej kwoty. */
@@ -54,5 +55,8 @@ export function kampaniaZFormularza(f: FormData) {
   });
 }
 
-/** Granice dni w strefie polskiej przybliżone do UTC: od = początek dnia, do = koniec dnia. */
-export const zakresKampanii = (od: string, do_: string) => ({ od: new Date(`${od}T00:00:00Z`), do: new Date(`${do_}T23:59:59Z`) });
+/** Granice dni kampanii w strefie Europe/Warsaw: od = północ dnia „od”, do = ostatnia sekunda dnia „do” (czasu polskiego). */
+export function zakresKampanii(od: string, do_: string) {
+  const nastepny = new Date(Date.parse(`${do_}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return { od: poczatekDniaPolskiego(od), do: new Date(poczatekDniaPolskiego(nastepny).getTime() - 1000) };
+}

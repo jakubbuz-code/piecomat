@@ -8,11 +8,12 @@ import { czasRozmowy, ETYKIETY_POLACZENIA, KONCOWE } from "@/lib/centralka/zdarz
 import { NumerPosredniczacy, SymulacjaPolaczenia, Zadzwon } from "./FormularzeCentralki";
 
 /** Sekcja „Kontakt przez centralkę” w zapytaniu instalatora (15j). Widoczna po przyjęciu zapytania, gdy moduł włączony. */
-export async function KontaktCentralka({ zapytanieId, numer, zamkniete }: { zapytanieId: string; numer: string; zamkniete: boolean }) {
+export async function KontaktCentralka({ zapytanieId, instalatorId, numer, zamkniete }: { zapytanieId: string; instalatorId: string; numer: string; zamkniete: boolean }) {
   const u = await wczytajCentralke(db());
   if (!u.wlaczony) return null;
   const [polaczenia, np] = await Promise.all([
-    db().polaczenieTelefoniczne.findMany({ where: { zapytanieId }, orderBy: { rozpoczeto: "desc" }, take: 20 }),
+    // Tylko połączenia tej firmy (po przekazaniu zapytania inna firma nie widzi cudzych połączeń).
+    db().polaczenieTelefoniczne.findMany({ where: { zapytanieId, instalatorId }, orderBy: { rozpoczeto: "desc" }, take: 20 }),
     db().numerPosredniczacy.findUnique({ where: { zapytanieId } }),
   ]);
   const atrapa = operatorVoip().atrapa;

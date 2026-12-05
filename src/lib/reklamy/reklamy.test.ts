@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { kampaniaAktywna, pasujeDoKontekstu, wybierzKampanie, type KampaniaDoWyboru } from "./wybor";
 import { decyzjaKampanii, moznaEdytowac } from "./przejscia";
-import { kampaniaZFormularza, sprawdzLink } from "./walidacja";
+import { kampaniaZFormularza, sprawdzLink, zakresKampanii } from "./walidacja";
+import { dzienLicznika } from "./baza";
 import { LISTA_SLOTOW, SLOTY } from "./sloty";
 import { ciasteczkoZNaglowka, moznaMierzyc, odczytajZgody, zapiszZgody } from "@/lib/zgodyCookies";
 
@@ -89,6 +90,21 @@ describe("reklamy – walidacja formularza kampanii", () => {
     expect(kampaniaZFormularza(formularz({ reklamodawcaNip: "1234567890" })).success).toBe(false);
     expect(kampaniaZFormularza(formularz({ cena: "-5" })).success).toBe(false);
     expect(sprawdzLink("https://example.com/x")).toBeNull();
+  });
+});
+
+describe("reklamy – granice dni w czasie polskim (Europe/Warsaw)", () => {
+  it("kampania zimą (UTC+1) i latem (UTC+2): od północy do końca dnia czasu polskiego", () => {
+    expect(zakresKampanii("2026-12-01", "2026-12-31")).toEqual({ od: new Date("2026-11-30T23:00:00Z"), do: new Date("2026-12-31T22:59:59Z") });
+    expect(zakresKampanii("2026-07-01", "2026-07-31")).toEqual({ od: new Date("2026-06-30T22:00:00Z"), do: new Date("2026-07-31T21:59:59Z") });
+    // Zmiana czasu w trakcie kampanii (ostatnia niedziela marca 2026 = 29.03).
+    expect(zakresKampanii("2026-03-29", "2026-03-29")).toEqual({ od: new Date("2026-03-28T23:00:00Z"), do: new Date("2026-03-29T21:59:59Z") });
+  });
+
+  it("licznik dzienny według daty polskiej", () => {
+    expect(dzienLicznika(new Date("2026-12-06T23:30:00Z"))).toEqual(new Date("2026-12-07T00:00:00Z"));
+    expect(dzienLicznika(new Date("2026-07-06T21:59:00Z"))).toEqual(new Date("2026-07-06T00:00:00Z"));
+    expect(dzienLicznika(new Date("2026-07-06T22:00:00Z"))).toEqual(new Date("2026-07-07T00:00:00Z"));
   });
 });
 

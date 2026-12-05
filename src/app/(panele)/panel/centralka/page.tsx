@@ -8,7 +8,7 @@ import { dataGodzina } from "@/lib/format";
 import { wymagajRoli } from "@/lib/sesja";
 import { wczytajCentralke } from "@/lib/centralka/baza";
 import { operatorVoip } from "@/lib/centralka/operator";
-import { statystykiPolaczen } from "@/lib/centralka/statystyki";
+import { statystykiPolaczen, type StatystykaPolaczen } from "@/lib/centralka/statystyki";
 import { czasRozmowy, ETYKIETY_POLACZENIA } from "@/lib/centralka/zdarzenia";
 import { nowySekretWebhooka, zapiszCentralke } from "./akcje";
 
@@ -20,7 +20,7 @@ async function dane() {
   return Promise.all([
     wczytajCentralke(db()),
     db().polaczenieTelefoniczne.findMany({ where: { rozpoczeto: { gte: od } }, orderBy: { rozpoczeto: "desc" }, include: { zapytanie: { select: { numer: true } } } }),
-    db().zapytanie.findMany({ where: { przyjeto: { gte: od } }, select: { instalatorId: true, przyjeto: true, pierwszyKontakt: true } }),
+    db().zapytanie.findMany({ where: { przyjeto: { gte: od } }, select: { instalatorId: true, przyjeto: true, pierwszyKontakt: true, demo: true } }),
     db().instalator.findMany({ select: { id: true, nazwa: true } }),
     db().konfiguracja.findUnique({ where: { klucz: "centralka.ustawienia" } }),
   ]);
@@ -32,7 +32,9 @@ export default async function CentralkaNadzor() {
   if (!bazaDostepna()) return <>{naglowek}<KomunikatDemo>Centralka wymaga bazy danych.</KomunikatDemo></>;
   const [u, polaczenia, zapytania, firmy, wpis] = await dane();
   const nazwa = new Map(firmy.map((f) => [f.id, f.nazwa]));
-  const stat = statystykiPolaczen(polaczenia, zapytania);
+  // Dane pokazowe (atrapa operatora, zapytania demo) nie mieszają się ze statystykami rzeczywistymi.
+  const stat = statystykiPolaczen(polaczenia.filter((p) => !p.demo), zapytania.filter((z) => !z.demo));
+  const statDemo = statystykiPolaczen(polaczenia.filter((p) => p.demo), zapytania.filter((z) => z.demo));
   const operator = operatorVoip();
   return (
     <>
@@ -57,21 +59,14 @@ export default async function CentralkaNadzor() {
         </div>
       </Sekcja>
 
-      <Sekcja tytul="Statystyki (ostatnie 90 dni)" opis="Czas do pierwszego kontaktu: od przyjęcia zapytania do pierwszego połączenia przez centralkę (zasila raport czasu reakcji).">
+      <Sekcja tytul="Statystyki (ostatnie 90 dni)" opis="Czas do pierwszego kontaktu: od przyjęcia zapytania do pierwszego odebranego połączenia instalatora z panelu (zasila raport czasu reakcji). Bez danych pokazowych.">
         <div className="mb-2"><Link className="link text-sm" href="/api/panel/raporty/polaczenia">Eksport połączeń (CSV)</Link></div>
-        <Tabela naglowki={["Firma", "Połączenia", "Odebrane", "Łączny czas", "Zapytania z kontaktem", "Mediana do 1. kontaktu"]}>
-          {stat.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-pomocniczy">Brak połączeń.</td></tr>}
-          {stat.map((s) => (
-            <tr key={s.instalatorId}>
-              <td className="px-4 py-3">{nazwa.get(s.instalatorId) ?? s.instalatorId}</td>
-              <td className="px-4 py-3">{s.polaczenia}</td>
-              <td className="px-4 py-3">{s.odebrane}{s.odsetekOdebranych != null && ` (${s.odsetekOdebranych}%)`}</td>
-              <td className="px-4 py-3">{czasRozmowy(s.lacznieSekund)}</td>
-              <td className="px-4 py-3">{s.zapytaniaZKontaktem}</td>
-              <td className="px-4 py-3">{s.medianaDoKontaktuMin == null ? "—" : `${s.medianaDoKontaktuMin} min`}</td>
-            </tr>
-          ))}
-        </Tabela>
+        <TabelaStatystyk stat={stat} nazwa={nazwa} />
+        {statDemo.length > 0 && (<>
+          <h3 className="mt-6 mb-2 flex items-center gap-2 text-sm font-semibold">Dane pokazowe <Demo /></h3>
+          <p className="mb-2 text-xs text-pomocniczy">Połączenia atrapy operatora i zapytania demo – liczone osobno, nie wchodzą do statystyk powyżej.</p>
+          <TabelaStatystyk stat={statDemo} nazwa={nazwa} />
+        </>)}
       </Sekcja>
 
       <Sekcja tytul="Ostatnie połączenia">
@@ -90,5 +85,23 @@ export default async function CentralkaNadzor() {
         </Tabela>
       </Sekcja>
     </>
+  );
+}
+
+function TabelaStatystyk({ stat, nazwa }: { stat: StatystykaPolaczen[]; nazwa: Map<string, string> }) {
+  return (
+    <Tabela naglowki={["Firma", "Połączenia", "Odebrane", "Łączny czas", "Zapytania z kontaktem", "Mediana do 1. kontaktu"]}>
+      {stat.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-pomocniczy">Brak połączeń.</td></tr>}
+      {stat.map((s) => (
+        <tr key={s.instalatorId}>
+          <td className="px-4 py-3">{nazwa.get(s.instalatorId) ?? s.instalatorId}</td>
+          <td className="px-4 py-3">{s.polaczenia}</td>
+          <td className="px-4 py-3">{s.odebrane}{s.odsetekOdebranych != null && ` (${s.odsetekOdebranych}%)`}</td>
+          <td className="px-4 py-3">{czasRozmowy(s.lacznieSekund)}</td>
+          <td className="px-4 py-3">{s.zapytaniaZKontaktem}</td>
+          <td className="px-4 py-3">{s.medianaDoKontaktuMin == null ? "—" : `${s.medianaDoKontaktuMin} min`}</td>
+        </tr>
+      ))}
+    </Tabela>
   );
 }

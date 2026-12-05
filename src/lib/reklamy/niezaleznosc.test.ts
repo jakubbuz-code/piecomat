@@ -41,6 +41,8 @@ const DECYZYJNE = [
   path.join(SRC, "lib/dobor.ts"), path.join(SRC, "lib/zestawy.ts"), path.join(SRC, "lib/wycena.ts"), path.join(SRC, "lib/wycenaZParametrow.ts"),
   ...pliki("lib/silnik"), ...pliki("lib/przydzialy"), ...pliki("lib/czasReakcji"), ...pliki("lib/leady"), ...pliki("lib/cenniki"),
   ...pliki("lib/dotacje"), ...pliki("lib/antysmog"), ...pliki("components/porownaj"),
+  // Operacje na zapytaniach (statusy, przydział), dane katalogu i rankingów oraz obsługa instalatorów.
+  path.join(SRC, "lib/demo/operacje.ts"), path.join(SRC, "lib/demo/katalog.ts"), ...pliki("lib/zapytania"), ...pliki("lib/instalatorzy"),
 ];
 
 const ZAKAZANE = [`${path.sep}lib${path.sep}reklamy${path.sep}`, `${path.sep}lib${path.sep}oferty${path.sep}`, `${path.sep}components${path.sep}reklamy${path.sep}`, `${path.sep}components${path.sep}oferty${path.sep}`, "zgodyCookies"];

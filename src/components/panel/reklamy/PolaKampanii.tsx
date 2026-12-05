@@ -2,6 +2,7 @@ import { kategorie } from "@/lib/demo/katalog";
 import { wojewodztwa } from "@/lib/demo/regiony";
 import { LISTA_SLOTOW } from "@/lib/reklamy/sloty";
 import { doPola } from "@/lib/portfel/ustawienia";
+import { dataPolska } from "@/lib/portfel/faktury";
 
 export interface WartosciKampanii {
   nazwa?: string; reklamodawca?: string; reklamodawcaNip?: string | null; reklamodawcaAdres?: string | null; reklamodawcaEmail?: string | null;
@@ -9,7 +10,8 @@ export interface WartosciKampanii {
   tekstAlternatywny?: string | null; limitWyswietlen?: number | null; cenaGrosze?: number | null;
 }
 
-const dzien = (d?: Date) => (d ? d.toISOString().slice(0, 10) : "");
+/** Data kampanii w czasie polskim (granice dni kampanii liczone w strefie Europe/Warsaw). */
+const dzien = (d?: Date) => (d ? dataPolska(d).iso : "");
 
 /** Pola formularza kampanii (używane w FormularzAkcji). */
 export function PolaKampanii({ w = {} }: { w?: WartosciKampanii }) {
@@ -32,7 +34,8 @@ export function PolaKampanii({ w = {} }: { w?: WartosciKampanii }) {
           </select></div>
         <div><label className="etykieta" htmlFor="od">Od</label><input id="od" name="od" type="date" className="pole" required defaultValue={dzien(w.od)} /></div>
         <div><label className="etykieta" htmlFor="do">Do</label><input id="do" name="do" type="date" className="pole" required defaultValue={dzien(w.do)} /></div>
-        <div><label className="etykieta" htmlFor="limitWyswietlen">Limit wyświetleń (puste = bez limitu)</label><input id="limitWyswietlen" name="limitWyswietlen" inputMode="numeric" className="pole" defaultValue={w.limitWyswietlen ?? ""} /></div>
+        <div><label className="etykieta" htmlFor="limitWyswietlen">Limit wyświetleń (puste = bez limitu)</label><input id="limitWyswietlen" name="limitWyswietlen" inputMode="numeric" className="pole" aria-describedby="limitWyswietlen-opis" defaultValue={w.limitWyswietlen ?? ""} />
+          <p id="limitWyswietlen-opis" className="mt-1 text-xs text-pomocniczy">Limit wyświetleń dotyczy wyświetleń zmierzonych po zgodzie na statystyki (cookies statystyczne). Osobom bez tej zgody reklama też się wyświetla, ale nie jest liczona – faktycznych wyświetleń będzie więcej.</p></div>
         <div><label className="etykieta" htmlFor="cena">Cena kampanii brutto (zł; puste = do ustalenia)</label><input id="cena" name="cena" inputMode="decimal" className="pole" placeholder="do ustalenia" defaultValue={doPola(w.cenaGrosze)} /></div>
       </fieldset>
       <fieldset className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">

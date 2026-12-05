@@ -12,6 +12,7 @@ import { SLOTY, type IdSlotu } from "@/lib/reklamy/sloty";
 import { ETYKIETY_KAMPANII, moznaEdytowac } from "@/lib/reklamy/przejscia";
 import { raportKampanii } from "@/lib/reklamy/baza";
 import { zlote } from "@/lib/portfel/ustawienia";
+import { dataPolska } from "@/lib/portfel/faktury";
 import { decyzja, edytujKampanie, fakturaKampanii, wgrajKreacje } from "../akcje";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export default async function Kampania({ params }: { params: Promise<{ id: strin
   return (
     <>
       <Link href="/panel/kampanie" className="link mb-3 inline-block text-sm">Kampanie</Link>
-      <TytulPanelu tytul={k.nazwa} opis={`${k.reklamodawca} · ${slot?.nazwa ?? k.slot} · ${k.od.toISOString().slice(0, 10)} – ${k.do.toISOString().slice(0, 10)}`}
+      <TytulPanelu tytul={k.nazwa} opis={`${k.reklamodawca} · ${slot?.nazwa ?? k.slot} · ${dataPolska(k.od).iso} – ${dataPolska(k.do).iso}`}
         akcje={<div className="flex items-center gap-2">{k.demo && <Demo />}<Odznaka rodzaj={k.status === "ZAAKCEPTOWANA" ? "ok" : k.status === "ODRZUCONA" ? "blad" : "weryfikacja"}>{ETYKIETY_KAMPANII[k.status]}</Odznaka></div>} />
       {k.powodOdrzucenia && k.status === "ODRZUCONA" && <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">Powód odrzucenia: {k.powodOdrzucenia}</p>}
 
@@ -57,8 +58,8 @@ export default async function Kampania({ params }: { params: Promise<{ id: strin
               <h2 className="text-lg">Raport dla reklamodawcy</h2>
               <a className="przycisk-drugi min-h-10 px-4 text-sm" href={`/api/panel/kampanie/${k.id}/raport`}>Eksport CSV</a>
             </div>
-            <p className="mb-3 text-sm">Wyświetlenia: <strong>{suma.wyswietlenia}</strong>{k.limitWyswietlen != null && ` / limit ${k.limitWyswietlen}`} · Kliknięcia: <strong>{suma.klikniecia}</strong>{suma.wyswietlenia > 0 && ` · CTR ${((suma.klikniecia / suma.wyswietlenia) * 100).toFixed(2).replace(".", ",")}%`}</p>
-            <p className="mb-3 text-xs text-pomocniczy">Liczone tylko u osób ze zgodą na cookies statystyczne – rzeczywista liczba wyświetleń może być wyższa. Zapytania przekazane partnerowi: raport ofert dodatkowych.</p>
+            <p className="mb-3 text-sm">Wyświetlenia: <strong>{suma.wyswietlenia}</strong>{k.limitWyswietlen != null && ` / limit ${k.limitWyswietlen} (zmierzonych)`} · Kliknięcia: <strong>{suma.klikniecia}</strong>{suma.wyswietlenia > 0 && ` · CTR ${((suma.klikniecia / suma.wyswietlenia) * 100).toFixed(2).replace(".", ",")}%`}</p>
+            <p className="mb-3 text-xs text-pomocniczy">Liczniki są przybliżone: liczone tylko u osób ze zgodą na cookies statystyczne i tylko z naszej strony, z limitem zdarzeń na adres IP – rzeczywista liczba wyświetleń i kliknięć może być wyższa.{k.limitWyswietlen != null && " Limit wyświetleń dotyczy wyświetleń zmierzonych po zgodzie na statystyki – faktycznych wyświetleń może być więcej."} Zapytania przekazane partnerowi: raport ofert dodatkowych.</p>
             <Tabela naglowki={["Dzień", "Wyświetlenia", "Kliknięcia"]}>
               {dni.length === 0 && <tr><td colSpan={3} className="px-4 py-4 text-pomocniczy">Brak danych.</td></tr>}
               {dni.map((d) => <tr key={d.dzien.toISOString()}><td className="px-4 py-2">{d.dzien.toISOString().slice(0, 10)}</td><td className="px-4 py-2">{d.wyswietlenia}</td><td className="px-4 py-2">{d.klikniecia}</td></tr>)}

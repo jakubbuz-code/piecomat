@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { StronaPrawna } from "@/components/formularze/StronaPrawna";
 import { marka } from "@/config/marka";
 
-export const metadata: Metadata = { title: "Polityka prywatności" };
+export const metadata: Metadata = {
+  title: "Polityka prywatności",
+  description: "Jak Piecomat przetwarza dane osobowe w doborze ogrzewania, zapytaniach o wycenę i formularzach. Zasady ochrony danych i prawa osób, których dane dotyczą.",
+};
 
 export default function Polityka() {
   return (

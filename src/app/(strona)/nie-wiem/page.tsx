@@ -4,7 +4,7 @@ import { Ankieta } from "@/components/porownaj/Ankieta";
 
 export const metadata: Metadata = {
   title: "Nie wiem, co wybrać",
-  description: "Pięć krótkich pytań i podpowiemy, które kategorie ogrzewania warto sprawdzić w pierwszej kolejności.",
+  description: "Odpowiedz na pięć pytań, a podpowiemy, które rodzaje ogrzewania warto sprawdzić w pierwszej kolejności. To wskazówka do doboru, nie wycena.",
 };
 
 export default function NieWiem() {

@@ -1,0 +1,69 @@
+import { marka } from "@/config/marka";
+
+/** Adres serwisu bez końcowego ukośnika. */
+export const adresSerwisu = `https://${marka.domena}`;
+
+/**
+ * Czy serwis ma być niewidoczny dla wyszukiwarek (staging, wersja demo).
+ * Sterowane zmiennymi NOINDEX=true albo DEMO_MODE=true.
+ */
+export function czyNoindex(env: Record<string, string | undefined> = process.env): boolean {
+  return env.NOINDEX === "true" || env.DEMO_MODE === "true";
+}
+
+/** Ścieżki paneli, logowania, strefy klienta i wyników z parametrami – poza indeksem i sitemap. */
+export const sciezkiPrywatne = [
+  "/panel",
+  "/instalator",
+  "/logowanie",
+  "/konto",
+  "/api",
+  "/strefa-klienta",
+  "/zapytanie",
+  "/dobor/wynik",
+  "/zdjecia",
+];
+
+export const logoSerwisu = `${adresSerwisu}/logo/logo-ciemne.svg`;
+
+/** Organizacja: wyłącznie nazwa, adres strony i logo – bez adresu, telefonu i ocen. */
+export function organizacjaJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: marka.nazwa,
+    url: adresSerwisu,
+    logo: logoSerwisu,
+  };
+}
+
+export interface ElementOkruszka {
+  nazwa: string;
+  /** Ścieżka względem domeny; ostatni element zwykle bez adresu. */
+  url?: string;
+}
+
+export function breadcrumbJsonLd(elementy: ElementOkruszka[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: elementy.map((e, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: e.nazwa,
+      ...(e.url ? { item: `${adresSerwisu}${e.url}` } : {}),
+    })),
+  };
+}
+
+/** Poradnik: tytuł, opis i wydawca. Bez daty publikacji i autora, których brak w danych. */
+export function artykulJsonLd(p: { tytul: string; opis: string; sciezka: string }) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: p.tytul,
+    description: p.opis,
+    mainEntityOfPage: `${adresSerwisu}${p.sciezka}`,
+    publisher: organizacjaJsonLd(),
+  };
+}

@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Odznaka } from "@/components/ui/Odznaka";
 import { poradnik, poradniki } from "@/lib/tresci/poradniki";
+import { JsonLd } from "@/components/JsonLd";
+import { artykulJsonLd, breadcrumbJsonLd } from "@/lib/seo";
 
 export function generateStaticParams() {
   return poradniki.map((p) => ({ slug: p.slug }));
@@ -12,15 +14,18 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const p = poradnik(slug);
-  return p ? { title: p.tytul, description: p.opis } : {};
+  return p ? { title: p.tytul, description: p.metaOpis } : {};
 }
 
 export default async function StronaPoradnika({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const p = poradnik(slug);
   if (!p) notFound();
+  const sciezka = `/poradniki/${p.slug}`;
   return (
     <Kontener className="max-w-3xl py-10 md:py-14">
+      <JsonLd dane={artykulJsonLd({ tytul: p.tytul, opis: p.opis, sciezka })} />
+      <JsonLd dane={breadcrumbJsonLd([{ nazwa: "Strona główna", url: "/" }, { nazwa: "Poradniki", url: "/poradniki" }, { nazwa: p.tytul }])} />
       <p className="mb-4 text-sm"><Link href="/poradniki" className="link">Wszystkie poradniki</Link></p>
       <div className="flex flex-wrap items-center gap-2"><Odznaka rodzaj="weryfikacja">{p.status}</Odznaka><span className="text-xs text-pomocniczy">Data aktualizacji: {p.aktualizacja}</span></div>
       <h1 className="mt-3 text-3xl leading-tight md:text-5xl">{p.tytul}</h1>

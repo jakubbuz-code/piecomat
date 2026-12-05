@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { StronaPrawna } from "@/components/formularze/StronaPrawna";
 import { marka } from "@/config/marka";
 
-export const metadata: Metadata = { title: "Regulamin" };
+export const metadata: Metadata = {
+  title: "Regulamin",
+  description: "Regulamin serwisu Piecomat: zasady korzystania z doboru ogrzewania, porównywarek, kalkulatorów i formularzy zapytań o wycenę.",
+};
 
 export default function Regulamin() {
   return (

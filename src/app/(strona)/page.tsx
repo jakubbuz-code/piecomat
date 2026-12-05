@@ -4,6 +4,13 @@ import { Kontener } from "@/components/ui/Sekcja";
 import { DomCieplo } from "@/components/ilustracje/DomCieplo";
 import { Partner } from "@/components/ui/Odznaka";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
+import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { organizacjaJsonLd } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  description: "Dobierz pompę ciepła, pellet, drewno lub gaz do swojego domu. Zobacz zestaw według schematu producenta, koszt z montażem i szacunek dotacji.",
+};
 
 const kafelki = [
   { href: "/porownaj/pompa-ciepla-powietrze-woda", ikona: "pompa", nazwa: "Pompa ciepła", opis: "powietrze-woda, gruntowa" },
@@ -39,6 +46,7 @@ const naglowekSekcji = "text-[clamp(2rem,1.2rem+2.6vw,3rem)] leading-[1.05] trac
 export default function StronaGlowna() {
   return (
     <>
+      <JsonLd dane={organizacjaJsonLd()} />
       {/* Pierwszy ekran */}
       <section className="overflow-hidden">
         <div className="mx-auto grid max-w-[1240px] items-center gap-10 px-4 pt-7 pb-14 md:pt-14 lg:grid-cols-[1.2fr_1fr] lg:gap-10 lg:pt-16 lg:pb-20">

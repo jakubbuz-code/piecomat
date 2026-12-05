@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { NaglowekStrony } from "@/components/ui/Sekcja";
 import { Kreator } from "./Kreator";
 
-export const metadata: Metadata = { title: "Dobór ogrzewania", description: "Dobierz źródło ciepła do swojego domu w kilka minut." };
+export const metadata: Metadata = {
+  title: "Dobór ogrzewania",
+  description: "Odpowiedz na kilka pytań o swój dom, a dobierzemy źródło ciepła i pokażemy zestaw. Każde pytanie ma opcję „nie wiem”, a założenia są jawne.",
+};
 
 export default async function Dobor({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;

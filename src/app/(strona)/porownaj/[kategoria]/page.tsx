@@ -13,11 +13,13 @@ import { Porownywarka } from "@/components/porownaj/Porownywarka";
 import { liczbaZParametru, miaraSprawnosci, param, wymagaBufora, wymagaWkladu, type SP } from "@/components/porownaj/pomocnicze";
 import { etykietaKlasy } from "@/lib/zestawy";
 import { schematyDoDoboru } from "@/lib/silnik/serwer";
+import { JsonLd } from "@/components/JsonLd";
+import { breadcrumbJsonLd } from "@/lib/seo";
 
 export async function generateMetadata({ params }: { params: Promise<{ kategoria: string }> }): Promise<Metadata> {
   const { kategoria } = await params;
   const k = kat(kategoria);
-  return k ? { title: `Porównywarka: ${k.nazwa}`, description: `Porównaj ${k.nazwa.toLowerCase()}: moc, cena, z montażem od, gwarancja i wymagania producenta.` } : { title: "Nie znaleziono kategorii" };
+  return k ? { title: `Porównywarka: ${k.nazwa}`, description: `Porównaj ${k.nazwa.toLowerCase()}: moc, cena, koszt z montażem i gwarancja. Dane oznaczone jako do weryfikacji, ranking bez wpływu reklam.` } : { title: "Nie znaleziono kategorii" };
 }
 
 const sortowania = [

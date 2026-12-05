@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { wycenaZParametrow } from "@/lib/wycenaZParametrow";
+import { KATEGORIE_WYNIKU, wycenaZParametrow } from "@/lib/wycenaZParametrow";
 import { kategorie } from "@/lib/demo/katalog";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
-import { etykietyDomu, zParametrami } from "@/lib/parametry";
+import { etykietyDomu, parametryPubliczne, zParametrami } from "@/lib/parametry";
+import { regulaDlaKlienta } from "@/lib/dotacje/reguly";
 import { etykietaKlasy } from "@/lib/zestawy";
 import { KartaZestawu } from "@/components/KartaZestawu";
+import { SzacunekDotacjiDoboru } from "@/components/SzacunekDotacjiDoboru";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, Odznaka, Partner } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
@@ -22,8 +24,9 @@ const ofertyDodatkowe = [
 
 export default async function Wynik({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const { dane, wynik, lok, wybrana, klasa, komin, inst, zestaw } = await wycenaZParametrow(sp);
-  const kategorieA = kategorie.filter((k) => k.poziom === "A" && ["pompa-ciepla-powietrze-woda", "kociol-pellet", "kociol-zgazowujacy-drewno"].includes(k.slug));
+  const { dane, wynik, lok, wybrana, rekomendowana, klasa, komin, inst, zestaw, przepisyKategorii, przepisyWybranej, regulaDotacji } = await wycenaZParametrow(sp);
+  const kategorieA = kategorie.filter((k) => (KATEGORIE_WYNIKU as readonly string[]).includes(k.slug));
+  const niedozwolona = przepisyWybranej.status === "niedozwolone";
   const paliwoStale = !wybrana.startsWith("pompa");
   const rok = przedzialyRokuBudowy.find((p) => p.klucz === dane.rokBudowy)?.etykieta ?? "nie wiem";
   const linkZapytania = `/zapytanie?${zParametrami(sp, { kat: wybrana, wersja: klasa, ...(zestaw ? { produkt: zestaw.produkt.slug } : {}) })}`;
@@ -85,6 +88,10 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
               ))}
             </nav>
           </div>
+          {niedozwolona && (
+            <Uwaga rodzaj="ostrzezenie"><strong>Niedozwolone w Twoim regionie.</strong> Przepisy antysmogowe: {przepisyWybranej.powod}. Nie polecamy tego zestawu – pokazujemy go tylko informacyjnie.</Uwaga>
+          )}
+          {przepisyWybranej.status === "do_weryfikacji" && <Uwaga rodzaj="ostrzezenie">Przepisy antysmogowe: {przepisyWybranej.powod}.</Uwaga>}
           {zestaw ? (
             <KartaZestawu z={zestaw} linkZapytania={linkZapytania} />
           ) : (
@@ -97,6 +104,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
           <a href={`/api/wycena/pdf?${zParametrami(sp, { kat: wybrana, wersja: klasa })}`} className="przycisk-drugi w-full" download>
             <Ikona nazwa="dokument" className="h-5 w-5" /> Pobierz wycenę (PDF)
           </a>
+          <SzacunekDotacjiDoboru regula={regulaDlaKlienta(regulaDotacji)} kategoria={zestaw?.produkt.kategoria ?? wybrana} listaZum={zestaw?.produkt.listaZum} koszt={zestaw?.suma ?? null} />
           <div className="karta p-5 md:p-6">
             <p className="text-xs font-semibold tracking-wide text-pomocniczy uppercase">Rekomendowany instalator dla Twojego powiatu</p>
             {inst ? (
@@ -113,16 +121,24 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
           <section>
             <h2 className="mb-3 text-xl">Rodzaj źródła ciepła</h2>
             <div className="flex flex-wrap gap-2">
-              {kategorieA.map((k) => (
-                <Link key={k.slug} href={`?${zParametrami(sp, { kat: k.slug })}`} className={`inline-flex min-h-12 items-center rounded-full border px-4 text-sm font-semibold ${k.slug === wybrana ? "border-granat bg-granat text-biel" : "border-ramka bg-white hover:border-zar"}`}>{k.nazwa}</Link>
-              ))}
+              {kategorieA.map((k) => {
+                const zakaz = przepisyKategorii[k.slug]?.status === "niedozwolone";
+                return (
+                  <Link key={k.slug} href={`?${zParametrami(sp, { kat: k.slug })}`} className={`inline-flex min-h-12 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold ${k.slug === wybrana ? "border-granat bg-granat text-biel" : zakaz ? "border-amber-300 bg-amber-50 text-amber-900" : "border-ramka bg-white hover:border-zar"}`}>
+                    {k.nazwa}{k.slug === rekomendowana && <span className="text-xs font-normal opacity-80">· polecane</span>}{zakaz && <span className="text-xs font-normal">· niedozwolone w regionie</span>}
+                  </Link>
+                );
+              })}
             </div>
+            {Object.entries(przepisyKategorii).some(([, w]) => w.status === "niedozwolone") && (
+              <p className="mt-3 text-sm text-pomocniczy">Urządzeń niedozwolonych w Twoim regionie (przepisy antysmogowe) nie polecamy – możesz je obejrzeć, ale tylko z ostrzeżeniem.</p>
+            )}
             <p className="mt-3 text-sm"><Link className="link" href={`/porownaj/zrodla-ciepla?${zParametrami(sp, {})}`}>Porównaj koszty tych technologii dla Twojego domu</Link></p>
           </section>
 
           {paliwoStale && (
             <form className="karta flex flex-wrap items-end gap-3 p-5" method="get">
-              {Object.entries(sp).filter(([k, v]) => k !== "komin" && typeof v === "string").map(([k, v]) => <input key={k} type="hidden" name={k} value={v as string} />)}
+              {Object.entries(parametryPubliczne(sp)).filter(([k]) => k !== "komin").map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
               <div className="min-w-56 flex-1">
                 <label htmlFor="komin" className="etykieta">Jaki masz komin?</label>
                 <select id="komin" name="komin" defaultValue={komin} className="pole">

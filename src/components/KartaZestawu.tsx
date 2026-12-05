@@ -2,6 +2,7 @@ import Link from "next/link";
 import { kwota } from "@/lib/format";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
 import type { Zestaw } from "@/lib/zestawy";
+import { etykietaDotacji } from "@/lib/dotacje/reguly";
 import { etykietaKlasy } from "@/lib/zestawy";
 import { Ikona } from "@/components/ui/Ikona";
 
@@ -61,17 +62,17 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
         <div className="p-4">
           <div className="rounded-[18px] border border-ramka bg-biel p-4 md:p-5">
             <p className="flex items-baseline justify-between gap-3"><span>Razem z montażem*</span><span className="font-naglowek text-xl font-extrabold whitespace-nowrap">{kwota(z.suma)}</span></p>
-            <p className="mt-2 flex items-baseline justify-between gap-3 text-dotacja"><span>Szacunek dotacji</span><span className="font-semibold whitespace-nowrap">{z.dotacja == null ? "do wyliczenia" : `− ${kwota(z.dotacja)}`}</span></p>
+            <p className="mt-2 flex items-baseline justify-between gap-3 text-dotacja"><span>Szacunek dotacji</span><span className="font-semibold whitespace-nowrap">{z.dotacja == null ? etykietaDotacji(z.szacunekDotacji) : `− ${kwota(z.dotacja)}`}{z.szacunekDotacji.demo && <> <Demo /></>}</span></p>
             <div className="mt-4 border-t border-ramka pt-4">
               <p className="text-sm font-semibold tracking-wide text-pomocniczy uppercase">Do zapłaty po dotacji*</p>
-              {z.suma != null && z.dotacja != null ? (
-                <p className="mt-1 font-naglowek text-4xl leading-none font-extrabold tracking-[-0.03em]">{kwota(z.suma - z.dotacja)}</p>
+              {z.suma != null && (z.dotacja != null || z.szacunekDotacji.status === "niekwalifikowane") ? (
+                <p className="mt-1 font-naglowek text-4xl leading-none font-extrabold tracking-[-0.03em]">{kwota(z.suma - (z.dotacja ?? 0))}</p>
               ) : (
                 <p className="mt-1 font-naglowek text-2xl leading-tight font-extrabold tracking-[-0.02em]">{kwota(null)}</p>
               )}
             </div>
           </div>
-          <p className="mt-3 px-1 text-xs text-pomocniczy">Cena montażu: {z.cennikMontazu}. Reguły dotacji czekają na uzupełnienie z dokumentów programu, dlatego nie pokazujemy kwoty.</p>
+          <p className="mt-3 px-1 text-xs text-pomocniczy">Cena montażu: {z.cennikMontazu}. Dotacja: {z.szacunekDotacji.powod}.</p>
         </div>
         {z.doWeryfikacji.length > 0 && (
           <div className="px-5 py-4">

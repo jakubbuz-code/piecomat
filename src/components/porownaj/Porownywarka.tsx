@@ -8,6 +8,7 @@ import { BRAK_DANYCH, kw, kwota, wartosc } from "@/lib/format";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { etykietaPoziomu, tnTekst } from "./pomocnicze";
+import type { StatusPrzepisow } from "@/lib/antysmog/reguly";
 
 const MAKS = 4;
 
@@ -23,6 +24,8 @@ interface Props {
   poczatkowe: string[];
   kod: string;
   mocZDoboru: number | null;
+  /** Przepisy antysmogowe w regionie klienta (slug → status i powód); puste bez kodu pocztowego. */
+  przepisy?: Record<string, { status: StatusPrzepisow; powod: string }>;
 }
 
 interface Komorka { tekst: string; najlepsza?: boolean; brak?: boolean }
@@ -83,7 +86,7 @@ function zbudujWiersze(wybrane: Produkt[], atrybuty: DefinicjaAtrybutu[], zMonta
   return wiersze;
 }
 
-export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMontazem, maLokalizacje, atrybuty, poczatkowe, kod, mocZDoboru }: Props) {
+export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMontazem, maLokalizacje, atrybuty, poczatkowe, kod, mocZDoboru, przepisy = {} }: Props) {
   const [wybor, setWybor] = useState<string[]>(poczatkowe);
   const [tylkoRoznice, setTylkoRoznice] = useState(false);
 
@@ -144,7 +147,10 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
                   {p.status === "do_weryfikacji" && <DoWeryfikacji />}
                   {p.listaZum === "tak" && <ListaZum />}
                   {mocZDoboru != null && p.mocKw != null && p.mocKw < mocZDoboru && <Odznaka rodzaj="weryfikacja">moc poniżej zapotrzebowania</Odznaka>}
+                  {przepisy[p.slug]?.status === "niedozwolone" && <Odznaka rodzaj="blad">niedozwolone w regionie</Odznaka>}
                 </div>
+                {przepisy[p.slug]?.status === "niedozwolone" && <p className="mt-2 text-xs text-red-800">Przepisy antysmogowe: {przepisy[p.slug].powod}. Nie polecamy.</p>}
+                {przepisy[p.slug]?.status === "do_weryfikacji" && <p className="mt-2 text-xs text-amber-900">Przepisy antysmogowe: {przepisy[p.slug].powod}.</p>}
                 <p className="mt-3 text-sm text-pomocniczy">{p.producent}</p>
                 <h3 className="text-lg leading-snug"><Link href={linkProduktu(p.slug)} className="hover:underline">{p.model}</Link></h3>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">

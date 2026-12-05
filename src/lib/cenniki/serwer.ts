@@ -12,14 +12,14 @@ const wybierz = { pozycja: { select: { klucz: true } }, wojewodztwo: { select: {
 const KOLEJNOSC_ROSNACO = [{ obowiazujeOd: "asc" as const }, { nr: "asc" as const }];
 
 type RekordStawki = {
-  id: string; instalatorId: string | null; powiatId: string | null; kwotaNetto: { toString(): string } | null;
+  id: string; instalatorId: string | null; powiatId: string | null; kwotaBrutto: { toString(): string } | null;
   obowiazujeOd: Date; nr: number; demo: boolean; doWyjasnienia: boolean;
   pozycja: { klucz: string }; wojewodztwo: { nazwa: string } | null;
 };
 
 export const naWiersz = (r: RekordStawki): WierszStawki => ({
   id: r.id, pozycja: r.pozycja.klucz, instalatorId: r.instalatorId, woj: r.wojewodztwo?.nazwa ?? null, powiat: r.powiatId,
-  kwota: r.kwotaNetto == null ? null : Number(r.kwotaNetto.toString()), obowiazujeOd: r.obowiazujeOd, nr: r.nr, demo: r.demo, doWyjasnienia: r.doWyjasnienia,
+  kwota: r.kwotaBrutto == null ? null : Number(r.kwotaBrutto.toString()), obowiazujeOd: r.obowiazujeOd, nr: r.nr, demo: r.demo, doWyjasnienia: r.doWyjasnienia,
 });
 
 /**
@@ -94,7 +94,7 @@ export async function zapiszStawki(z: ZakresStawek, wpisane: Record<string, stri
     db().stawkaPrac.createMany({
       data: wynik.zmiany.map((zm) => ({
         pozycjaId: zm.pozycjaId, instalatorId: z.instalatorId, wojewodztwoId: z.wojewodztwoId, powiatId: z.powiat,
-        kwotaNetto: zm.po, obowiazujeOd: teraz, zmienil: kto.email,
+        kwotaBrutto: zm.po, obowiazujeOd: teraz, zmienil: kto.email,
       })),
     }),
     db().logAudytu.create({

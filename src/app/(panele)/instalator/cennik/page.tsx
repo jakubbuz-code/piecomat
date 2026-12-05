@@ -108,7 +108,7 @@ export default async function CennikInstalatora({ searchParams }: { searchParams
         <HistoriaStawki
           tytul={`Historia: ${pozHist.nazwa} – ${nazwaZakresu}`}
           zamknij={adres({ woj: region?.wojewodztwoId, powiat })}
-          wiersze={historia.map((h) => ({ id: h.id, kiedy: dataGodzina(h.obowiazujeOd), kwota: h.kwotaNetto == null ? "usunięta (brak stawki)" : kwota(Number(h.kwotaNetto)), zmienil: h.zmienil ?? "—", demo: h.demo }))}
+          wiersze={historia.map((h) => ({ id: h.id, kiedy: dataGodzina(h.obowiazujeOd), kwota: h.kwotaBrutto == null ? "usunięta (brak stawki)" : kwota(Number(h.kwotaBrutto)), zmienil: h.zmienil ?? "—", demo: h.demo }))}
         />
       )}
     </>

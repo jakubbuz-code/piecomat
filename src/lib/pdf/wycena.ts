@@ -14,15 +14,15 @@ import type { wycenaZParametrow } from "@/lib/wycenaZParametrow";
 
 type Dane = Awaited<ReturnType<typeof wycenaZParametrow>>;
 
-const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
-const K = { granat: hex(marka.kolory.granatNocy), zar: hex(marka.kolory.zar), szary: hex(marka.kolory.tekstPomocniczy), ramka: hex(marka.kolory.popiol), dotacja: hex(marka.kolory.dotacja), bursztyn: hex("#B45309") };
+export const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+export const K = { granat: hex(marka.kolory.granatNocy), zar: hex(marka.kolory.zar), szary: hex(marka.kolory.tekstPomocniczy), ramka: hex(marka.kolory.popiol), dotacja: hex(marka.kolory.dotacja), bursztyn: hex("#B45309") };
 // Formatowanie pl-PL używa twardych/wąskich spacji – w PDF zamieniamy na zwykłe.
-const t = (s: string) => s.replace(/[  ]/g, " ").replace(/−/g, "-");
+export const t = (s: string) => s.replace(/[  ]/g, " ").replace(/−/g, "-");
 
-const A4 = { w: 595.28, h: 841.89 };
-const M = 48;
+export const A4 = { w: 595.28, h: 841.89 };
+export const M = 48;
 
-class Uklad {
+export class Uklad {
   strona!: PDFPage;
   y = 0;
   constructor(private doc: PDFDocument, public f: PDFFont, public fb: PDFFont, private stopka: (p: PDFPage) => void) { this.nowa(); }

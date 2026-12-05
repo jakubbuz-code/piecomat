@@ -3,18 +3,24 @@ import { TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, PolePoziom, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { raport } from "@/lib/demo/operacje";
 import { CzasReakcjiZBazy } from "@/components/panel/nadzor/CzasReakcjiZBazy";
+import { RaportZBazy } from "@/components/panel/nadzor/RaportZBazy";
+import { bazaDostepna } from "@/lib/db";
+import { zakresDat } from "@/lib/raporty/agregacje";
 
 export const dynamic = "force-dynamic";
 
-export default async function Raporty() {
+export default async function Raporty({ searchParams }: { searchParams: Promise<{ od?: string; do?: string }> }) {
+  const p = await searchParams;
+  const zakres = zakresDat(p.od, p.do);
   const maxL = raport.lejek[0].liczba;
   const maxW = Math.max(...raport.wojewodztwa.map((w) => w.zapytania));
   const maxT = Math.max(...raport.tygodnie.map((t) => t.zapytania));
   return (
     <>
-      <TytulPanelu tytul="Raporty" opis="Sekcje oznaczone „z bazy” pokazują prawdziwe dane, pozostałe liczby są pokazowe." akcje={<div className="flex items-center gap-3"><Demo /><button type="button" disabled title="Eksport CSV będzie dostępny w fazie B" className="przycisk-drugi min-h-10 cursor-not-allowed px-4 text-sm opacity-60">Eksport CSV</button></div>} />
+      <TytulPanelu tytul="Raporty" opis="Sekcje oznaczone „z bazy” pokazują prawdziwe dane, pozostałe liczby są pokazowe." akcje={<div className="flex items-center gap-3"><Demo /></div>} />
+      <RaportZBazy zakres={zakres} />
       <CzasReakcjiZBazy />
-      <KomunikatDemo>Eksport CSV jest nieaktywny w wersji pokazowej – pojawi się w fazie B.</KomunikatDemo>
+      {bazaDostepna() ? <h2 className="mt-10 text-xl">Dane pokazowe (demo)</h2> : <KomunikatDemo>Raporty z bazy pojawią się po podłączeniu bazy danych.</KomunikatDemo>}
       <Sekcja tytul="Lejek konwersji">
         <div className="karta space-y-3 p-5">
           {raport.lejek.map((e, i) => (

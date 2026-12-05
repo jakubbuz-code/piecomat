@@ -25,10 +25,12 @@ html {
   color: var(--color-granat);
   background: var(--color-biel);
   -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
 }
 
 body {
   font-family: var(--font-sans);
+  overflow-x: clip;
   min-height: 100dvh;
 }
 

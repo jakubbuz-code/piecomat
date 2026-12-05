@@ -1,0 +1,14 @@
+import type { Metadata } from "next";
+import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
+import { FormularzRejestracji } from "./Formularz";
+
+export const metadata: Metadata = { title: "Rejestracja instalatora" };
+
+export default function Rejestracja() {
+  return (
+    <>
+      <NaglowekStrony nadtytul="Dla instalatorów" tytul="Rejestracja firmy" opis="Podaj dane firmy, obszar działania, uprawnienia i ubezpieczenie. Konto aktywuje nadzór po weryfikacji." />
+      <Kontener className="max-w-3xl pb-10"><FormularzRejestracji /></Kontener>
+    </>
+  );
+}

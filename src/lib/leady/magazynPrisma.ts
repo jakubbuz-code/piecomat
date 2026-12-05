@@ -38,7 +38,8 @@ export function magazynPrisma(): Magazyn {
           wojewodztwo: z.wojewodztwo, powiat: z.powiat, gminaId: z.gmina, kategoria: z.kategoria, produktSlug: z.produktSlug, wersja: z.wersja,
           termin: z.termin, daneDomu: z.daneDomu as Prisma.InputJsonValue, wynikDoboru: (z.wynikDoboru ?? undefined) as Prisma.InputJsonValue | undefined,
           bom: (z.bom ?? undefined) as Prisma.InputJsonValue | undefined, wycena: (z.wycena ?? undefined) as Prisma.InputJsonValue | undefined,
-          zrodlo: z.zrodlo as Prisma.InputJsonValue, instalatorId: z.instalatorId,
+          zrodlo: z.zrodlo as Prisma.InputJsonValue, instalatorId: z.instalatorId, ip: z.ip,
+          ryzyko: (z.ryzyko ?? undefined) as Prisma.InputJsonValue | undefined,
           zgody: { create: z.zgody.map((g) => ({ ...g, ip: z.ip, formularz: "zapytanie" })) },
         },
         include: { zgody: true },
@@ -49,6 +50,9 @@ export function magazynPrisma(): Magazyn {
     async pobierzZapytanie(id) {
       const r = await p.zapytanie.findUnique({ where: { id }, include: { zgody: true } });
       return r ? naZapisane(r) : null;
+    },
+    async ustawStatus(id, status) {
+      await p.zapytanie.update({ where: { id }, data: { status: status as Rekord["status"] } });
     },
     async utworzDostarczenie(d) {
       return naDostarczenie(await p.dostarczenie.create({ data: d }));

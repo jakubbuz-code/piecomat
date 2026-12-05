@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { createServer, type Server } from "node:http";
-import { przyjmijZapytanie, przetworzKolejke, type Zaleznosci } from "@/lib/leady/przyjmij";
+import { dostarczZapytanie, przyjmijZapytanie, przetworzKolejke, type Zaleznosci } from "@/lib/leady/przyjmij";
 import { magazynWPamieci } from "@/lib/leady/magazynPamiec";
 import { kanalCrmMock, kanalEmailMock, kanalWebhook, odebraneCrmMock, wyslaneEmaileMock } from "@/lib/leady/kanaly";
 import { sprawdzPodpis } from "@/lib/leady/podpis";
@@ -120,5 +120,20 @@ describe("przyjmowanie i dostarczanie zapytań", () => {
     if (w.rodzaj !== "przyjete") throw new Error();
     expect(w.dostarczenia.find((d) => d.kanal === "webhook")?.status).toBe("DOSTARCZONE");
     expect(w.dostarczenia.find((d) => d.kanal === "crm:mock")?.status).toBe("PONAWIANE");
+  });
+
+  it("podwyższone ryzyko: zapis bez wysyłki, wysyłka dopiero po potwierdzeniu SMS", async () => {
+    const s = await serwer(() => 200);
+    const zal = zaleznosci(s.url);
+    const w = await przyjmijZapytanie(dane(), zal, { wstrzymajDoSms: true });
+    expect(w.rodzaj).toBe("oczekuje_na_sms");
+    expect(zal.magazyn.dostarczenia).toHaveLength(0);
+    expect(s.odebrane).toHaveLength(0);
+    if (w.rodzaj !== "oczekuje_na_sms") return;
+    const d = await dostarczZapytanie(w.zapytanie, zal);
+    s.zamknij();
+    expect(d.every((x) => x.status === "DOSTARCZONE")).toBe(true);
+    expect(zal.magazyn.zapytania[0].status).toBe("PRZYDZIELONE");
+    expect(s.odebrane).toHaveLength(1);
   });
 });

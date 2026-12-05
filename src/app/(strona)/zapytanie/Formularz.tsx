@@ -1,16 +1,19 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Zgoda } from "@/components/formularze/Zgoda";
 import { wyslijZapytanie } from "./akcje";
 
 export function FormularzZapytania({ ukryte, kod }: { ukryte: Record<string, string>; kod: string }) {
   const [stan, akcja, trwa] = useActionState(wyslijZapytanie, undefined);
+  // Znacznik czasu otwarcia formularza (sygnał antyspamowy: boty wysyłają w ułamku sekundy).
+  const [t0] = useState(() => Date.now());
   const b = stan?.bledy ?? {};
   const w = stan?.wartosci ?? {};
   const blad = (t?: string, id?: string) => t && <p id={id} className="mt-1 text-sm font-semibold text-red-700" role="alert">{t}</p>;
   return (
     <form action={akcja} className="karta space-y-4 p-5 md:p-6" noValidate>
+      <input type="hidden" name="t0" value={t0} />
       {Object.entries(ukryte).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label htmlFor="strona">Strona internetowa (nie wypełniaj)</label>

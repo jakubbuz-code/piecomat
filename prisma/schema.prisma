@@ -54,6 +54,7 @@ enum PoziomWymogu {
 
 enum StatusZapytania {
   NOWE
+  OCZEKUJE_NA_SMS
   DO_RECZNEGO_PRZYDZIALU
   PRZYDZIELONE
   PRZYJETE
@@ -385,12 +386,15 @@ model Zapytanie {
   bom           Json?
   wycena        Json?
   zrodlo        Json? // UTM, gclid, strona wejścia
+  ryzyko        Json? // ocena ryzyka (punkty, powody, decyzja)
+  ip            String?
   instalatorId  String?
   instalator    Instalator?     @relation(fields: [instalatorId], references: [id])
   demo          Boolean         @default(false)
   utworzono     DateTime        @default(now())
   zgody         Zgoda[]
   dostarczenia  Dostarczenie[]
+  kodSms        KodSms?
 
   @@index([telefon, utworzono])
 }
@@ -423,4 +427,15 @@ model Zgoda {
   ip          String?
   formularz   String
   kiedy       DateTime  @default(now())
+}
+
+model KodSms {
+  id           String    @id @default(cuid())
+  zapytanieId  String    @unique
+  zapytanie    Zapytanie @relation(fields: [zapytanieId], references: [id])
+  skrot        String
+  proby        Int       @default(0)
+  wygasa       DateTime
+  wyslano      Int       @default(1)
+  potwierdzono DateTime?
 }

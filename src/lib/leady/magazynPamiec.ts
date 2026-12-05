@@ -23,6 +23,10 @@ export function magazynWPamieci(): Magazyn & { zapytania: ZapisaneZapytanie[]; d
     async pobierzZapytanie(id) {
       return zapytania.find((z) => z.id === id) ?? null;
     },
+    async ustawStatus(id, status) {
+      const z = zapytania.find((x) => x.id === id);
+      if (z) z.status = status;
+    },
     async utworzDostarczenie(d) {
       if (dostarczenia.some((x) => x.kluczIdempotencji === d.kluczIdempotencji)) throw new Error("Duplikat klucza idempotencji");
       const n: Dostarczenie = { ...d, id: `d${dostarczenia.length + 1}`, status: "W_KOLEJCE", proby: 0, odpowiedz: null, czasMs: null, nastepnaProba: null };

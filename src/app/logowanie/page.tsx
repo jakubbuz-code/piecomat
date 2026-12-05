@@ -13,7 +13,7 @@ export default function Logowanie() {
       <div className="karta w-full max-w-md p-6 md:p-8">
         <Link href="/"><Logo /></Link>
         <h1 className="mt-6 text-2xl">Panel nadzoru i instalatora</h1>
-        <p className="mt-1 text-sm text-pomocniczy">Nadzór i admin logują się z drugim składnikiem (2FA) – w wersji pokazowej wyłączone.</p>
+        <p className="mt-1 text-sm text-pomocniczy">Nadzór i admin logują się z drugim składnikiem (kod z aplikacji). Konta demo go nie mają.</p>
         <div className="mt-6"><FormularzLogowania konta={konta} /></div>
       </div>
     </main>

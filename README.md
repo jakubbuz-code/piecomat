@@ -17,6 +17,18 @@ npx prisma migrate dev
 npm run dev               # http://localhost:3000
 ```
 
+## Konta panelu
+
+Pierwsze konto (np. admina) tworzy się z linii poleceń; hasło podaje się w zmiennej środowiskowej, nie w argumencie:
+
+```bash
+KONTO_HASLO='…min. 12 znaków…' npm run konto:utworz -- --email admin@firma.pl --rola admin --imie "Imię"
+KONTO_HASLO='…' npm run konto:utworz -- --email biuro@instalator.pl --rola instalator --instalator <id firmy>
+KONTO_HASLO='…' npm run konto:utworz -- --email admin@firma.pl --zmien-haslo
+```
+
+Nadzór i admin przy pierwszym logowaniu muszą włączyć 2FA (kod z aplikacji, TOTP); do tego czasu widzą tylko stronę konfiguracji. Po 5 nieudanych próbach w 15 minut logowanie na dane konto jest blokowane. Konta demo działają tylko przy `DEMO_MODE=true`.
+
 ## Zasady
 
 - Nie wymyślamy danych technicznych, cen, stawek ani kwot dotacji. Brak danych = `null` i status „do weryfikacji”; publicznie „wycena po kontakcie”.

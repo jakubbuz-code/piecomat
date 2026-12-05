@@ -2,6 +2,11 @@ import { Demo } from "@/components/ui/Odznaka";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, Przelacznik, PrzyciskDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { konfiguracja } from "@/lib/konfiguracja";
+import { bazaDostepna, db } from "@/lib/db";
+import { KLUCZ_USTAWIEN, wczytajUstawienia } from "@/lib/czasReakcji/serwer";
+import { FormularzCzasu } from "./FormularzCzasu";
+
+export const dynamic = "force-dynamic";
 
 const moduly = [
   { n: "15a Czas reakcji instalatora", w: true }, { n: "15b Opinie", w: false }, { n: "15c Przeglądy", w: false },
@@ -11,11 +16,19 @@ const moduly = [
 ];
 const retencja = ["Zapytania i dane klienta", "Zdjęcia domu", "Zgody marketingowe", "Logi dostarczenia", "Nagrania rozmów (centralka)"];
 
-export default function Moduly() {
+export default async function Moduly() {
   const g = konfiguracja.godzinyCallCenter.wartosc;
+  const baza = bazaDostepna();
+  const czas = baza ? await wczytajUstawienia() : null;
+  const wpis = baza ? await db().konfiguracja.findUnique({ where: { klucz: KLUCZ_USTAWIEN } }) : null;
   return (
     <>
       <TytulPanelu tytul="Moduły i przełączniki" opis="Włączanie funkcji opcjonalnych." akcje={<Demo />} />
+      {czas && (
+        <Sekcja tytul="15a Czas reakcji instalatora" opis="Limit na przyjęcie zapytania. Po jego upływie zapytanie przechodzi do kolejnej firmy z regionu (wg kolejności przydziałów) albo do kolejki ręcznej. Klient nie widzi przekazania.">
+          <FormularzCzasu ustawienia={czas} zatwierdzil={wpis?.zatwierdzil ?? null} />
+        </Sekcja>
+      )}
       <KomunikatDemo />
       <Sekcja tytul="Moduły">
         <form className="karta divide-y divide-ramka px-5">

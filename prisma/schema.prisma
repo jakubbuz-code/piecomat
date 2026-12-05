@@ -324,6 +324,7 @@ model Instalator {
   zapytania     Zapytanie[]
   kluczeApi     KluczApi[]
   zgloszenia    ZgloszenieNiepoprawne[]
+  przydzialyZapytan PrzydzialZapytania[]
 }
 
 model ObszarDzialania {
@@ -397,7 +398,9 @@ model Zapytanie {
   dostarczenia  Dostarczenie[]
   kodSms        KodSms?
   przyjeto      DateTime?
+  terminPrzyjecia DateTime?
   zgloszenie    ZgloszenieNiepoprawne?
+  przydzialy    PrzydzialZapytania[]
 
   @@index([telefon, utworzono])
   @@index([instalatorId, status])
@@ -468,4 +471,31 @@ model ZgloszenieNiepoprawne {
   rozpatrzono  DateTime?
 
   @@index([status, utworzono])
+}
+
+// ───────── Czas reakcji instalatora (15a) ─────────
+
+enum WynikPrzydzialu {
+  AKTYWNY
+  PRZYJETY
+  ODRZUCONY
+  WYGASLY
+  COFNIETY // nadzór zmienił przydział ręcznie
+}
+
+/** Każde przekazanie zapytania instalatorowi: podstawa statystyk czasu reakcji i widoku „wygasło”. */
+model PrzydzialZapytania {
+  id           String          @id @default(cuid())
+  zapytanieId  String
+  zapytanie    Zapytanie       @relation(fields: [zapytanieId], references: [id])
+  instalatorId String
+  instalator   Instalator      @relation(fields: [instalatorId], references: [id])
+  przydzielono DateTime        @default(now())
+  termin       DateTime?
+  zakonczono   DateTime?
+  wynik        WynikPrzydzialu @default(AKTYWNY)
+
+  @@index([wynik, termin])
+  @@index([instalatorId, wynik])
+  @@index([zapytanieId])
 }

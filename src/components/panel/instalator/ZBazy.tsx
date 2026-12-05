@@ -18,7 +18,11 @@ const czytelnie = (v: unknown) => (v == null || v === "" ? "brak danych" : v ===
 
 /** Zapytania firmy zapisane w bazie (prawdziwe zgłoszenia z formularza). */
 export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
-  const lista = await db().zapytanie.findMany({ where: { instalatorId }, orderBy: { utworzono: "desc" }, take: 50, include: { zgloszenie: true } });
+  // Własne zapytania oraz te, które u tej firmy wygasły (instalator widzi, że wygasło; klient nie widzi przekazania).
+  const lista = await db().zapytanie.findMany({
+    where: { OR: [{ instalatorId }, { przydzialy: { some: { instalatorId, wynik: "WYGASLY" } } }] },
+    orderBy: { utworzono: "desc" }, take: 50, include: { zgloszenie: true },
+  });
   return (
     <section className="mb-8">
       <h2 className="mb-3 text-lg">Zapytania z formularza ({lista.length})</h2>
@@ -31,7 +35,8 @@ export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
             <td className="px-4 py-3">{czytelnie(z.kategoria)}</td>
             <td className="px-4 py-3">{z.kodPocztowy}{z.powiat ? `, pow. ${z.powiat}` : ""}</td>
             <td className="px-4 py-3"><div className="flex flex-wrap gap-1">
-              <Odznaka rodzaj={odznaka(z.status)}>{ETYKIETY_STATUSU[z.status]}</Odznaka>
+              {z.instalatorId !== instalatorId ? <Odznaka rodzaj="blad">Wygasło</Odznaka> : <Odznaka rodzaj={odznaka(z.status)}>{ETYKIETY_STATUSU[z.status]}</Odznaka>}
+              {z.instalatorId === instalatorId && z.status === "PRZYDZIELONE" && z.terminPrzyjecia && <Odznaka rodzaj="weryfikacja">przyjmij do {dataGodzina(z.terminPrzyjecia)}</Odznaka>}
               {z.zgloszenie && <Odznaka rodzaj="weryfikacja">zgłoszone</Odznaka>}
             </div></td>
           </tr>
@@ -44,8 +49,19 @@ export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
 const STATUS_ZGLOSZENIA = { OCZEKUJE: ["czeka na decyzję nadzoru", "weryfikacja"], UZNANE: ["uznane", "ok"], ODRZUCONE: ["nieuznane", "blad"] } as const;
 
 export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: string; numer: string }) {
-  const z = await db().zapytanie.findUnique({ where: { numer }, include: { zgloszenie: true } });
-  if (!z || z.instalatorId !== instalatorId) notFound();
+  const z = await db().zapytanie.findUnique({ where: { numer }, include: { zgloszenie: true, przydzialy: { where: { instalatorId } } } });
+  if (!z) notFound();
+  if (z.instalatorId !== instalatorId) {
+    const wygasl = z.przydzialy.find((p) => p.wynik === "WYGASLY");
+    if (!wygasl) notFound();
+    return (
+      <>
+        <Link href="/instalator" className="link mb-3 inline-flex items-center gap-1 text-sm"><Ikona nazwa="wstecz" className="h-4 w-4" /> Skrzynka zapytań</Link>
+        <TytulPanelu tytul={`Zapytanie ${z.numer}`} opis={dataGodzina(z.utworzono)} akcje={<Odznaka rodzaj="blad">Wygasło</Odznaka>} />
+        <p className="karta p-5 text-sm">Czas na przyjęcie minął {wygasl.termin ? dataGodzina(wygasl.termin) : ""}. Zapytanie przekazano dalej, dane klienta nie są już dostępne.</p>
+      </>
+    );
+  }
   const kontakt = widocznyKontakt(z.status);
   const dom = (z.daneDomu ?? {}) as Record<string, unknown>;
   const historia = await db().logAudytu.findMany({ where: { obiekt: "Zapytanie", obiektId: z.id }, orderBy: { kiedy: "asc" } });
@@ -90,7 +106,8 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                 const m = (h.zmiany ?? {}) as Record<string, string | null>;
                 const opis = h.akcja === "zapytanie.status" ? `status: ${ETYKIETY_STATUSU[m.po as StatusZapytania] ?? m.po}`
                   : h.akcja === "zapytanie.status.api" ? `status przez API: ${m.po}`
-                  : h.akcja === "zapytanie.zgloszenie" ? `zgłoszono jako niepoprawne (${m.powod})` : h.akcja;
+                  : h.akcja === "zapytanie.zgloszenie" ? `zgłoszono jako niepoprawne (${m.powod})`
+                  : h.akcja === "zapytanie.przekazanie" ? "przydzielono do Twojej firmy" : h.akcja;
                 return <li key={h.id}><span className="text-pomocniczy">{dataGodzina(h.kiedy)}</span> · {opis}</li>;
               })}
             </ol>
@@ -101,6 +118,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
           {z.status === "PRZYDZIELONE" && (
             <section className="karta p-5">
               <h2 className="mb-3 text-lg">Przyjęcie</h2>
+              {z.terminPrzyjecia && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">Przyjmij do {dataGodzina(z.terminPrzyjecia)}. Potem zapytanie przejdzie do kolejnej firmy.</p>}
               <p className="mb-4 text-sm text-pomocniczy">Po przyjęciu zobaczysz numer telefonu i e-mail klienta.</p>
               <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} />
             </section>

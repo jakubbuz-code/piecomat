@@ -15,6 +15,8 @@ export interface Zaleznosci {
   kanalyDla: (instalatorId: string | null) => { kanal: Kanal; cel: string | null }[] | Promise<{ kanal: Kanal; cel: string | null }[]>;
   kanalPoKanale: (nazwa: string, cel: string | null) => Kanal | null | Promise<Kanal | null>;
   mailAwaryjny: Kanal;
+  /** Wywoływane po przydzieleniu zapytania instalatorowi (start odliczania czasu reakcji, moduł 15a). */
+  poPrzydziale?: (zapytanieId: string, instalatorId: string, teraz: Date) => Promise<void>;
   teraz?: () => Date;
   ustawienia?: UstawieniaDostarczania;
 }
@@ -83,7 +85,7 @@ export async function przyjmijZapytanie(dane: NoweZapytanie, zal: Zaleznosci, op
 }
 
 /** Wysyłka zapisanego zapytania do CRM i instalatora (także po potwierdzeniu kodem SMS). */
-export async function dostarczZapytanie(zapytanie: ZapisaneZapytanie, zal: Zaleznosci): Promise<Dostarczenie[]> {
+export async function dostarczZapytanie(zapytanie: ZapisaneZapytanie, zal: Zaleznosci, opcje: { bezCrm?: boolean } = {}): Promise<Dostarczenie[]> {
   const instalatorId = zapytanie.instalatorId;
   if (zapytanie.status === "OCZEKUJE_NA_SMS") {
     const status = instalatorId ? "PRZYDZIELONE" : "DO_RECZNEGO_PRZYDZIALU";
@@ -92,7 +94,9 @@ export async function dostarczZapytanie(zapytanie: ZapisaneZapytanie, zal: Zalez
   }
   const lead = zbudujLead(zapytanie);
 
-  const kanaly = await zal.kanalyDla(instalatorId);
+  if (instalatorId && zal.poPrzydziale) await zal.poPrzydziale(zapytanie.id, instalatorId, (zal.teraz ?? (() => new Date()))());
+  // Przy przekazaniu do kolejnego instalatora CRM Piecomatu już ma zapytanie: wysyłamy tylko do nowego odbiorcy.
+  const kanaly = (await zal.kanalyDla(instalatorId)).filter((k) => !opcje.bezCrm || k.cel !== "piecomat");
   const pary = await Promise.all(
     kanaly.map(async ({ kanal, cel }) => ({
       kanal,

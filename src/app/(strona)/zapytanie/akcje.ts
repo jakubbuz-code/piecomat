@@ -1,5 +1,6 @@
 "use server";
 
+import { adresKlienta } from "@/lib/ip";
 import { randomInt } from "node:crypto";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -14,6 +15,8 @@ import { db } from "@/lib/db";
 import { ocenRyzyko } from "@/lib/antyspam/ryzyko";
 import { wyslijKodSms } from "@/lib/antyspam/sms";
 import { normalizujTelefon } from "@/lib/leady/przyjmij";
+import { wspolczynnikiDoboru } from "@/lib/silnik/serwer";
+import { potwierdzKlientowi } from "@/lib/zapytania/potwierdzenie";
 
 export interface StanZapytania {
   bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
@@ -53,7 +56,7 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
   const parametry = Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const lok = lokalizacjaZKodu(wynik.data.kod);
   const daneDomu = daneZParametrow(parametry);
-  const wynikDoboru = daneDomu.metraz || daneDomu.rokBudowy !== "nie_wiem" ? dobierz(daneDomu) : null;
+  const wynikDoboru = daneDomu.metraz || daneDomu.rokBudowy !== "nie_wiem" ? dobierz(daneDomu, await wspolczynnikiDoboru()) : null;
   const zrodlo = Object.fromEntries(Object.entries(parametry).filter(([k]) => k.startsWith("utm_") || k === "gclid" || k === "zrodlo"));
   const h = await headers();
   const zgody = [
@@ -62,7 +65,7 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
     { rodzaj: "marketing_email", udzielona: tekst(f, "zgodaMarketing") === "tak", wersjaTresci: 1 },
     { rodzaj: "przypomnienia_przeglady", udzielona: tekst(f, "zgodaPrzeglady") === "tak", wersjaTresci: 1 },
   ];
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = adresKlienta(h);
   const t0 = Number(tekst(f, "t0"));
   const ryzyko = ocenRyzyko({
     telefon: normalizujTelefon(wynik.data.telefon), imie: wynik.data.imie, email: wynik.data.email || null,
@@ -84,5 +87,8 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
     await wyslijKodSms(w.zapytanie.id, w.zapytanie.telefon);
     redirect(`/zapytanie/potwierdz?numer=${w.zapytanie.numer}`);
   }
-  redirect(`/zapytanie/dziekujemy?numer=${w.rodzaj === "przyjete" ? w.zapytanie.numer : w.numer}${w.rodzaj === "duplikat" ? "&duplikat=1" : ""}`);
+  // Duplikat: bez linku do zdjęć (numer telefonu nie dowodzi, że to ta sama osoba).
+  if (w.rodzaj === "duplikat") redirect(`/zapytanie/dziekujemy?numer=${w.numer}&duplikat=1`);
+  const t = await potwierdzKlientowi(w.zapytanie);
+  redirect(`/zapytanie/dziekujemy?numer=${w.zapytanie.numer}&t=${t}`);
 }

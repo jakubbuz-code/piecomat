@@ -11,6 +11,7 @@ import { SzacunekDotacjiDoboru } from "@/components/SzacunekDotacjiDoboru";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, Odznaka, Partner } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
+import { kw } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Wynik doboru", robots: { index: false } };
 
@@ -38,15 +39,20 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
           <section className="rounded-[24px] bg-granat p-6 text-biel md:p-8">
             <p className="text-sm font-bold tracking-[0.12em] text-plomien uppercase">Twój wynik doboru</p>
             <h1 className="mt-3 text-lg font-semibold tracking-normal text-biel/85 font-sans">Zapotrzebowanie na moc grzewczą</h1>
-            <p className="mt-1 font-naglowek text-[clamp(4.5rem,3rem+5vw,7rem)] leading-[0.95] font-extrabold tracking-[-0.05em] text-biel">
-              {wynik.mocKw.toLocaleString("pl-PL")}<span className="ml-2 text-[0.42em] tracking-[-0.02em] text-plomien">kW</span>
-            </p>
+            {wynik.mocKw != null ? (
+              <p className="mt-1 font-naglowek text-[clamp(4.5rem,3rem+5vw,7rem)] leading-[0.95] font-extrabold tracking-[-0.05em] text-biel">
+                {wynik.mocKw.toLocaleString("pl-PL")}<span className="ml-2 text-[0.42em] tracking-[-0.02em] text-plomien">kW</span>
+              </p>
+            ) : (
+              <p className="mt-2 font-naglowek text-4xl font-extrabold text-biel">do weryfikacji{wynik.zakresWskaznikowyKw && <span className="mt-1 block text-lg font-semibold text-biel/75">przedział {kw(wynik.zakresWskaznikowyKw[0])} – {kw(wynik.zakresWskaznikowyKw[1])}</span>}</p>
+            )}
             <p className="mt-4 text-sm leading-relaxed text-biel/75">
-              Metoda wskaźnikowa: {wynik.mocWskaznikowaKw} kW
-              {wynik.mocZuzyciaKw != null && <> · z rocznego zużycia: {wynik.mocZuzyciaKw} kW</>}
+              C.O.: {kw(wynik.mocCoKw)} (metoda wskaźnikowa: {kw(wynik.mocWskaznikowaKw)}
+              {wynik.mocZuzyciaKw != null && <>, z rocznego zużycia: {kw(wynik.mocZuzyciaKw)}</>})
+              {" · "}C.W.U.: {wynik.cwu.mocKw == null ? "moc do weryfikacji" : `+${kw(wynik.cwu.mocKw)}`}, zasobnik {wynik.cwu.zasobnikL == null ? "do weryfikacji" : `${wynik.cwu.zasobnikL} l`}
               {" · "}temperatura zasilania: {wynik.temperaturaZasilania === "do_weryfikacji" ? "do weryfikacji" : wynik.temperaturaZasilania}
             </p>
-            <div className="mt-4 flex flex-wrap gap-2"><Odznaka rodzaj="weryfikacja">współczynniki do kalibracji przez nadzór</Odznaka>{lok?.demo && <span className="rounded-full ring-1 ring-biel/50"><Demo /></span>}</div>
+            <div className="mt-4 flex flex-wrap gap-2"><Odznaka rodzaj="weryfikacja">wartości uśrednione zatwierdzane przez nadzór</Odznaka>{(lok?.demo || wynik.demo) && <span className="rounded-full ring-1 ring-biel/50"><Demo /></span>}</div>
             {wynik.doWeryfikacji && (
               <div className="mt-4"><Uwaga rodzaj="ostrzezenie">{wynik.powodyWeryfikacji.join(" ")}</Uwaga></div>
             )}
@@ -75,6 +81,9 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-pomocniczy">{wynik.zalozenia.map((z) => <li key={z}>{z}</li>)}</ul>
               </details>
             )}
+            {wynik.sugestie.length > 0 && wybrana.startsWith("pompa") && (
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-pomocniczy">{wynik.sugestie.map((z) => <li key={z}>{z}</li>)}</ul>
+            )}
             {!lok?.strefa && <p className="mt-3 text-xs text-pomocniczy">Strefa klimatyczna: do weryfikacji (tabela z normy do uzupełnienia).</p>}
           </section>
 
@@ -97,7 +106,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
           ) : (
             <div className="karta p-6">
               <DoWeryfikacji />
-              <p className="mt-3">Brak urządzenia w tej wersji z mocą od {wynik.mocKw} kW w naszej bazie. Instalator przygotuje zestaw po kontakcie.</p>
+              <p className="mt-3">{wynik.mocKw == null ? "Moc do weryfikacji – nie dobieramy zestawu automatycznie. Instalator przygotuje zestaw po oględzinach lub rozmowie." : `Brak urządzenia w tej wersji z mocą od ${wynik.mocKw} kW w naszej bazie. Instalator przygotuje zestaw po kontakcie.`}</p>
               <Link href={linkZapytania} className="przycisk mt-4 w-full">Zamów wycenę od instalatora</Link>
             </div>
           )}

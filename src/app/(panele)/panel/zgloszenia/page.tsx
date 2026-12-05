@@ -27,7 +27,7 @@ export default async function Zgloszenia({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <TytulPanelu tytul="Zgłoszenia niepoprawnych zapytań" opis="Instalator zgłasza zapytanie (np. fałszywy numer), nadzór decyduje. Uznane zgłoszenie jest podstawą zwrotu opłaty, gdy działa portfel instalatora." />
+      <TytulPanelu tytul="Zgłoszenia niepoprawnych zapytań" opis="Instalator zgłasza zapytanie (np. fałszywy numer), nadzór decyduje. Uznane zgłoszenie zwraca pobraną opłatę do portfela instalatora (gdy opłata była pobrana)." />
       <nav className="mb-6 flex gap-2">
         <a href="/panel/zgloszenia" aria-current={!archiwum ? "page" : undefined} className={`rounded-full border px-4 py-2 text-sm font-semibold ${!archiwum ? "border-granat bg-granat text-biel" : "border-popiol bg-white"}`}>Do rozpatrzenia</a>
         <a href="/panel/zgloszenia?widok=rozpatrzone" aria-current={archiwum ? "page" : undefined} className={`rounded-full border px-4 py-2 text-sm font-semibold ${archiwum ? "border-granat bg-granat text-biel" : "border-popiol bg-white"}`}>Rozpatrzone</a>

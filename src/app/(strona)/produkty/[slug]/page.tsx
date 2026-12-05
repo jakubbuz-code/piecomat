@@ -9,13 +9,21 @@ import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, wartosc } from "@/lib/format";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
+import { JsonLd } from "@/components/JsonLd";
+import { breadcrumbJsonLd } from "@/lib/seo";
 import { etykietaPoziomu, param, tnTekst, type SP } from "@/components/porownaj/pomocnicze";
+import { schematyDoDoboru } from "@/lib/silnik/serwer";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const p = znajdz(slug);
   if (!p) return { title: "Nie znaleziono produktu" };
-  return { title: `${p.producent} ${p.model}`, description: `${p.producent} ${p.model}: parametry, wymagania producenta, cena i ocena. Dane do weryfikacji, bez wpływu reklam.` };
+  return {
+    title: `${p.producent} ${p.model}`,
+    description: `${p.producent} ${p.model}: parametry urządzenia i wymagania producenta. Dane do weryfikacji, ranking bez wpływu reklam na wynik.`,
+    // Dane demo nie są indeksowane.
+    ...(p.demo ? { robots: { index: false, follow: false } } : {}),
+  };
 }
 
 export default async function KartaProduktu({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<SP> }) {
@@ -26,7 +34,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
   const k = kat(p.kategoria);
   const kod = param(sp, "kod");
   const lok = lokalizacjaZKodu(kod);
-  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo)) : null;
+  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru()) : null;
   const atrybuty = atrybutyKategorii[p.kategoria] ?? [];
   const bezParametrow = p.mocKw == null && p.cenaBrutto == null;
   const doKodu = kod && lok ? `&kod=${encodeURIComponent(kod)}` : "";
@@ -44,6 +52,12 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
 
   return (
     <Kontener className="py-8 md:py-12">
+      <JsonLd dane={breadcrumbJsonLd([
+        { nazwa: "Strona główna", url: "/" },
+        { nazwa: "Porównywarka", url: "/porownaj" },
+        ...(k ? [{ nazwa: k.nazwa, url: `/porownaj/${k.slug}` }] : []),
+        { nazwa: `${p.producent} ${p.model}` },
+      ])} />
       <nav aria-label="Ścieżka" className="mb-4 text-sm text-pomocniczy">
         <Link href="/porownaj" className="link">Porównywarka</Link>
         {k && <> / <Link href={`/porownaj/${k.slug}`} className="link">{k.nazwa}</Link></>}

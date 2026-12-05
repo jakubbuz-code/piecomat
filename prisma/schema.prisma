@@ -89,6 +89,21 @@ model Uzytkownik {
   instalator   Instalator? @relation(fields: [instalatorId], references: [id])
   utworzono    DateTime    @default(now())
   logAudytu    LogAudytu[]
+  tokeny       TokenJednorazowy[]
+}
+
+/** Jednorazowe linki (aktywacja konta, ustawienie hasła). W bazie tylko skrót SHA-256 tokenu. */
+model TokenJednorazowy {
+  id           String     @id @default(cuid())
+  uzytkownikId String
+  uzytkownik   Uzytkownik @relation(fields: [uzytkownikId], references: [id], onDelete: Cascade)
+  cel          String // aktywacja | haslo
+  skrot        String     @unique
+  wygasa       DateTime
+  uzyto        DateTime?
+  utworzono    DateTime   @default(now())
+
+  @@index([uzytkownikId, cel])
 }
 
 model LogAudytu {
@@ -339,13 +354,71 @@ model Konfiguracja {
   zmieniono   DateTime @updatedAt
 }
 
+// ───────── Schematy producentów → reguły doboru (sekcja 8) ─────────
+
+enum StatusSchematu {
+  SZKIC // przygotowany (np. przez agenta), nieużywany w doborze
+  ZATWIERDZONY // zatwierdzony przez nadzór techniczny – jedyny używany w doborze
+  WYCOFANY // wycofany przez nadzór – nieużywany
+}
+
+/**
+ * Reguła doboru osprzętu na podstawie schematu hydraulicznego / montażowego producenta.
+ * Każda zmiana treści wraca do SZKIC – schemat trzeba zatwierdzić ponownie.
+ */
+model SchematProducenta {
+  id            String         @id @default(cuid())
+  nazwa         String
+  producent     String // nazwa producenta (jak Producent.nazwa)
+  kategorie     String[] // slugi kategorii, dla których obowiązuje
+  produkty      String[] // slugi produktów; puste = wszystkie urządzenia producenta w kategoriach
+  warunki       Json // WarunkiSchematu (src/lib/silnik/schematy.ts)
+  elementy      Json // ElementSchematu[] (src/lib/silnik/schematy.ts)
+  zrodloDokument String? // nazwa dokumentu producenta (DTR, katalog schematów)
+  zrodloUrl     String?
+  zrodloStrona  Int?
+  zrodloData    DateTime?
+  dokumentId    String? // Dokument.id, gdy dokument jest w bazie
+  licencja      StatusLicencji @default(CZERWONY) // grafika schematu publicznie tylko przy ZIELONY
+  status        StatusSchematu @default(SZKIC)
+  przygotowal   String?
+  zatwierdzil   String?
+  zatwierdzono  DateTime?
+  notatka       String?
+  demo          Boolean        @default(false)
+  utworzono     DateTime       @default(now())
+  zmieniono     DateTime       @updatedAt
+
+  @@index([status, producent])
+}
+
 // ───────── Instalatorzy i zapytania ─────────
+
+enum StatusKontaInstalatora {
+  ZGLOSZONY // zgłoszenie z formularza, czeka na weryfikację nadzoru
+  AKTYWNY
+  ODRZUCONY
+  ZAWIESZONY
+}
 
 model Instalator {
   id            String   @id @default(cuid())
   nazwa         String
   nip           String   @unique
-  aktywny       Boolean  @default(false)
+  aktywny       Boolean  @default(false) // przyjmuje zapytania (przydziały); true tylko przy statusKonta = AKTYWNY
+  statusKonta   StatusKontaInstalatora @default(ZGLOSZONY)
+  adres         String?
+  obszarUwagi   String? // powiaty wpisane w zgłoszeniu – nadzór ustawia obszar ręcznie
+  odbiorZgloszony String? // email | webhook | crm – deklaracja z formularza
+  nipSprawdzono DateTime? // ręczne sprawdzenie NIP przez nadzór (biała lista VAT / CEIDG / KRS – bez łączenia z API)
+  nipSprawdzil  String?
+  notatkaWeryfikacji String?
+  powodOdrzucenia String?
+  umowaZaakceptowano DateTime?
+  ipZgloszenia  String?
+  zgloszono     DateTime @default(now())
+  certyfikaty   Certyfikat[]
+  pliki         Plik[]
   wstrzymany    Boolean  @default(false)
   kategorie     String[]
   osobaKontaktowa String?
@@ -361,6 +434,10 @@ model Instalator {
   zgloszenia    ZgloszenieNiepoprawne[]
   przydzialyZapytan PrzydzialZapytania[]
   stawkiPrac    StawkaPrac[]
+  cenaZapytaniaGrosze Int? // cena zapytania dla tej firmy (nadpisuje cenę ogólną z Konfiguracja); null = cena ogólna
+  wpisyPortfela WpisPortfela[]
+  platnosci     PlatnoscPortfela[]
+  faktury       Faktura[]
 }
 
 model ObszarDzialania {
@@ -441,6 +518,9 @@ model Zapytanie {
   zanonimizowano DateTime? // RODO: dane osobowe usunięte, statystyka zostaje
   zgloszenie    ZgloszenieNiepoprawne?
   przydzialy    PrzydzialZapytania[]
+  pliki         Plik[]
+  konfiguracjaStatus StatusKonfiguracji @default(NIEZWERYFIKOWANA) // sekcja 11: weryfikacja przez instalatora przed płatnością
+  konfiguracjaUwagi  String?
 
   @@index([telefon, utworzono])
   @@index([instalatorId, status])
@@ -466,8 +546,10 @@ model Dostarczenie {
 
 model Zgoda {
   id          String    @id @default(cuid())
-  zapytanieId String
-  zapytanie   Zapytanie @relation(fields: [zapytanieId], references: [id])
+  zapytanieId String?
+  zapytanie   Zapytanie? @relation(fields: [zapytanieId], references: [id])
+  odbiorcaPoradnikaId String?
+  odbiorcaPoradnika   OdbiorcaPoradnika? @relation(fields: [odbiorcaPoradnikaId], references: [id], onDelete: Cascade)
   rodzaj      String
   wersjaTresci Int
   udzielona   Boolean
@@ -538,4 +620,201 @@ model PrzydzialZapytania {
   @@index([wynik, termin])
   @@index([instalatorId, wynik])
   @@index([zapytanieId])
+}
+
+// ───────── Weryfikacja konfiguracji, pliki, e-maile (etapy 6–7) ─────────
+
+enum StatusKonfiguracji {
+  NIEZWERYFIKOWANA
+  ZATWIERDZONA
+  POPRAWIONA // instalator poprawił konfigurację (opis w konfiguracjaUwagi) – traktowana jak zatwierdzona
+  OGLEDZINY // potrzebne oględziny przed zatwierdzeniem
+}
+
+/**
+ * Plik przesłany przez klienta (zdjęcia do zapytania) albo instalatora (certyfikaty, polisa OC).
+ * Treść w katalogu z env KATALOG_PLIKOW (poza public), nazwa pliku na dysku = klucz (losowy).
+ * status: ZOLTY = czeka na sprawdzenie, ZIELONY = sprawdzony (dopiero wtedy wyświetlany), CZERWONY = odrzucony.
+ */
+model Plik {
+  id           String         @id @default(cuid())
+  zapytanieId  String?
+  zapytanie    Zapytanie?     @relation(fields: [zapytanieId], references: [id])
+  instalatorId String?
+  instalator   Instalator?    @relation(fields: [instalatorId], references: [id])
+  rodzaj       String // zdjecie | certyfikat | polisa_oc
+  nazwa        String // oryginalna nazwa (oczyszczona) – tylko do wyświetlenia
+  typ          String // MIME ustalony z sygnatury pliku, nie z rozszerzenia
+  rozmiar      Int
+  sha256       String
+  klucz        String         @unique
+  status       StatusLicencji @default(ZOLTY)
+  sprawdzil    String?
+  sprawdzono   DateTime?
+  notatka      String?
+  utworzono    DateTime       @default(now())
+  usunieto     DateTime? // RODO: treść usunięta z dysku
+  certyfikat   Certyfikat?
+
+  @@index([zapytanieId])
+  @@index([instalatorId])
+}
+
+model Certyfikat {
+  id           String     @id @default(cuid())
+  instalatorId String
+  instalator   Instalator @relation(fields: [instalatorId], references: [id])
+  rodzaj       String // uprawnienie | oc
+  nazwa        String
+  wazneDo      DateTime?
+  plikId       String?    @unique
+  plik         Plik?      @relation(fields: [plikId], references: [id])
+  utworzono    DateTime   @default(now())
+
+  @@index([instalatorId])
+  @@index([wazneDo])
+}
+
+/** Skrzynka nadawcza e-maili. Bez wybranego dostawcy wiadomości trafiają tylko tutaj (atrapa) – podgląd w panelu nadzoru. */
+model WiadomoscEmail {
+  id           String   @id @default(cuid())
+  do           String
+  temat        String
+  tresc        String
+  szablon      String
+  zalaczniki   Json?
+  dostawca     String // atrapa | smtp
+  status       String // ATRAPA | WYSLANO | BLAD
+  odpowiedz    String?
+  zapytanieId  String?
+  instalatorId String?
+  utworzono    DateTime @default(now())
+
+  @@index([utworzono])
+  @@index([do])
+}
+
+/** Zapis na poradnik PDF (lead magnet, sekcja 13). Zgody w tabeli Zgoda. */
+model OdbiorcaPoradnika {
+  id             String    @id @default(cuid())
+  email          String
+  ip             String?
+  utworzono      DateTime  @default(now())
+  wyslano        DateTime?
+  zanonimizowano DateTime?
+  zgody          Zgoda[]
+
+  @@index([email])
+  @@index([ip, utworzono])
+}
+
+// ───────── Portfel instalatora i faktury przez KSeF (15i) ─────────
+
+enum RodzajWpisuPortfela {
+  DOLADOWANIE
+  OPLATA_ZAPYTANIE
+  ZWROT_ZAPYTANIE
+  KOREKTA
+}
+
+/**
+ * Księga portfela: każdy wpis jest niezmienialny (trigger w bazie blokuje UPDATE i DELETE).
+ * Saldo = suma kwot wpisów instalatora. Kwoty w groszach: dodatnia = uznanie, ujemna = obciążenie.
+ * kluczIdempotencji: ta sama operacja zapisana dwa razy daje jeden wpis.
+ */
+model WpisPortfela {
+  id                String              @id @default(cuid())
+  instalatorId      String
+  instalator        Instalator          @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  rodzaj            RodzajWpisuPortfela
+  kwotaGrosze       Int
+  saldoPoGrosze     BigInt // saldo po wpisie (dla historii, w puli wpisu: demo albo rzeczywistej); źródłem prawdy jest suma kwot
+  kluczIdempotencji String              @unique
+  zapytanieId       String?
+  zgloszenieId      String?
+  platnoscId        String?
+  opis              String?
+  uzasadnienie      String? // korekta nadzoru: wymagane
+  kto               String
+  utworzono         DateTime            @default(now())
+  demo              Boolean             @default(false)
+
+  @@index([instalatorId, utworzono])
+  @@index([zapytanieId])
+}
+
+enum StatusPlatnosci {
+  OCZEKUJE
+  OPLACONA
+  ANULOWANA
+}
+
+/** Doładowanie portfela przez operatora płatności. Na start wyłącznie atrapa (tryb testowy). */
+model PlatnoscPortfela {
+  id           String          @id @default(cuid())
+  instalatorId String
+  instalator   Instalator      @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  kwotaGrosze  Int
+  status       StatusPlatnosci @default(OCZEKUJE)
+  operator     String // "atrapa" – operator płatności do wyboru
+  testowa      Boolean         @default(true)
+  zewnetrzneId String?
+  kto          String
+  utworzono    DateTime        @default(now())
+  oplacono     DateTime?
+  faktura      Faktura?
+
+  @@index([instalatorId, utworzono])
+}
+
+enum StatusFaktury {
+  ROBOCZA
+  WYSLANA
+  PRZYJETA
+  ODRZUCONA
+}
+
+/**
+ * Faktura. Numer nadawany przy wysyłce do KSeF (robocza nie ma numeru). Dane sprzedawcy i nabywcy
+ * zapisywane jako kopia z chwili wystawienia. Kwoty w groszach, stawka VAT z Konfiguracja (null = faktury wyłączone).
+ */
+model Faktura {
+  id                    String            @id @default(cuid())
+  numer                 String?           @unique
+  status                StatusFaktury     @default(ROBOCZA)
+  rodzaj                String // doladowanie | zapytania | reklama | partner
+  instalatorId          String?
+  instalator            Instalator?       @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  platnoscId            String?           @unique
+  platnosc              PlatnoscPortfela? @relation(fields: [platnoscId], references: [id], onDelete: Restrict)
+  sprzedawca            Json
+  nabywca               Json
+  pozycje               Json
+  stawkaVatProc         Int
+  nettoGrosze           Int
+  vatGrosze             Int
+  bruttoGrosze          Int
+  dataWystawienia       DateTime?
+  numerReferencyjnyKsef String?
+  numerKsef             String?
+  komunikatKsef         String?
+  srodowiskoKsef        String? // "atrapa" | "test" | "produkcja"
+  wyslano               DateTime?
+  rozstrzygnieto        DateTime?
+  utworzyl              String
+  utworzono             DateTime          @default(now())
+  zmieniono             DateTime          @updatedAt
+  demo                  Boolean           @default(false)
+
+  @@index([status])
+  @@index([instalatorId])
+}
+
+/** Licznik numerów faktur w roku (numeracja ciągła, nadawana w transakcji). */
+model LicznikFaktur {
+  seria   String @default("FV") // "FV" – faktury rzeczywiste, "TEST" – faktury z płatności testowych (osobna numeracja)
+  rok     Int // rok w strefie Europe/Warsaw
+  ostatni Int    @default(0)
+
+  @@id([seria, rok])
 }

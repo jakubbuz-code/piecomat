@@ -5,7 +5,7 @@ Piecomat działa jako osobny projekt Docker Compose (`name: piecomat`), więc ni
 - własna sieć i własne kontenery (`piecomat-*`), baza PostgreSQL bez portu na zewnątrz,
 - aplikacja nasłuchuje tylko na `127.0.0.1:${PORT_APLIKACJI}` (domyślnie 3100) – do internetu wystawia ją reverse proxy, które już działa na serwerze,
 - kontener `cron` co minutę uruchamia kolejkę wysyłek, czas reakcji (15a) i retencję RODO,
-- kontener `kopie` robi raz na dobę kopię bazy do `deploy/kopie/` (14 dni).
+- kontener `kopie` robi raz na dobę kopię bazy (`piecomat-*.dump`) i plików z wolumenu `pliki` (`pliki-*.tar.gz`) do `deploy/kopie/` (14 dni).
 
 ## Wymagania
 
@@ -47,6 +47,12 @@ ls deploy/kopie/
 # test odtworzenia do osobnej bazy:
 docker compose exec baza createdb -U piecomat piecomat_test
 docker compose exec -T baza pg_restore -U piecomat -d piecomat_test < deploy/kopie/piecomat-RRRR-MM-DD.dump
+```
+
+Pliki (zdjęcia, certyfikaty) odtworzysz do wolumenu:
+
+```bash
+docker compose run --rm -v "$PWD/kopie:/kopie:ro" --entrypoint sh aplikacja -c 'tar -xzf /kopie/pliki-RRRR-MM-DD.tar.gz -C /dane/pliki'
 ```
 
 Kopie leżą na tym samym serwerze – skopiuj je też poza serwer (np. netcup Storage Space albo inny dysk).

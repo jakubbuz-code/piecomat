@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { Powloka } from "@/components/panel/Powloka";
 import { wymagajRoli } from "@/lib/sesja";
 import { zapytania } from "@/lib/demo/operacje";
 import { produkty } from "@/lib/demo/katalog";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function UkladNadzoru({ children }: { children: React.ReactNode }) {
   const sesja = await wymagajRoli("admin", "nadzor");
@@ -24,7 +27,9 @@ export default async function UkladNadzoru({ children }: { children: React.React
     { href: "/panel/instalatorzy", etykieta: "Instalatorzy" },
     { href: "/panel/przydzialy", etykieta: "Przydziały" },
     { href: "/panel/zgloszenia", etykieta: "Zgłoszenia niepoprawnych" },
+    { href: "/panel/portfel", etykieta: "Portfele i faktury (KSeF)" },
     { href: "/panel/crm", etykieta: "Łączniki CRM" },
+    { href: "/panel/emaile", etykieta: "Skrzynka e-mail (atrapa)" },
     { href: "/panel/moduly", etykieta: "Moduły i przełączniki" },
     { href: "/panel/rodo", etykieta: "RODO" },
     { href: "/panel/kampanie", etykieta: "Kampanie i partnerzy" },

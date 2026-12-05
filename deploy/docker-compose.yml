@@ -41,6 +41,10 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://piecomat:${POSTGRES_PASSWORD}@baza:5432/piecomat
+      KATALOG_PLIKOW: /dane/pliki
+    # Zdjęcia i dokumenty z formularzy (poza public/, serwowane tylko przez autoryzowaną trasę).
+    volumes:
+      - pliki:/dane/pliki
     depends_on:
       migracje: { condition: service_completed_successfully }
     ports:
@@ -59,7 +63,7 @@ services:
     depends_on: [aplikacja]
     networks: [wewnetrzna]
 
-  # Kopia bazy raz na dobę, trzymana 14 dni w deploy/kopie (na dysku serwera, poza kontenerem).
+  # Kopia bazy (pg_dump) i plików (tar wolumenu pliki) raz na dobę, trzymana 14 dni w deploy/kopie (na dysku serwera, poza kontenerem).
   kopie:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -68,15 +72,17 @@ services:
     mem_limit: 256m
     volumes:
       - ./kopie:/kopie
+      - pliki:/pliki:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'while true; do pg_dump -h baza -U piecomat -d piecomat -Fc -f /kopie/piecomat-$$(date +%F).dump && find /kopie -name "piecomat-*.dump" -mtime +14 -delete; sleep 86400; done'
+      - 'while true; do pg_dump -h baza -U piecomat -d piecomat -Fc -f /kopie/piecomat-$$(date +%F).dump && tar -czf /kopie/pliki-$$(date +%F).tar.gz -C /pliki . && find /kopie \( -name "piecomat-*.dump" -o -name "pliki-*.tar.gz" \) -mtime +14 -delete; sleep 86400; done'
     depends_on:
       baza: { condition: service_healthy }
     networks: [wewnetrzna]
 
 volumes:
   baza:
+  pliki:
 
 networks:
   wewnetrzna:

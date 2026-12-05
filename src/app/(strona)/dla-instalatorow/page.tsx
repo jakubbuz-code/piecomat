@@ -4,7 +4,10 @@ import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
 import { Ikona } from "@/components/ui/Ikona";
 import { Odznaka } from "@/components/ui/Odznaka";
 
-export const metadata: Metadata = { title: "Dla instalatorów" };
+export const metadata: Metadata = {
+  title: "Dla instalatorów",
+  description: "Dostawaj zapytania od domów z pełną konfiguracją: dane domu, wynik doboru i zestaw według schematu producenta. Ty ustalasz obszar i kategorie urządzeń.",
+};
 
 const korzysci = [
   { ikona: "dokument", t: "Zapytania z pełną konfiguracją", o: "Dane domu, wynik doboru, zestaw według schematu producenta, lista materiałów i wycena z użytym cennikiem." },

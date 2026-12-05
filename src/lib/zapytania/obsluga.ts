@@ -4,7 +4,11 @@ import type { StatusZapytania } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { przekazDalej, zakonczPrzydzial } from "@/lib/czasReakcji/serwer";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
-import { mozeZglosic, przejscie, sprawdzPowod, type Wynik } from "./przejscia";
+import { BladPortfela, OPCJE_TX, pobierzOplate, zwrocOplate } from "@/lib/portfel/ksiega";
+import { wczytajPortfel } from "@/lib/portfel/serwer";
+import { cenaZapytania } from "@/lib/portfel/ustawienia";
+import { trybDemo } from "@/lib/portfel/tryb";
+import { decyzjaKonfiguracji, mozeZglosic, przejscie, sprawdzPowod, type DecyzjaKonfiguracji, type Wynik } from "./przejscia";
 
 /**
  * Operacje instalatora i nadzoru na zapytaniach zapisanych w bazie.
@@ -34,12 +38,32 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
     await przekazDalej(z.id, "ODRZUCONY", zaleznosciProdukcyjne(), kto);
     return { ok: true, poprzedni: z.status };
   }
-  await db().$transaction(async (tx) => {
-    const przyjeto = z.przyjeto ?? (z.status === "PRZYDZIELONE" ? new Date() : null);
-    if (z.status === "PRZYDZIELONE") await zakonczPrzydzial(tx, z.id, "PRZYJETY");
-    await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
-    await log(tx, "zapytanie.status", z.id, { kto, przed: z.status, po: nowy, powod: powod ?? null });
-  });
+  // Przyjęcie zapytania (wyjście ze statusu PRZYDZIELONE) pobiera opłatę z portfela (15i), gdy rozliczenia są włączone.
+  const przyjecie = z.status === "PRZYDZIELONE";
+  try {
+    await db().$transaction(async (tx) => {
+      const przyjeto = z.przyjeto ?? (przyjecie ? new Date() : null);
+      if (przyjecie) {
+        // Warunek na status chroni przed podwójnym przyjęciem (dwa kliknięcia, panel i API naraz).
+        const n = await tx.zapytanie.updateMany({ where: { id: z.id, status: "PRZYDZIELONE", instalatorId }, data: { status: nowy, przyjeto } });
+        if (!n.count) throw new BladPortfela("KONFLIKT_KLUCZA", "Zapytanie zostało już przyjęte albo przekazane dalej.");
+        await zakonczPrzydzial(tx, z.id, "PRZYJETY");
+        // Ustawienia i cena firmy czytane w tej samej transakcji co opłata (spójność ze zmianą ceny w trakcie).
+        const u = await wczytajPortfel(tx);
+        const inst = await tx.instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } });
+        const op = await pobierzOplate(tx, { zapytanieId: z.id, numer: z.numer, instalatorId, cenaGrosze: cenaZapytania(u, inst?.cenaZapytaniaGrosze), blokadaUjemnegoSalda: u.blokadaUjemnegoSalda, kto, demo: trybDemo() });
+        if (op?.nowy) await log(tx, "portfel.oplata", z.id, { kto, instalatorId, kwotaGrosze: op.wpis.kwotaGrosze, saldoPoGrosze: String(op.wpis.saldoPoGrosze) });
+      } else {
+        await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
+      }
+      await log(tx, "zapytanie.status", z.id, { kto, przed: z.status, po: nowy, powod: powod ?? null });
+    }, OPCJE_TX);
+  } catch (e) {
+    if (e instanceof BladPortfela) {
+      return { ok: false, blad: e.kod === "BRAK_SRODKOW" ? "Brak wystarczających środków w portfelu. Doładuj portfel, aby przyjąć zapytanie." : e.message };
+    }
+    throw e;
+  }
   return { ok: true, poprzedni: z.status };
 }
 
@@ -62,10 +86,30 @@ export async function rozpatrzZgloszenie(id: string, decyzja: "UZNANE" | "ODRZUC
   const zg = await db().zgloszenieNiepoprawne.findUnique({ where: { id } });
   if (!zg) return { ok: false, blad: "Nie znaleziono zgłoszenia." };
   if (zg.status !== "OCZEKUJE") return { ok: false, blad: "Zgłoszenie zostało już rozpatrzone." };
+  const rozpatrzone = await db().$transaction(async (tx) => {
+    // Warunek na status: równoległe decyzje nie rozpatrzą (i nie zwrócą) dwa razy.
+    const n = await tx.zgloszenieNiepoprawne.updateMany({ where: { id, status: "OCZEKUJE" }, data: { status: decyzja, uzasadnienie: uzasadnienie.trim(), rozpatrzyl: kto, rozpatrzono: new Date() } });
+    if (!n.count) return false;
+    // Uznane zgłoszenie zwraca pobraną opłatę do portfela (15i). Brak opłaty (rozliczenia wyłączone) = brak zwrotu.
+    const zwrot = decyzja === "UZNANE"
+      ? await zwrocOplate(tx, { zapytanieId: zg.zapytanieId, numer: (await tx.zapytanie.findUniqueOrThrow({ where: { id: zg.zapytanieId }, select: { numer: true } })).numer, instalatorId: zg.instalatorId, zgloszenieId: id, kto })
+      : null;
+    await tx.logAudytu.create({ data: { akcja: `zgloszenie.${decyzja.toLowerCase()}`, obiekt: "ZgloszenieNiepoprawne", obiektId: id, zmiany: { kto, uzasadnienie: uzasadnienie.trim(), zwrotGrosze: zwrot?.wpis.kwotaGrosze ?? null } } });
+    return true;
+  }, OPCJE_TX);
+  if (!rozpatrzone) return { ok: false, blad: "Zgłoszenie zostało już rozpatrzone." };
+  return { ok: true };
+}
+
+/** Weryfikacja konfiguracji przez instalatora (sekcja 11): zatwierdzenie, poprawka z opisem albo oględziny. Historia w logu. */
+export async function weryfikujKonfiguracje(instalatorId: string, numer: string, decyzja: DecyzjaKonfiguracji, uwagi: string, kto: string): Promise<Wynik> {
+  const z = await mojeZapytanie(instalatorId, numer);
+  if (!z) return { ok: false, blad: "Nie znaleziono zapytania." };
+  const w = decyzjaKonfiguracji(z.status, decyzja, uwagi);
+  if (!w.ok) return w;
   await db().$transaction(async (tx) => {
-    await tx.zgloszenieNiepoprawne.update({ where: { id }, data: { status: decyzja, uzasadnienie: uzasadnienie.trim(), rozpatrzyl: kto, rozpatrzono: new Date() } });
-    // Zwrot opłaty do portfela: moduł portfela (15i) jeszcze nie istnieje; decyzja „UZNANE” jest podstawą zwrotu.
-    await tx.logAudytu.create({ data: { akcja: `zgloszenie.${decyzja.toLowerCase()}`, obiekt: "ZgloszenieNiepoprawne", obiektId: id, zmiany: { kto, uzasadnienie: uzasadnienie.trim() } } });
+    await tx.zapytanie.update({ where: { id: z.id }, data: { konfiguracjaStatus: decyzja, konfiguracjaUwagi: uwagi.trim() || null } });
+    await log(tx, "zapytanie.konfiguracja", z.id, { kto, przed: z.konfiguracjaStatus, po: decyzja, uwagi: uwagi.trim() || null });
   });
   return { ok: true };
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Demo } from "@/components/ui/Odznaka";
 import { TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, Przelacznik, PrzyciskDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 const moduly = [
   { n: "15a Czas reakcji instalatora", w: true }, { n: "15b Opinie", w: false }, { n: "15c Przeglądy", w: false },
   { n: "15d Wnioski o dotacje", w: false }, { n: "15e Finansowanie", w: false }, { n: "15f Oferty dodatkowe", w: false },
-  { n: "15g Reklamy", w: false }, { n: "15i Portfel / KSeF", w: false }, { n: "15j Centralka", w: false },
+  { n: "15g Reklamy", w: false }, { n: "15j Centralka", w: false },
   { n: "SMS przy podwyższonym ryzyku", w: false },
 ];
 
@@ -40,6 +41,9 @@ export default async function Moduly() {
           <p className="font-semibold">{g.od}–{g.do}, {g.dni}</p>
           <p className="mt-1 text-pomocniczy">Poza godzinami zapytania trafiają do kolejki na następny dzień roboczy.</p>
         </div>
+      </Sekcja>
+      <Sekcja tytul="15i Portfel instalatora i KSeF" opis="Przełącznik, cena zapytania i fakturowanie ustawia się w zakładce portfela.">
+        <Link className="link" href="/panel/portfel">Przejdź do ustawień portfela</Link>
       </Sekcja>
       <Sekcja tytul="Okresy retencji RODO" opis="Ustawiane w zakładce RODO.">
         <a className="link" href="/panel/rodo">Przejdź do ustawień RODO</a>

@@ -8,6 +8,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { atrybutyKategorii, kategorie, produkty } from "../src/lib/demo/katalog";
 import { wojewodztwa } from "../src/lib/demo/regiony";
+import { grupyWspolczynnikow, zapisWspolczynnikaZSeedu } from "../src/lib/silnik/wspolczynniki";
+import { regulySchematowPokazowe, stanSchematuZSeedu } from "../src/lib/silnik/schematy";
 import { PROGRAM, pustaRegula } from "../src/lib/dotacje/reguly";
 import { instalatorzy, przydzialy } from "../src/lib/demo/operacje";
 import { pozycjePrac } from "../src/lib/cenniki/pozycje";
@@ -82,7 +84,7 @@ async function main() {
   for (const i of instalatorzy) {
     await p.instalator.upsert({
       where: { id: i.id }, update: {},
-      create: { id: i.id, nazwa: i.nazwa, nip: i.nip, aktywny: i.aktywny, wstrzymany: i.wstrzymany, kategorie: i.kategorie, demo: true },
+      create: { id: i.id, nazwa: i.nazwa, nip: i.nip, aktywny: i.aktywny, statusKonta: i.aktywny ? "AKTYWNY" : "ZGLOSZONY", wstrzymany: i.wstrzymany, kategorie: i.kategorie, demo: true },
     });
   }
   const wojId = (n: string) => wojewodztwa.find((w) => w.nazwa === n)!.id;
@@ -115,6 +117,32 @@ async function main() {
       data: { program: PROGRAM, wersja: 1, dane: pustaRegula() as Prisma.InputJsonValue, zatwierdzil: "seed", notatka: "Pusta wersja startowa – do uzupełnienia z dokumentów NFOŚiGW." },
     });
   }
+  // Współczynniki doboru: wartości pokazowe fazy A (demo = true) – tylko dla grup bez zapisu w Konfiguracja.
+  // Grupy ze specyfikacji (W/m², próg) działają bez zapisu; C.W.U. i zakres metrażu zostają puste („do weryfikacji”).
+  // Zatwierdzone (używane w doborze) tylko w trybie demo; poza nim – szkic do przejrzenia przez nadzór (zatwierdzil = null).
+  const trybDemo = process.env.DEMO_MODE === "true";
+  for (const g of grupyWspolczynnikow) {
+    if (!g.demo || (await p.konfiguracja.findUnique({ where: { klucz: g.klucz } }))) continue;
+    const z = zapisWspolczynnikaZSeedu(g.demo, trybDemo);
+    await p.konfiguracja.create({ data: { klucz: g.klucz, wartosc: z.wartosc as unknown as Prisma.InputJsonValue, zatwierdzil: z.zatwierdzil } });
+  }
+
+  // Schematy producentów: pokazowe reguły DemoTherm (demo = true) – tylko gdy tabela pusta. Zatwierdzone tylko przy DEMO_MODE=true.
+  if ((await p.schematProducenta.count()) === 0) {
+    for (const r of regulySchematowPokazowe) {
+      await p.schematProducenta.create({
+        data: {
+          nazwa: r.nazwa, producent: r.producent, kategorie: r.kategorie, produkty: r.produkty,
+          warunki: r.warunki as Prisma.InputJsonValue, elementy: r.elementy as unknown as Prisma.InputJsonValue,
+          zrodloDokument: r.zrodlo.dokument, zrodloStrona: r.zrodlo.strona, licencja: "CZERWONY",
+          // Poza trybem demo schematy pokazowe zostają szkicami (nieużywane w doborze do zatwierdzenia przez nadzór).
+          ...stanSchematuZSeedu(r, trybDemo),
+          przygotowal: r.przygotowal, demo: true,
+        },
+      });
+    }
+  }
+
   // Reguł antysmogowych nie seedujemy – treść uzupełnia właściciel w /panel/przepisy.
 
   console.log("Seed zakończony:", await p.produkt.count(), "produktów,", await p.instalator.count(), "instalatorów");

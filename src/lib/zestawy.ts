@@ -1,8 +1,12 @@
-import { osprzet, produktyKategorii, regulySchematow, type RegulaSchematu } from "@/lib/demo/katalog";
+import { osprzet, produktyKategorii } from "@/lib/demo/katalog";
+import { dopasujSchemat, type ElementSchematu, type RegulaSchematu } from "@/lib/silnik/schematy";
+import type { Ogrzewanie } from "@/lib/dobor";
 import { wybierzStawke, type WierszStawki } from "@/lib/cenniki/wybor";
 import { nazwaPracy, type KluczPracy } from "@/lib/cenniki/pozycje";
 import { szacunekDotacji, type Gospodarstwo, type RegulaDotacjiWiersz, type SzacunekDotacji } from "@/lib/dotacje/reguly";
-import type { Klasa, Produkt } from "@/lib/typy";
+import type { Klasa, Osprzet, Produkt } from "@/lib/typy";
+
+export { regulaDla } from "@/lib/silnik/schematy";
 
 export type StanKomina = "brak" | "bez_wkladu" | "z_wkladem" | "nie_wiem";
 
@@ -13,8 +17,13 @@ export interface Zestaw {
   produkt: Produkt;
   schemat: RegulaSchematu | null;
   bom: PozycjaBom[];
+  /** Elementy „powinno” (zalecane przez producenta) – opcja do zaznaczenia, poza sumą. */
   zalecenia: PozycjaBom[];
   doWeryfikacji: string[];
+  /** Wymagania kominowe „musi”, które instalator sprawdzi na miejscu (ciąg, przekrój, wentylacja itp.). */
+  kominDoSprawdzenia: string[];
+  /** false = brak zatwierdzonego schematu albo niezgodność (np. brak komina) – bez automatycznego zestawu, suma null. */
+  kompletny: boolean;
   suma: number | null;
   /** Kwota szacunku dotacji albo null (wtedy powód w szacunekDotacji). */
   dotacja: number | null;
@@ -29,10 +38,6 @@ const klasy: Klasa[] = ["budzet", "srednia", "premium"];
 const pracaMontazu = (kat: string): KluczPracy =>
   kat.startsWith("pompa") ? "montaz_pc" : kat === "kociol-gazowy" ? "montaz_gaz" : "montaz_kociol";
 
-export function regulaDla(p: Produkt): RegulaSchematu | null {
-  return regulySchematow.find((r) => r.zatwierdzony && r.producent === p.producent && r.kategorie.includes(p.kategoria)) ?? null;
-}
-
 /** Filtr przepisów antysmogowych: czy urządzenie jest dozwolone w regionie klienta. */
 export type DozwolonyWRegionie = (p: Produkt) => boolean;
 
@@ -45,6 +50,61 @@ export function wybierzUrzadzenie(kat: string, mocKw: number, klasa: Klasa, dozw
   const kand = produktyKategorii(kat).filter((p) => p.mocKw != null && p.cenaBrutto != null && p.mocKw >= mocKw);
   const wKlasie = kand.filter((p) => p.klasa === klasa).sort((a, b) => a.mocKw! - b.mocKw!);
   return (dozwolony ? wKlasie.find(dozwolony) : undefined) ?? wKlasie[0] ?? null;
+}
+
+/** Wymagania kominowe, które przekładają się na element w BOM (klucz wymogu → osprzęt i ewentualna praca). */
+export const ELEMENTY_KOMINOWE: Record<string, { osprzet: string; praca?: KluczPracy }> = {
+  wklad: { osprzet: "wklad-kominowy", praca: "wklad" },
+  miarkownik: { osprzet: "miarkownik" },
+};
+
+/** Wymagana pojemność elementu [l]: ze schematu, z karty urządzenia (bufor) i z doboru C.W.U. (zasobnik) – największa. */
+export function wymaganaPojemnosc(el: ElementSchematu, p: Produkt, cwuZasobnikL?: number | null): number | null {
+  const kandydaci = [el.pojemnoscL];
+  if (el.rodzaj === "bufor" && typeof p.atrybuty.buforL === "number") kandydaci.push(p.atrybuty.buforL);
+  if (el.rodzaj === "zasobnik") kandydaci.push(cwuZasobnikL ?? null);
+  const liczby = kandydaci.filter((x): x is number => typeof x === "number" && x > 0);
+  return liczby.length ? Math.max(...liczby) : null;
+}
+
+/**
+ * Osprzęt do elementu schematu: narzucony przez producenta (slug) albo w klasie zestawu.
+ * Przy wymaganej pojemności – najmniejszy spełniający (najpierw w klasie). Brak = null (do weryfikacji).
+ */
+export function dobierzOsprzet(el: ElementSchematu, klasa: Klasa, wymagana: number | null, lista: Osprzet[] = osprzet): Osprzet | null {
+  if (el.osprzet) return lista.find((x) => x.slug === el.osprzet) ?? null;
+  const rodzaj = lista.filter((x) => x.rodzaj === el.rodzaj);
+  if (wymagana != null) {
+    const ok = rodzaj.filter((x) => x.pojemnoscL != null && x.pojemnoscL >= wymagana).sort((a, b) => a.pojemnoscL! - b.pojemnoscL!);
+    const najmniejsza = ok[0]?.pojemnoscL;
+    return ok.find((x) => x.pojemnoscL === najmniejsza && x.klasa === klasa) ?? ok[0] ?? null;
+  }
+  return rodzaj.find((x) => x.klasa === klasa) ?? rodzaj[0] ?? null;
+}
+
+/**
+ * Sprawdzenie osprzętu narzuconego slugiem w schemacie: zgodny rodzaj i wymagana pojemność.
+ * Zwraca opis niezgodności (do weryfikacji) albo null. Nieznana pojemność przy wymaganej = niezgodność (brak danych).
+ */
+export function niezgodnoscNarzuconego(el: ElementSchematu, o: Osprzet, wymagana: number | null): string | null {
+  if (!el.osprzet) return null;
+  if (o.rodzaj !== el.rodzaj) return `Element narzucony w schemacie (${o.nazwa}) nie pasuje do rodzaju „${el.opis}” – do weryfikacji.`;
+  if (wymagana != null && (o.pojemnoscL == null || o.pojemnoscL < wymagana)) {
+    return `Element narzucony w schemacie (${o.nazwa}) ma ${o.pojemnoscL == null ? "nieznaną pojemność" : `pojemność ${o.pojemnoscL} l`}, a wymagane min. ${wymagana} l – do weryfikacji.`;
+  }
+  return null;
+}
+
+/**
+ * Dane doboru zapisane z zapytaniem (kolumny daneDomu i wynikDoboru) → te same argumenty zestawu, których użył klient:
+ * rodzaj ogrzewania i pojemność zasobnika C.W.U. Brak/niepoprawne dane = nieznane („do weryfikacji”), nic nie zgadujemy.
+ */
+export function daneZestawuZZapytania(daneDomu: unknown, wynikDoboru: unknown): { ogrzewanie?: Ogrzewanie; cwuZasobnikL: number | null } {
+  const obiekt = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
+  const og = obiekt(daneDomu).ogrzewanie;
+  const ogrzewanie = (["grzejniki", "podlogowka", "mieszane", "nie_wiem"] as const).find((o) => o === og);
+  const zas = obiekt(obiekt(wynikDoboru).cwu).zasobnikL;
+  return { ogrzewanie, cwuZasobnikL: typeof zas === "number" && Number.isFinite(zas) && zas > 0 ? zas : null };
 }
 
 export const OSTRZEZENIE_NIEDOZWOLONY =
@@ -64,46 +124,85 @@ export function zbudujZestaw(args: {
   gospodarstwo?: Gospodarstwo | null;
   /** Przepisy antysmogowe regionu: preferujemy urządzenia dozwolone (brak filtra = bez sprawdzania). */
   dozwolony?: DozwolonyWRegionie;
+  /** Schematy producentów (z bazy: schematyDoDoboru) – używane są tylko zatwierdzone. */
+  schematy: RegulaSchematu[];
+  /** Rodzaj ogrzewania z doboru (warunki schematu); brak = nieznany, warunki do potwierdzenia przez instalatora. */
+  ogrzewanie?: Ogrzewanie;
+  /** Pojemność zasobnika C.W.U. z doboru [l]; null/brak = do weryfikacji. */
+  cwuZasobnikL?: number | null;
 }): Zestaw | null {
   const stawka = (pozycja: KluczPracy) =>
     wybierzStawke(args.stawki, { pozycja, woj: args.woj, powiat: args.powiat, instalatorId: args.instalatorId, nazwaInstalatora: args.nazwaInstalatora });
   const produkt = wybierzUrzadzenie(args.kategoria, args.mocKw, args.klasa, args.dozwolony);
   if (!produkt) return null;
-  const schemat = regulaDla(produkt);
+  const dop = dopasujSchemat(produkt, args.schematy, { ogrzewanie: args.ogrzewanie });
+  const schemat = dop.schemat;
   const niedozwolonyWRegionie = args.dozwolony ? !args.dozwolony(produkt) : false;
   const doWeryfikacji: string[] = niedozwolonyWRegionie ? [OSTRZEZENIE_NIEDOZWOLONY] : [];
   const bom: PozycjaBom[] = [{ nazwa: `${produkt.producent} ${produkt.model}`, ilosc: 1, jednostka: "szt.", cena: produkt.cenaBrutto, rodzaj: "urzadzenie", demo: produkt.demo }];
   const zalecenia: PozycjaBom[] = [];
+  const kominDoSprawdzenia: string[] = [];
+  let kompletny = true;
 
   if (!schemat) {
-    doWeryfikacji.push("Brak zatwierdzonego schematu producenta – osprzęt dobierze instalator.");
+    doWeryfikacji.push(dop.powod!);
+    kompletny = false;
   } else {
+    doWeryfikacji.push(...dop.uwagi);
     for (const el of schemat.elementy) {
-      const o = osprzet.find((x) => x.rodzaj === el.rodzaj && x.klasa === args.klasa) ?? osprzet.find((x) => x.rodzaj === el.rodzaj);
-      if (!o) { doWeryfikacji.push(`Brak w bazie elementu: ${el.opis}`); continue; }
-      const bufor = el.rodzaj === "bufor" && produkt.atrybuty.buforL ? osprzet.find((x) => x.slug === "bufor-1000") ?? o : o;
-      bom.push({ nazwa: bufor.nazwa, ilosc: el.ilosc, jednostka: bufor.jednostka, cena: bufor.cenaBrutto, rodzaj: "osprzet", uwaga: `wg schematu: ${el.opis}`, demo: bufor.demo });
+      const wymagana = wymaganaPojemnosc(el, produkt, args.cwuZasobnikL);
+      const o = dobierzOsprzet(el, args.klasa, wymagana);
+      if (!o) {
+        doWeryfikacji.push(`Brak w bazie elementu: ${el.opis}${wymagana ? ` (min. ${wymagana} l)` : ""}.`);
+        kompletny = false;
+        continue;
+      }
+      const niezgodnosc = niezgodnoscNarzuconego(el, o, wymagana);
+      if (niezgodnosc) {
+        doWeryfikacji.push(niezgodnosc);
+        kompletny = false;
+        continue;
+      }
+      const uwagi = [`wg schematu: ${el.opis}`];
+      if (el.rodzaj === "zasobnik" && wymagana == null) uwagi.push("pojemność do weryfikacji (brak danych C.W.U.)");
+      bom.push({ nazwa: o.nazwa, ilosc: el.ilosc, jednostka: o.jednostka, cena: o.cenaBrutto, rodzaj: "osprzet", uwaga: uwagi.join("; "), demo: o.demo });
     }
   }
 
-  // Komin (sekcja 5a): „musi” → do BOM automatycznie, „powinno” → zalecenie, brak danych → do weryfikacji.
+  // Komin (sekcja 5a): „musi” → do BOM automatycznie, „powinno” → zalecenie (opcja), brak danych → do weryfikacji.
+  const maMusi = produkt.wymogiKominowe.some((x) => x.poziom === "musi");
   for (const w of produkt.wymogiKominowe) {
-    if (w.poziom === "musi" && w.klucz === "wklad" && args.komin !== "z_wkladem") {
-      const wk = osprzet.find((x) => x.slug === "wklad-kominowy")!;
-      bom.push({ nazwa: wk.nazwa, ilosc: 1, jednostka: wk.jednostka, cena: wk.cenaBrutto, rodzaj: "komin", uwaga: "wymagany przez producenta", demo: true });
-      const m = stawka("wklad");
-      bom.push({ nazwa: nazwaPracy("wklad"), ilosc: 1, jednostka: "kpl.", cena: m.kwota, rodzaj: "montaz", demo: m.demo });
+    const e = ELEMENTY_KOMINOWE[w.klucz];
+    if (e && w.poziom !== "nie_dotyczy" && w.poziom !== "do_weryfikacji") {
+      if (w.klucz === "wklad" && args.komin === "z_wkladem") {
+        if (w.poziom === "musi") kominDoSprawdzenia.push(`${w.etykieta}: ${w.wartosc ?? "wymagany"} – instalator sprawdzi, czy istniejący wkład spełnia wymagania producenta.`);
+        continue;
+      }
+      const o = osprzet.find((x) => x.slug === e.osprzet);
+      if (!o) { doWeryfikacji.push(`Brak w bazie elementu kominowego: ${w.etykieta.toLowerCase()}.`); kompletny = false; continue; }
+      const poz: PozycjaBom = { nazwa: o.nazwa, ilosc: 1, jednostka: o.jednostka, cena: o.cenaBrutto, rodzaj: "komin", uwaga: w.poziom === "musi" ? "wymagany przez producenta" : "zalecany przez producenta", demo: o.demo };
+      if (w.poziom === "musi") {
+        bom.push(poz);
+        if (e.praca) {
+          const m = stawka(e.praca);
+          bom.push({ nazwa: nazwaPracy(e.praca), ilosc: 1, jednostka: "kpl.", cena: m.kwota, rodzaj: "montaz", demo: m.demo });
+        }
+      } else {
+        zalecenia.push(poz);
+      }
+      continue;
     }
-    if (w.poziom === "powinno" && w.klucz === "miarkownik") {
-      const mk = osprzet.find((x) => x.slug === "miarkownik")!;
-      zalecenia.push({ nazwa: mk.nazwa, ilosc: 1, jednostka: mk.jednostka, cena: mk.cenaBrutto, rodzaj: "komin", uwaga: "zalecany przez producenta", demo: true });
-    }
-    if (w.poziom === "do_weryfikacji" && produkt.wymogiKominowe.some((x) => x.poziom === "musi")) {
+    if (w.poziom === "musi") kominDoSprawdzenia.push(`${w.etykieta}${w.wartosc ? `: ${w.wartosc}` : ""} – instalator sprawdzi na miejscu.`);
+    if (w.poziom === "do_weryfikacji" && maMusi) {
       doWeryfikacji.push(`Komin: ${w.etykieta.toLowerCase()} – do weryfikacji instalatora.`);
     }
   }
-  if (args.komin === "nie_wiem" && produkt.wymogiKominowe.some((x) => x.poziom === "musi")) {
+  if (maMusi && args.komin === "nie_wiem") {
     doWeryfikacji.push("Stan komina nieznany – instalator sprawdzi go na podstawie zdjęć lub oględzin.");
+  }
+  if (maMusi && args.komin === "brak") {
+    doWeryfikacji.push("Brak komina, a producent go wymaga – komin wyceni instalator po oględzinach.");
+    kompletny = false;
   }
 
   const zrodlaCen = new Set<string>();
@@ -114,13 +213,14 @@ export function zbudujZestaw(args: {
   }
 
   const cennikMontazu = [...zrodlaCen].join("; ");
-  const suma = bom.some((b) => b.cena == null) ? null : bom.reduce((a, b) => a + (b.cena ?? 0) * b.ilosc, 0);
+  // Bez kompletnego zestawu (brak schematu, brak elementu, brak komina) suma byłaby zaniżona → „wycena po kontakcie”.
+  const suma = !kompletny || bom.some((b) => b.cena == null) ? null : bom.reduce((a, b) => a + (b.cena ?? 0) * b.ilosc, 0);
   // Zestaw zawsze obejmuje montaż. Bez dochodu nie znamy poziomu dofinansowania → „do weryfikacji”.
   const sd = szacunekDotacji(args.regulaDotacji ?? null, {
     kategoria: produkt.kategoria, data: args.data ?? new Date(), zMontazem: true, listaZum: produkt.listaZum, koszt: suma,
     dochodNaOsobe: args.dochodNaOsobe, gospodarstwo: args.gospodarstwo,
   });
-  return { klasa: args.klasa, produkt, schemat, bom, zalecenia, doWeryfikacji, suma, dotacja: sd.kwota, szacunekDotacji: sd, cennikMontazu, niedozwolonyWRegionie };
+  return { klasa: args.klasa, produkt, schemat, bom, zalecenia, doWeryfikacji, kominDoSprawdzenia, kompletny, suma, dotacja: sd.kwota, szacunekDotacji: sd, cennikMontazu, niedozwolonyWRegionie };
 }
 
 export function trzyWersje(args: Omit<Parameters<typeof zbudujZestaw>[0], "klasa">) {
@@ -128,9 +228,9 @@ export function trzyWersje(args: Omit<Parameters<typeof zbudujZestaw>[0], "klasa
 }
 
 /** „Od X zł” – najniższa osiągalna cena zestawu dla regionu (null, gdy brak cennika). */
-export function zMontazemOd(p: Produkt, woj: string, powiat: string, stawki: WierszStawki[]): number | null {
+export function zMontazemOd(p: Produkt, woj: string, powiat: string, stawki: WierszStawki[], schematy: RegulaSchematu[]): number | null {
   if (p.cenaBrutto == null || p.mocKw == null || p.klasa == null) return null;
-  const z = zbudujZestaw({ kategoria: p.kategoria, mocKw: p.mocKw, klasa: p.klasa, woj, powiat, komin: "z_wkladem", stawki });
+  const z = zbudujZestaw({ kategoria: p.kategoria, mocKw: p.mocKw, klasa: p.klasa, woj, powiat, komin: "z_wkladem", stawki, schematy });
   return z && z.produkt.slug === p.slug ? z.suma : null;
 }
 

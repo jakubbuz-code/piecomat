@@ -1,0 +1,127 @@
+# Stan realizacji specyfikacji (audyt luk)
+
+Stan na: 2026-12-05, gałąź `faza-e-luki` (baza: `faza-cde-calosc`, fazy A–E 14).
+Legenda: **gotowe** – działa na bazie danych; **częściowo** – działa, ale brakuje elementu ze specyfikacji; **tylko demo** – ekran istnieje, ale pokazuje dane pokazowe z kodu (`src/lib/demo/*`) lub formularz nic nie zapisuje; **brak** – nie ma.
+Kolumna „poprawka” – co uzupełniono w tej gałęzi. Kolumna „czeka na” – dane lub decyzje właściciela.
+Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatności klienta i weryfikacja przed płatnością, zamówienia do hurtowni od klienta, regulamin sprzedaży, `cenaProduktu` na stronie publicznej (a); e2e, mobile, WCAG, analityka (b); instrukcja wdrożenia, monitoring, test kopii, okresowe kontrole linków / cen / ZUM (c).
+
+## Najważniejsze luki przed startem publicznym (kolejność prac)
+
+1. **Lokalizacja z kodu pocztowego** – zapytania i wycena używały pokazowego mapowania kilku kodów (`src/lib/demo/regiony.ts`), a każdy nieznany kod trafiał do „małopolskie / nieznany (demo)”. To psuło przydział instalatora i cennik regionalny.
+2. **Katalog na stronie publicznej** – produkty, kategorie, atrybuty i osprzęt na stronie były czytane ze stałych w kodzie, a nie z bazy; zmiany z panelu produktów nie trafiały na stronę.
+3. **Szczegóły zapytania w panelu nadzoru** – tylko demo; nadzór nie widział pełnej konfiguracji, zgód i logu dostarczenia zapytania z bazy.
+4. **Lista „do weryfikacji”** – tylko demo, tylko produkty.
+5. Porównanie źródeł ciepła – założenia (ceny paliw, sprawności, horyzont) na stałe w kodzie z wartościami pokazowymi; brak PDF i dołączenia do zapytania.
+6. Treści zgód bez wersjonowania (wersja „1” na stałe), brak umowy instalatora z Piecomatem.
+7. Producenci / licencje / grafiki – tylko demo, brak zatwierdzania grafik.
+8. Poradniki jako obiekty TS (nie MDX), poradnik PDF tylko z pliku spoza repozytorium, sloty reklamowe w e-mailu i PDF nieosadzone.
+
+## Strona publiczna (sekcja 18)
+
+| # | Ekran | Stan przed | Poprawka w tej gałęzi | Czeka na |
+|---|---|---|---|---|
+| 1 | Strona główna | gotowe (hasło, 3 pytania, kafelki, „Nie wiem”, pas dotacji, miejsce partnera, stopka) | – | – |
+| 2 | Ankieta „nie wiem, co wybrać” | gotowe (jawne reguły punktowe, przejście do doboru / porównania) | kategorie z bazy | – |
+| 3 | Dobór krok po kroku | gotowe (pasek postępu, zapis postępu, 7 pól + „chcę dokładniej”) | – | strefy klimatyczne z normy |
+| 4 | Wynik: 3 wersje, schemat, BOM, komin, wycena, dotacja, instalator | częściowo – katalog z kodu, lokalizacja demo | katalog i lokalizacja z bazy | dane produktów, schematy, cenniki |
+| 5 | Karta produktu | częściowo – katalog z kodu | katalog z bazy, grafiki tylko z zielonym statusem | parametry producentów; cena – gałąź (a) |
+| 6a | Porównywarka urządzeń (filtry, 2–4 obok siebie) | częściowo – katalog z kodu | katalog z bazy | – |
+| 6b | Porównanie źródeł ciepła z wykresem | częściowo – założenia na stałe w kodzie, brak PDF | założenia w panelu (puste = „do weryfikacji”), PDF, dołączenie do zapytania | ceny paliw, sprawności domyślne, horyzont |
+| 7 | Kalkulator wyceny | częściowo – katalog z kodu, lokalizacja demo | katalog i lokalizacja z bazy | stawki prac |
+| 8 | Formularz zapytania (≤5 pól + zgody) i formularz poradnika | częściowo – treści zgód na stałe, wersja 1 | treści zgód z bazy z wersjami | treść zgód (prawnik) |
+| 9 | Upload zdjęć, status weryfikacji | gotowe | – | – |
+| 10 | Płatność za zatwierdzony zestaw | – | poza zakresem (gałąź a) | – |
+| 11 | Poradniki (MDX) z wejściem do doboru | częściowo – obiekty TS | pliki MDX (podzbiór), komponent wejścia do doboru | treść poradników (szkice „do uzupełnienia”) |
+| 12 | Rejestracja instalatora | gotowe (NIP, obszar, kategorie, certyfikaty, OC) | – | dostęp do API białej listy / CEIDG / KRS |
+| 13 | Strefa klienta przez link | gotowe | – | – |
+| 15 | Formularz poradnika PDF | częściowo – PDF tylko z pliku `PORADNIK_PDF` | PDF generowany z poradnika MDX (szkic, z datą aktualizacji) | treść poradnika Czyste Powietrze |
+
+## Panel nadzoru / admina (sekcja 18)
+
+| Pozycja | Stan przed | Poprawka w tej gałęzi | Czeka na |
+|---|---|---|---|
+| Produkty (lista) | tylko demo | lista z bazy | – |
+| Produkty (edycja) | gotowe (z bazy, ceny, historia) | – | parametry z dokumentów producentów |
+| Kategorie, atrybuty, klasy sprzętu | tylko demo (przełącznik A/B nic nie zapisuje) | kategorie z bazy, zapis poziomu A/B i „bez montażu” | – |
+| Dokumenty producentów | częściowo (pole dokumentów w produkcie) | panel producenta: dokumenty, statusy licencji | dokumenty producentów |
+| Wymagania kominowe | gotowe (w edycji produktu) | – | wartości z DTR |
+| Schematy producentów i reguły (zatwierdzanie) | gotowe | – | schematy producentów |
+| Ceny i import | gotowe | – | cenniki hurtowni |
+| Cenniki regionalne | gotowe | – | stawki |
+| Przegląd cenników instalatorów i odchyleń | gotowe | – | – |
+| Współczynniki obliczeń | gotowe (zatwierdzanie) | założenia porównania źródeł ciepła | wartości po kalibracji |
+| Reguły dotacji i antysmogowe | gotowe (puste do uzupełnienia) | – | treść reguł z NFOŚiGW i uchwał |
+| Instalatorzy (weryfikacja, aktywacja, certyfikaty) | gotowe | – | – |
+| Przydziały województwo / powiat | gotowe | – | – |
+| Zapytania i log dostarczenia | częściowo – lista z bazy, szczegóły tylko demo | szczegóły zapytania z bazy (dane, wynik, zgody, dostarczenia, załączniki) | – |
+| Zgłoszenia niepoprawnych zapytań | gotowe | – | – |
+| Weryfikacje | gotowe (u instalatora, historia) | – | – |
+| Zamówienia | gotowe (hurtownie) | – | – |
+| Statusy licencji | tylko demo | statusy licencji producenta i grafik z bazy, zatwierdzanie grafik | zgody producentów |
+| Lista „do weryfikacji” | tylko demo, tylko produkty | zbiorcza lista z bazy: produkty, komin, kategorie, grafiki, kody pocztowe/strefy, współczynniki, założenia porównań, dotacje, przepisy, cenniki, treści zgód i umowy | – |
+| Przełączniki i parametry modułów (15) | gotowe | – | – |
+| Kampanie reklamowe | gotowe | sloty e-mail i PDF osadzone | – |
+| Partnerzy ofert dodatkowych i finansowania | gotowe (mock) | – | wybór partnerów |
+| Raporty | gotowe | – | – |
+| Treści zgód (wersjonowane) | brak | edycja i wersje treści zgód | treść zgód (prawnik) |
+| Umowa instalatora | brak | wgrywanie treści, wersje, log akceptacji | treść umowy |
+| Kody pocztowe i regiony (TERYT) | brak (tabele puste) | import CSV kodów pocztowych z gminą/powiatem/województwem | plik PNA/TERYT |
+| Pulpit nadzoru | tylko demo | – (liczniki z bazy w liście „do weryfikacji”) | – |
+| Łączniki CRM | tylko demo | – | dostęp do API CRM (sekcja 20) |
+
+## Panel instalatora (sekcja 12)
+
+| Pozycja | Stan przed | Poprawka w tej gałęzi | Czeka na |
+|---|---|---|---|
+| Skrzynka zapytań, przyjęcie / odrzucenie z powodem, statusy | gotowe (z bazy) | – | – |
+| Podgląd konfiguracji, BOM, zdjęć | gotowe | – | – |
+| Weryfikacja konfiguracji (sekcja 11) | gotowe | – | – |
+| Cennik prac | gotowe | – | – |
+| Kategorie i obszar działania, dostępność (wstrzymanie) | tylko demo | zapis z bazy: obszar, kategorie, wstrzymanie | – |
+| Firma, certyfikaty, przypomnienie o wygaśnięciu | tylko demo (lista), brak przypomnień | dane firmy i certyfikaty z bazy | – |
+| Integracja: webhook (URL, klucz, HMAC, test), CRM, e-mail; dokumentacja API; statusy przez API | gotowe | – | – |
+| Portfel | gotowe | – | sposób fakturowania doładowań |
+| Umowa z Piecomatem | brak | akceptacja wersji w panelu, log (IP, data) | treść umowy |
+
+## Moduły (sekcja 15)
+
+| Moduł | Stan | Czeka na |
+|---|---|---|
+| 15a Czas reakcji | gotowe | limity czasu |
+| 15b Opinie (wyłączone) | gotowe | zasady publikacji opinii |
+| 15c Przeglądy i serwis | gotowe | interwały z DTR |
+| 15d Pomoc we wniosku | gotowe | lista dokumentów programu |
+| 15e Finansowanie (mock) | gotowe | partner i jego parametry |
+| 15f Oferty dodatkowe | gotowe | partnerzy |
+| 15g Reklamy | częściowo → gotowe (sloty e-mail i PDF osadzone w tej gałęzi) | reklamodawcy |
+| 15h Raporty | gotowe | – |
+| 15i Portfel i KSeF (test) | gotowe | decyzja księgowej, dostęp KSeF |
+| 15j Centralka (mock) | gotowe | operator VoIP |
+
+## Zgody i strona prawna (sekcja 17)
+
+| Pozycja | Stan przed | Poprawka w tej gałęzi | Czeka na |
+|---|---|---|---|
+| Osobne, domyślnie niezaznaczone zgody (kontakt, marketing, przekazanie instalatorom, partnerzy, przeglądy) | gotowe | – | – |
+| Treści zgód konfigurowalne | brak (na stałe w kodzie) | tabela wersji treści, edycja w panelu, formularze pokazują aktualną treść i zapisują jej wersję | treści od prawnika |
+| Umowa instalatora (wgrywana, wersjonowana, log) | brak | gotowe | treść umowy |
+| Log zgód: wersja, data, IP, formularz | gotowe | wersja = aktualna wersja treści | – |
+| Polityka prywatności, regulamin, baner cookies | gotowe (szkice) | – | treść prawna |
+| Bez sugerowania serwisu rządowego | gotowe | – | – |
+
+## Sekcje 4–10, 16 (skrót)
+
+| Sekcja | Stan | Czeka na |
+|---|---|---|
+| 4 Kategorie, poziom A/B z panelu | częściowo → przełącznik zapisuje w bazie (ta gałąź); strona czyta poziom z bazy | – |
+| 5 Model produktu, atrybuty, ocena | gotowe w bazie; strona z bazy (ta gałąź) | parametry |
+| 5a Wymagania kominowe | gotowe | dane z DTR |
+| 5b Zdjęcia i licencje | częściowo → zatwierdzanie grafik i publikacja tylko „zielonych” (ta gałąź) | zgody producentów |
+| 5c Seed | gotowe | – |
+| 6 Ceny, historia, marże | gotowe | cenniki |
+| 7 Silnik doboru | gotowe; strefa klimatyczna z gminy | strefy z normy, kalibracja |
+| 8 Schematy i zestawy | gotowe | schematy |
+| 8a Porównywarki | częściowo → gotowe (ta gałąź) | założenia |
+| 9 Cenniki prac | gotowe | stawki |
+| 10 Kalkulator, dotacje, antysmog | gotowe | reguły |
+| 16 Fundamenty | gotowe; monitoring i kopie – gałąź (c) | – |

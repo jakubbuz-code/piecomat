@@ -12,6 +12,7 @@ import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
 import { Porownywarka } from "@/components/porownaj/Porownywarka";
 import { liczbaZParametru, miaraSprawnosci, param, wymagaBufora, wymagaWkladu, type SP } from "@/components/porownaj/pomocnicze";
 import { etykietaKlasy } from "@/lib/zestawy";
+import { schematyDoDoboru } from "@/lib/silnik/serwer";
 
 export async function generateMetadata({ params }: { params: Promise<{ kategoria: string }> }): Promise<Metadata> {
   const { kategoria } = await params;
@@ -97,8 +98,8 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
 
   const zMontazem: Record<string, number | null> = {};
   if (lok) {
-    const stawki = await stawkiDoWyceny(lok.wojewodztwo);
-    for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat, stawki);
+    const [stawki, schematy] = await Promise.all([stawkiDoWyceny(lok.wojewodztwo), schematyDoDoboru()]);
+    for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat, stawki, schematy);
   }
 
   const poczatkowe = param(sp, "porownaj").split(",").filter((s) => lista.some((p) => p.slug === s)).slice(0, 4);

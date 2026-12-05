@@ -62,6 +62,8 @@ export interface Osprzet {
   klasa: Klasa;
   cenaBrutto: number | null;
   jednostka: string;
+  /** Pojemność [l] dla zasobników i buforów (z nazwy / karty produktu); brak = nieznana. */
+  pojemnoscL?: number | null;
   demo: boolean;
 }
 

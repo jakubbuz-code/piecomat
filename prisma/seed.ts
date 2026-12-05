@@ -8,6 +8,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { atrybutyKategorii, kategorie, produkty } from "../src/lib/demo/katalog";
 import { wojewodztwa } from "../src/lib/demo/regiony";
+import { grupyWspolczynnikow } from "../src/lib/silnik/wspolczynniki";
+import { regulySchematowPokazowe } from "../src/lib/silnik/schematy";
 import { PROGRAM, pustaRegula } from "../src/lib/dotacje/reguly";
 import { instalatorzy, przydzialy } from "../src/lib/demo/operacje";
 import { pozycjePrac } from "../src/lib/cenniki/pozycje";
@@ -115,6 +117,30 @@ async function main() {
       data: { program: PROGRAM, wersja: 1, dane: pustaRegula() as Prisma.InputJsonValue, zatwierdzil: "seed", notatka: "Pusta wersja startowa – do uzupełnienia z dokumentów NFOŚiGW." },
     });
   }
+  // Współczynniki doboru: wartości pokazowe fazy A (demo = true) – tylko dla grup bez zapisu w Konfiguracja.
+  // Grupy ze specyfikacji (W/m², próg) działają bez zapisu; C.W.U. i zakres metrażu zostają puste („do weryfikacji”).
+  for (const g of grupyWspolczynnikow) {
+    if (!g.demo || (await p.konfiguracja.findUnique({ where: { klucz: g.klucz } }))) continue;
+    await p.konfiguracja.create({
+      data: { klucz: g.klucz, wartosc: { wartosc: g.demo, demo: true, szkic: null, notatka: "Wartości pokazowe fazy A – do zastąpienia przez nadzór techniczny." } as Prisma.InputJsonValue, zatwierdzil: "seed (demo)" },
+    });
+  }
+
+  // Schematy producentów: pokazowe reguły DemoTherm (demo = true) – tylko gdy tabela pusta.
+  if ((await p.schematProducenta.count()) === 0) {
+    for (const r of regulySchematowPokazowe) {
+      await p.schematProducenta.create({
+        data: {
+          nazwa: r.nazwa, producent: r.producent, kategorie: r.kategorie, produkty: r.produkty,
+          warunki: r.warunki as Prisma.InputJsonValue, elementy: r.elementy as unknown as Prisma.InputJsonValue,
+          zrodloDokument: r.zrodlo.dokument, zrodloStrona: r.zrodlo.strona, licencja: "CZERWONY",
+          status: r.status === "zatwierdzony" ? "ZATWIERDZONY" : "SZKIC", zatwierdzil: r.zatwierdzil, zatwierdzono: r.zatwierdzil ? new Date() : null,
+          przygotowal: r.przygotowal, demo: true,
+        },
+      });
+    }
+  }
+
   // Reguł antysmogowych nie seedujemy – treść uzupełnia właściciel w /panel/przepisy.
 
   console.log("Seed zakończony:", await p.produkt.count(), "produktów,", await p.instalator.count(), "instalatorów");

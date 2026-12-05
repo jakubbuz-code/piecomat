@@ -4,7 +4,7 @@ import path from "node:path";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { marka } from "@/config/marka";
-import { kwota } from "@/lib/format";
+import { kw, kwota } from "@/lib/format";
 import { etykietyDomu } from "@/lib/parametry";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
 import { kategoria } from "@/lib/demo/katalog";
@@ -82,7 +82,7 @@ export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array
   doc.setCreationDate(teraz);
 
   const z = d.zestaw;
-  const demo = Boolean(d.lok?.demo || z?.bom.some((b) => b.demo) || z?.produkt.demo);
+  const demo = Boolean(d.lok?.demo || d.wynik.demo || z?.bom.some((b) => b.demo) || z?.produkt.demo || z?.schemat?.demo);
   const data = new Intl.DateTimeFormat("pl-PL", { dateStyle: "long", timeZone: "Europe/Warsaw" }).format(teraz);
 
   const stopka = (p: PDFPage) => {
@@ -116,7 +116,8 @@ export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array
   ];
   for (const [a, b] of pary) u.wiersz(a, b);
   u.kreska(4);
-  u.wiersz("Zapotrzebowanie na moc grzewczą", `${d.wynik.mocKw.toLocaleString("pl-PL")} kW`, { bold: true, pod: "Metoda wskaźnikowa; współczynniki do kalibracji przez nadzór techniczny." });
+  u.wiersz("Zapotrzebowanie na moc grzewczą", kw(d.wynik.mocKw), { bold: true, pod: `C.O.: ${kw(d.wynik.mocCoKw)}; C.W.U.: ${d.wynik.cwu.mocKw == null ? "do weryfikacji" : kw(d.wynik.cwu.mocKw)}. Wartości uśrednione zatwierdzane przez nadzór techniczny${d.wynik.demo ? " (część pokazowa – demo)" : ""}.` });
+  u.wiersz("Zasobnik C.W.U.", d.wynik.cwu.zasobnikL == null ? "do weryfikacji" : `${d.wynik.cwu.zasobnikL} l`);
   if (d.wynik.doWeryfikacji) u.tekst(`Do weryfikacji: ${d.wynik.powodyWeryfikacji.join(" ")}`, { rozmiar: 9, kolor: K.bursztyn });
 
   u.naglowek(`Zestaw: ${kategoria(d.wybrana)?.nazwa ?? d.wybrana} – wersja ${etykietaKlasy[d.klasa]}`);
@@ -140,8 +141,12 @@ export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array
       u.naglowek("Do weryfikacji przez instalatora");
       for (const w of z.doWeryfikacji) u.tekst(`• ${w}`, { rozmiar: 9.5 });
     }
+    if (z.kominDoSprawdzenia.length) {
+      u.naglowek("Wymagania kominowe producenta do sprawdzenia");
+      for (const w of z.kominDoSprawdzenia) u.tekst(`• ${w}`, { rozmiar: 9.5 });
+    }
     u.y -= 4;
-    u.tekst(z.schemat ? `Schemat producenta: ${z.schemat.nazwa} (${z.schemat.zrodlo.dokument}${z.schemat.zrodlo.strona ? `, str. ${z.schemat.zrodlo.strona}` : ""}).` : "Brak zatwierdzonego schematu producenta – osprzęt dobierze instalator.", { rozmiar: 8.5, kolor: K.szary });
+    u.tekst(z.schemat ? `Schemat producenta: ${z.schemat.nazwa} (${z.schemat.zrodlo.dokument}${z.schemat.zrodlo.strona ? `, str. ${z.schemat.zrodlo.strona}` : ""}).` : "Brak zatwierdzonego schematu producenta dla tego układu – osprzęt dobierze instalator.", { rozmiar: 8.5, kolor: K.szary });
   }
 
   if (d.wynik.zalozenia.length) {

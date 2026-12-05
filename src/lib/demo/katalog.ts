@@ -165,71 +165,18 @@ export const produktyKategorii = (kat: string) => produkty.filter((p) => p.kateg
 
 /** Osprzęt pokazowy (fikcyjne ceny). */
 export const osprzet: Osprzet[] = [
-  { slug: "zasobnik-cwu-200", nazwa: "Zasobnik C.W.U. 200 l (demo)", rodzaj: "zasobnik", klasa: "srednia", cenaBrutto: 2890, jednostka: "szt.", demo: true },
-  { slug: "zasobnik-cwu-200-p", nazwa: "Zasobnik C.W.U. 200 l emaliowany, wężownica powiększona (demo)", rodzaj: "zasobnik", klasa: "premium", cenaBrutto: 3990, jednostka: "szt.", demo: true },
-  { slug: "zasobnik-cwu-200-b", nazwa: "Zasobnik C.W.U. 200 l (demo, budżet)", rodzaj: "zasobnik", klasa: "budzet", cenaBrutto: 2190, jednostka: "szt.", demo: true },
+  { slug: "zasobnik-cwu-200", nazwa: "Zasobnik C.W.U. 200 l (demo)", rodzaj: "zasobnik", klasa: "srednia", pojemnoscL: 200, cenaBrutto: 2890, jednostka: "szt.", demo: true },
+  { slug: "zasobnik-cwu-200-p", nazwa: "Zasobnik C.W.U. 200 l emaliowany, wężownica powiększona (demo)", rodzaj: "zasobnik", klasa: "premium", pojemnoscL: 200, cenaBrutto: 3990, jednostka: "szt.", demo: true },
+  { slug: "zasobnik-cwu-200-b", nazwa: "Zasobnik C.W.U. 200 l (demo, budżet)", rodzaj: "zasobnik", klasa: "budzet", pojemnoscL: 200, cenaBrutto: 2190, jednostka: "szt.", demo: true },
   { slug: "zawor-4d", nazwa: "Zawór czterodrogowy z siłownikiem (demo)", rodzaj: "zawor", klasa: "srednia", cenaBrutto: 690, jednostka: "kpl.", demo: true },
   { slug: "grupa-pompowa", nazwa: "Grupa pompowa z pompą elektroniczną (demo)", rodzaj: "pompa", klasa: "srednia", cenaBrutto: 1290, jednostka: "kpl.", demo: true },
   { slug: "naczynie-25", nazwa: "Naczynie wzbiorcze przeponowe (demo)", rodzaj: "naczynie", klasa: "srednia", cenaBrutto: 290, jednostka: "szt.", demo: true },
   { slug: "zawor-bezp", nazwa: "Zestaw zabezpieczeń kotła (demo)", rodzaj: "zabezpieczenie", klasa: "srednia", cenaBrutto: 480, jednostka: "kpl.", demo: true },
   { slug: "wklad-kominowy", nazwa: "Wkład kominowy kwasoodporny izolowany (demo)", rodzaj: "komin", klasa: "srednia", cenaBrutto: 3200, jednostka: "kpl.", demo: true },
   { slug: "miarkownik", nazwa: "Regulator ciągu (demo)", rodzaj: "komin", klasa: "srednia", cenaBrutto: 240, jednostka: "szt.", demo: true },
-  { slug: "sprzeglo", nazwa: "Sprzęgło hydrauliczne / bufor 100 l (demo)", rodzaj: "bufor", klasa: "srednia", cenaBrutto: 1890, jednostka: "szt.", demo: true },
+  { slug: "sprzeglo", nazwa: "Sprzęgło hydrauliczne / bufor 100 l (demo)", rodzaj: "bufor", klasa: "srednia", pojemnoscL: 100, cenaBrutto: 1890, jednostka: "szt.", demo: true },
 ];
 
-osprzet.push({ slug: "bufor-1000", nazwa: "Bufor 1000 l z izolacją (demo)", rodzaj: "bufor", klasa: "srednia", cenaBrutto: 4290, jednostka: "szt.", demo: true });
+osprzet.push({ slug: "bufor-1000", nazwa: "Bufor 1000 l z izolacją (demo)", rodzaj: "bufor", klasa: "srednia", pojemnoscL: 1000, cenaBrutto: 4290, jednostka: "szt.", demo: true });
 
-/**
- * Schematy montażowe → reguły doboru (sekcja 8). W fazie A tylko schematy POKAZOWE dla producenta DemoTherm.
- * Reguła jest używana wyłącznie, gdy `zatwierdzony === true` (zatwierdza nadzór techniczny).
- */
-export interface RegulaSchematu {
-  id: string;
-  nazwa: string;
-  producent: string;
-  kategorie: string[];
-  warunki: string;
-  elementy: { rodzaj: string; ilosc: number; opis: string }[];
-  zrodlo: { dokument: string; strona: number | null; licencja: "zielony" | "zolty" | "czerwony" };
-  zatwierdzony: boolean;
-  zatwierdzil: string | null;
-  demo: boolean;
-}
-
-export const regulySchematow: RegulaSchematu[] = [
-  {
-    id: "s1", nazwa: "Kocioł pellet + zawór 4D + zasobnik C.W.U.", producent: "DemoTherm", kategorie: ["kociol-pellet"],
-    warunki: "układ zamknięty, grzejniki lub mieszane",
-    elementy: [
-      { rodzaj: "zawor", ilosc: 1, opis: "zawór czterodrogowy" }, { rodzaj: "pompa", ilosc: 2, opis: "grupa pompowa C.O. i C.W.U." },
-      { rodzaj: "naczynie", ilosc: 1, opis: "naczynie wzbiorcze" }, { rodzaj: "zabezpieczenie", ilosc: 1, opis: "zabezpieczenia kotła" },
-      { rodzaj: "zasobnik", ilosc: 1, opis: "zasobnik C.W.U." },
-    ],
-    zrodlo: { dokument: "Katalog schematów DemoTherm (demo)", strona: 12, licencja: "czerwony" }, zatwierdzony: true, zatwierdzil: "nadzor@demo", demo: true,
-  },
-  {
-    id: "s2", nazwa: "Kocioł zgazowujący + bufor", producent: "DemoTherm", kategorie: ["kociol-zgazowujacy-drewno"],
-    warunki: "bufor wymagany przez producenta",
-    elementy: [
-      { rodzaj: "bufor", ilosc: 1, opis: "bufor ciepła" }, { rodzaj: "zawor", ilosc: 1, opis: "zawór mieszający" },
-      { rodzaj: "pompa", ilosc: 2, opis: "pompy obiegowe" }, { rodzaj: "zabezpieczenie", ilosc: 1, opis: "zabezpieczenia kotła" },
-      { rodzaj: "zasobnik", ilosc: 1, opis: "zasobnik C.W.U." },
-    ],
-    zrodlo: { dokument: "DTR DemoTherm Wood (demo)", strona: 31, licencja: "czerwony" }, zatwierdzony: true, zatwierdzil: "nadzor@demo", demo: true,
-  },
-  {
-    id: "s3", nazwa: "Pompa ciepła monoblok + sprzęgło + zasobnik", producent: "DemoTherm", kategorie: ["pompa-ciepla-powietrze-woda"],
-    warunki: "grzejniki, podłogówka lub mieszane",
-    elementy: [
-      { rodzaj: "bufor", ilosc: 1, opis: "sprzęgło hydrauliczne / bufor" }, { rodzaj: "naczynie", ilosc: 1, opis: "naczynie wzbiorcze" },
-      { rodzaj: "zasobnik", ilosc: 1, opis: "zasobnik C.W.U. z powiększoną wężownicą" },
-    ],
-    zrodlo: { dokument: "Instrukcja montażu DemoTherm Air (demo)", strona: 18, licencja: "czerwony" }, zatwierdzony: true, zatwierdzil: "nadzor@demo", demo: true,
-  },
-  {
-    id: "s4", nazwa: "Kocioł gazowy + zasobnik C.W.U.", producent: "DemoTherm", kategorie: ["kociol-gazowy"],
-    warunki: "gaz sieciowy",
-    elementy: [{ rodzaj: "zasobnik", ilosc: 1, opis: "zasobnik C.W.U." }, { rodzaj: "naczynie", ilosc: 1, opis: "naczynie wzbiorcze" }],
-    zrodlo: { dokument: "Instrukcja DemoTherm Gaz (demo)", strona: 9, licencja: "czerwony" }, zatwierdzony: false, zatwierdzil: null, demo: true,
-  },
-];
+// Schematy producentów (reguły doboru) – w bazie (SchematProducenta); pokazowe: src/lib/silnik/schematy.ts.

@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import { ocenRyzyko } from "@/lib/antyspam/ryzyko";
 import { wyslijKodSms } from "@/lib/antyspam/sms";
 import { normalizujTelefon } from "@/lib/leady/przyjmij";
+import { wspolczynnikiDoboru } from "@/lib/silnik/serwer";
 
 export interface StanZapytania {
   bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
@@ -53,7 +54,7 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
   const parametry = Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
   const lok = lokalizacjaZKodu(wynik.data.kod);
   const daneDomu = daneZParametrow(parametry);
-  const wynikDoboru = daneDomu.metraz || daneDomu.rokBudowy !== "nie_wiem" ? dobierz(daneDomu) : null;
+  const wynikDoboru = daneDomu.metraz || daneDomu.rokBudowy !== "nie_wiem" ? dobierz(daneDomu, await wspolczynnikiDoboru()) : null;
   const zrodlo = Object.fromEntries(Object.entries(parametry).filter(([k]) => k.startsWith("utm_") || k === "gclid" || k === "zrodlo"));
   const h = await headers();
   const zgody = [

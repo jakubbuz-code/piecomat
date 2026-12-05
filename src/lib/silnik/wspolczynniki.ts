@@ -1,0 +1,277 @@
+/**
+ * Wartości uśrednione i współczynniki silnika doboru (sekcja 7) – czyste funkcje, bez bazy.
+ *
+ * Każdy współczynnik to grupa pól liczbowych (lub wyboru) zapisana w tabeli Konfiguracja pod kluczem `dobor.*`.
+ * Nadzór techniczny zapisuje szkic, a potem go zatwierdza; silnik używa WYŁĄCZNIE wartości zatwierdzonych.
+ *
+ * Kolejność źródeł dla grupy:
+ *  1. wartość zatwierdzona przez nadzór (w bazie; `demo: true` = pokazowa z seeda, oznaczana „demo”),
+ *  2. wartość orientacyjna wprost ze specyfikacji („spec” – tylko wskaźniki W/m² i próg 25%),
+ *  3. brak → null → wynik „do weryfikacji”.
+ * Nie wpisujemy tu żadnych współczynników z pamięci. Wartości pokazowe (DEMO) to liczby z fazy A,
+ * używane tylko jako dane pokazowe (seed demo albo uruchomienie bez bazy) i zawsze oznaczane „demo”.
+ */
+import { przedzialyRokuBudowy, type PrzedzialRoku } from "@/lib/konfiguracja";
+
+export type Ocieplenie = "brak" | "czesciowe" | "pelne" | "nie_wiem";
+export const paliwa = ["wegiel", "pellet", "drewno", "gaz", "olej", "prad"] as const;
+export type Paliwo = (typeof paliwa)[number];
+export const etykietyPaliw: Record<Paliwo, { etykieta: string; jednostka: string }> = {
+  wegiel: { etykieta: "węgiel / ekogroszek", jednostka: "t" },
+  pellet: { etykieta: "pellet", jednostka: "t" },
+  drewno: { etykieta: "drewno", jednostka: "mp" },
+  gaz: { etykieta: "gaz ziemny", jednostka: "m³" },
+  olej: { etykieta: "olej opałowy", jednostka: "l" },
+  prad: { etykieta: "prąd", jednostka: "kWh" },
+};
+
+/** Źródło wartości użytej w obliczeniach. */
+export type ZrodloWspolczynnika = "nadzor" | "spec" | "demo" | "brak";
+
+export type WartoscPola = number | string | null;
+export type PolaGrupy = Record<string, WartoscPola>;
+
+export interface DefinicjaPola {
+  pole: string;
+  etykieta: string;
+  jednostka?: string;
+  /** Lista dozwolonych wartości (pole wyboru); bez niej – liczba. */
+  opcje?: { wartosc: string; etykieta: string }[];
+  min?: number;
+  max?: number;
+}
+
+export interface DefinicjaGrupy {
+  klucz: string;
+  nazwa: string;
+  opis: string;
+  pola: DefinicjaPola[];
+  /** Wartości orientacyjne wprost ze specyfikacji (do kalibracji przez nadzór). */
+  spec?: PolaGrupy;
+  /** Wartości pokazowe fazy A – tylko seed demo / tryb bez bazy, zawsze z etykietą „demo”. */
+  demo?: PolaGrupy;
+  /** Dodatkowe reguły spójności (np. min ≤ max, monotoniczność). Zwraca komunikaty błędów. */
+  sprawdz?: (p: PolaGrupy) => string[];
+}
+
+const ocieplenia: { w: Ocieplenie; e: string }[] = [
+  { w: "brak", e: "brak ocieplenia" }, { w: "czesciowe", e: "częściowe" }, { w: "pelne", e: "pełne" }, { w: "nie_wiem", e: "„nie wiem”" },
+];
+
+const num = (v: WartoscPola | undefined): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+export const grupyWspolczynnikow: DefinicjaGrupy[] = [
+  {
+    klucz: "dobor.wskazniki_w_m2",
+    nazwa: "Wskaźniki W/m² wg roku budowy",
+    opis: "Metoda wskaźnikowa (sekcja 7.2). Przedział min–max dla każdego okresu budowy; ocieplenie wyznacza położenie w przedziale.",
+    pola: przedzialyRokuBudowy.flatMap((p) => [
+      { pole: `${p.klucz}_min`, etykieta: `${p.etykieta} – min`, jednostka: "W/m²", min: 1, max: 1000 },
+      { pole: `${p.klucz}_max`, etykieta: `${p.etykieta} – max`, jednostka: "W/m²", min: 1, max: 1000 },
+    ]),
+    spec: Object.fromEntries(przedzialyRokuBudowy.flatMap((p) => [[`${p.klucz}_min`, p.wm2[0]], [`${p.klucz}_max`, p.wm2[1]]])),
+    sprawdz: (v) => przedzialyRokuBudowy.flatMap((p) => {
+      const a = num(v[`${p.klucz}_min`]); const b = num(v[`${p.klucz}_max`]);
+      if ((a == null) !== (b == null)) return [`${p.etykieta}: podaj obie granice albo żadnej.`];
+      return a != null && b != null && a > b ? [`${p.etykieta}: min nie może być większe niż max.`] : [];
+    }),
+  },
+  {
+    klucz: "dobor.pozycja_ocieplenia",
+    nazwa: "Położenie w przedziale W/m² wg ocieplenia",
+    opis: "0 = dolna granica przedziału, 1 = górna. Słabsze ocieplenie nie może dawać niższej wartości niż lepsze.",
+    pola: ocieplenia.map((o) => ({ pole: o.w, etykieta: o.e, min: 0, max: 1 })),
+    demo: { brak: 1, czesciowe: 0.5, pelne: 0, nie_wiem: 0.5 },
+    sprawdz: (v) => {
+      const [b, c, p] = [num(v.brak), num(v.czesciowe), num(v.pelne)];
+      const bledy: string[] = [];
+      if (b != null && c != null && b < c) bledy.push("„Brak ocieplenia” musi być ≥ „częściowe”.");
+      if (c != null && p != null && c < p) bledy.push("„Częściowe” musi być ≥ „pełne”.");
+      return bledy;
+    },
+  },
+  {
+    klucz: "dobor.prog_rozbieznosci",
+    nazwa: "Próg rozbieżności metod",
+    opis: "Różnica metody zużycia i wskaźnikowej powyżej progu → zapytanie do weryfikacji, rekomendacja oględzin (sekcja 7.3).",
+    pola: [{ pole: "procent", etykieta: "Próg", jednostka: "%", min: 1, max: 100 }],
+    spec: { procent: 25 },
+  },
+  {
+    klucz: "dobor.rownowazne_godziny",
+    nazwa: "Równoważna liczba godzin pracy",
+    opis: "Metoda zużycia: moc = roczna energia / równoważne godziny pracy w roku (sekcja 7.1).",
+    pola: [{ pole: "godziny", etykieta: "Godziny w roku", jednostka: "h", min: 1, max: 8760 }],
+    demo: { godziny: 2000 },
+  },
+  {
+    klucz: "dobor.paliwa",
+    nazwa: "Wartości opałowe i sprawności starych źródeł",
+    opis: "Metoda zużycia: zużycie × wartość opałowa × sprawność starego źródła = roczna energia.",
+    pola: paliwa.flatMap((p) => [
+      { pole: `${p}_kwh`, etykieta: `${etykietyPaliw[p].etykieta} – wartość opałowa`, jednostka: `kWh/${etykietyPaliw[p].jednostka}`, min: 0.001, max: 100000 },
+      { pole: `${p}_sprawnosc`, etykieta: `${etykietyPaliw[p].etykieta} – sprawność starego źródła`, jednostka: "0–1", min: 0.01, max: 1 },
+    ]),
+    demo: {
+      wegiel_kwh: 7000, wegiel_sprawnosc: 0.6, pellet_kwh: 4800, pellet_sprawnosc: 0.85, drewno_kwh: 1600, drewno_sprawnosc: 0.6,
+      gaz_kwh: 10, gaz_sprawnosc: 0.85, olej_kwh: 10, olej_sprawnosc: 0.85, prad_kwh: 1, prad_sprawnosc: 1,
+    },
+  },
+  {
+    klucz: "dobor.dane_domyslne",
+    nazwa: "Wartości przyjmowane przy „nie wiem”",
+    opis: "Uśrednione dane domu, gdy klient nie zna odpowiedzi. Puste = wynik do weryfikacji.",
+    pola: [
+      { pole: "metraz", etykieta: "Metraż", jednostka: "m²", min: 1, max: 2000 },
+      { pole: "rok", etykieta: "Przedział roku budowy", opcje: przedzialyRokuBudowy.map((p) => ({ wartosc: p.klucz, etykieta: p.etykieta })) },
+      { pole: "osoby", etykieta: "Liczba osób (C.W.U.)", min: 1, max: 20 },
+    ],
+    demo: { metraz: 120, rok: "1996-2008", osoby: null },
+  },
+  {
+    klucz: "dobor.cwu",
+    nazwa: "Ciepła woda użytkowa (C.W.U.)",
+    opis: "Zużycie na osobę → pojemność zasobnika i dodatkowa moc (sekcja 7.4).",
+    pola: [
+      { pole: "litry_na_osobe", etykieta: "Dobowe zużycie C.W.U. na osobę", jednostka: "l/doba", min: 1, max: 500 },
+      { pole: "mnoznik_zasobnika", etykieta: "Pojemność zasobnika / dobowe zużycie", jednostka: "×", min: 0.1, max: 10 },
+      { pole: "krok_zasobnika", etykieta: "Zaokrąglenie pojemności zasobnika w górę do", jednostka: "l", min: 1, max: 1000 },
+      { pole: "moc_na_osobe", etykieta: "Dodatkowa moc na C.W.U. na osobę", jednostka: "kW", min: 0, max: 10 },
+    ],
+  },
+  {
+    klucz: "dobor.zakres_metrazu",
+    nazwa: "Zakres metrażu dla automatycznego doboru",
+    opis: "Metraż spoza zakresu → wynik do weryfikacji (oględziny). Puste = bez ograniczenia.",
+    pola: [
+      { pole: "min", etykieta: "Najmniejszy metraż", jednostka: "m²", min: 1, max: 10000 },
+      { pole: "max", etykieta: "Największy metraż", jednostka: "m²", min: 1, max: 10000 },
+    ],
+    sprawdz: (v) => (num(v.min) != null && num(v.max) != null && num(v.min)! > num(v.max)! ? ["Min nie może być większe niż max."] : []),
+  },
+];
+
+export type KluczWspolczynnika = string;
+export const grupa = (klucz: string) => grupyWspolczynnikow.find((g) => g.klucz === klucz);
+
+/** Wiersz tabeli Konfiguracja dla grupy `dobor.*` (pole `wartosc` w JSON). */
+export interface ZapisWspolczynnika {
+  /** Wartość zatwierdzona (używana w doborze) albo null. */
+  wartosc: PolaGrupy | null;
+  demo?: boolean;
+  /** Propozycja czekająca na zatwierdzenie (nieużywana w doborze). */
+  szkic?: { wartosc: PolaGrupy; zaproponowal: string; kiedy: string; notatka?: string | null } | null;
+  zatwierdzono?: string | null;
+  notatka?: string | null;
+}
+
+/** Bezpieczne odczytanie JSON z bazy. Niepoprawny zapis = brak wartości. */
+export function parsujZapis(json: unknown): ZapisWspolczynnika {
+  if (!json || typeof json !== "object") return { wartosc: null };
+  const o = json as Record<string, unknown>;
+  const pola = (x: unknown): PolaGrupy | null => {
+    if (!x || typeof x !== "object" || Array.isArray(x)) return null;
+    const w: PolaGrupy = {};
+    for (const [k, v] of Object.entries(x)) w[k] = typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" ? v : null;
+    return w;
+  };
+  const s = o.szkic as Record<string, unknown> | null | undefined;
+  return {
+    wartosc: pola(o.wartosc),
+    demo: o.demo === true,
+    szkic: s && pola(s.wartosc) ? { wartosc: pola(s.wartosc)!, zaproponowal: String(s.zaproponowal ?? ""), kiedy: String(s.kiedy ?? ""), notatka: typeof s.notatka === "string" ? s.notatka : null } : null,
+    zatwierdzono: typeof o.zatwierdzono === "string" ? o.zatwierdzono : null,
+    notatka: typeof o.notatka === "string" ? o.notatka : null,
+  };
+}
+
+/** Walidacja pól grupy (z formularza panelu). Puste pole = null (do weryfikacji) – zawsze dozwolone. */
+export function walidujPola(def: DefinicjaGrupy, surowe: Record<string, string | undefined>): { ok: true; wartosc: PolaGrupy } | { ok: false; bledy: string[] } {
+  const wartosc: PolaGrupy = {};
+  const bledy: string[] = [];
+  for (const p of def.pola) {
+    const t = (surowe[p.pole] ?? "").trim();
+    if (!t) { wartosc[p.pole] = null; continue; }
+    if (p.opcje) {
+      if (!p.opcje.some((o) => o.wartosc === t)) bledy.push(`${p.etykieta}: niedozwolona wartość.`);
+      else wartosc[p.pole] = t;
+      continue;
+    }
+    const n = Number(t.replace(/\s/g, "").replace(",", "."));
+    if (!Number.isFinite(n)) { bledy.push(`${p.etykieta}: to nie jest liczba.`); continue; }
+    if (p.min != null && n < p.min) bledy.push(`${p.etykieta}: minimum ${p.min}.`);
+    else if (p.max != null && n > p.max) bledy.push(`${p.etykieta}: maksimum ${p.max}.`);
+    wartosc[p.pole] = n;
+  }
+  if (!bledy.length && def.sprawdz) bledy.push(...def.sprawdz(wartosc));
+  return bledy.length ? { ok: false, bledy } : { ok: true, wartosc };
+}
+
+export interface WartoscRozwiazana { pola: PolaGrupy; zrodlo: ZrodloWspolczynnika }
+
+/**
+ * Rozwiązanie wartości grupy: zatwierdzona z bazy → spec → (tylko tryb demo bez bazy) demo → brak.
+ * `trybDemoBezBazy` – aplikacja bez bazy (podgląd fazy A): używamy wartości pokazowych z oznaczeniem „demo”.
+ */
+export function rozwiazGrupe(def: DefinicjaGrupy, zapis: ZapisWspolczynnika | undefined, trybDemoBezBazy: boolean): WartoscRozwiazana {
+  const puste = Object.fromEntries(def.pola.map((p) => [p.pole, null])) as PolaGrupy;
+  if (zapis?.wartosc) return { pola: { ...puste, ...zapis.wartosc }, zrodlo: zapis.demo ? "demo" : "nadzor" };
+  if (def.spec) return { pola: { ...puste, ...def.spec }, zrodlo: "spec" };
+  if (trybDemoBezBazy && def.demo) return { pola: { ...puste, ...def.demo }, zrodlo: "demo" };
+  return { pola: puste, zrodlo: "brak" };
+}
+
+/** Współczynniki w postaci używanej przez silnik doboru. null = brak zatwierdzonej wartości → „do weryfikacji”. */
+export interface WspolczynnikiDoboru {
+  wskaznikiWm2: Record<PrzedzialRoku, [number, number] | null>;
+  pozycjaOcieplenia: Record<Ocieplenie, number | null>;
+  /** Ułamek (0,25 = 25%). */
+  progRozbieznosci: number | null;
+  rownowazneGodziny: number | null;
+  paliwa: Record<Paliwo, { kWhNaJednostke: number | null; sprawnoscStara: number | null }>;
+  domyslne: { metraz: number | null; rok: PrzedzialRoku | null; osoby: number | null };
+  cwu: { litryNaOsobe: number | null; mnoznikZasobnika: number | null; krokZasobnikaL: number | null; mocNaOsobeKw: number | null };
+  zakresMetrazu: { min: number | null; max: number | null };
+  /** Źródło każdej grupy (klucz Konfiguracja → źródło) – do oznaczeń „demo” / „spec” w wyniku. */
+  zrodla: Record<string, ZrodloWspolczynnika>;
+}
+
+export function zbudujWspolczynniki(zapisy: Record<string, ZapisWspolczynnika | undefined>, trybDemoBezBazy: boolean): WspolczynnikiDoboru {
+  const r = Object.fromEntries(grupyWspolczynnikow.map((g) => [g.klucz, rozwiazGrupe(g, zapisy[g.klucz], trybDemoBezBazy)])) as Record<string, WartoscRozwiazana>;
+  const v = (k: string, p: string) => r[k].pola[p];
+  const n = (k: string, p: string) => num(v(k, p));
+  const wskazniki = Object.fromEntries(przedzialyRokuBudowy.map((p) => {
+    const a = n("dobor.wskazniki_w_m2", `${p.klucz}_min`); const b = n("dobor.wskazniki_w_m2", `${p.klucz}_max`);
+    return [p.klucz, a != null && b != null && a <= b ? [a, b] : null];
+  })) as Record<PrzedzialRoku, [number, number] | null>;
+  const proc = n("dobor.prog_rozbieznosci", "procent");
+  const rok = v("dobor.dane_domyslne", "rok");
+  return {
+    wskaznikiWm2: wskazniki,
+    pozycjaOcieplenia: Object.fromEntries(ocieplenia.map((o) => [o.w, n("dobor.pozycja_ocieplenia", o.w)])) as Record<Ocieplenie, number | null>,
+    progRozbieznosci: proc == null ? null : proc / 100,
+    rownowazneGodziny: n("dobor.rownowazne_godziny", "godziny"),
+    paliwa: Object.fromEntries(paliwa.map((p) => [p, { kWhNaJednostke: n("dobor.paliwa", `${p}_kwh`), sprawnoscStara: n("dobor.paliwa", `${p}_sprawnosc`) }])) as WspolczynnikiDoboru["paliwa"],
+    domyslne: {
+      metraz: n("dobor.dane_domyslne", "metraz"),
+      rok: przedzialyRokuBudowy.some((p) => p.klucz === rok) ? (rok as PrzedzialRoku) : null,
+      osoby: n("dobor.dane_domyslne", "osoby"),
+    },
+    cwu: {
+      litryNaOsobe: n("dobor.cwu", "litry_na_osobe"), mnoznikZasobnika: n("dobor.cwu", "mnoznik_zasobnika"),
+      krokZasobnikaL: n("dobor.cwu", "krok_zasobnika"), mocNaOsobeKw: n("dobor.cwu", "moc_na_osobe"),
+    },
+    zakresMetrazu: { min: n("dobor.zakres_metrazu", "min"), max: n("dobor.zakres_metrazu", "max") },
+    zrodla: Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x.zrodlo])),
+  };
+}
+
+/** Wartości pokazowe (jak w fazie A) – podgląd bez bazy. Zawsze oznaczane „demo”. */
+export const wspolczynnikiPokazowe = () => zbudujWspolczynniki({}, true);
+
+export const etykietyZrodel: Record<ZrodloWspolczynnika, string> = {
+  nadzor: "zatwierdzone przez nadzór",
+  spec: "orientacyjne ze specyfikacji, do kalibracji",
+  demo: "demo",
+  brak: "brak – do weryfikacji",
+};

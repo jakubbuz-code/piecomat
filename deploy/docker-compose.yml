@@ -6,6 +6,7 @@ services:
   baza:
     image: postgres:16-alpine
     restart: unless-stopped
+    mem_limit: 512m
     environment:
       POSTGRES_DB: piecomat
       POSTGRES_USER: piecomat
@@ -22,6 +23,7 @@ services:
   migracje:
     build: { context: .., target: narzedzia }
     image: piecomat-narzedzia
+    mem_limit: 512m
     env_file: .env
     environment:
       DATABASE_URL: postgres://piecomat:${POSTGRES_PASSWORD}@baza:5432/piecomat
@@ -34,6 +36,8 @@ services:
     build: { context: .., target: aplikacja }
     image: piecomat-aplikacja
     restart: unless-stopped
+    # Serwer dzielony z inną aplikacją: twardy limit pamięci, żeby Piecomat nie zabrał jej RAM-u.
+    mem_limit: 768m
     env_file: .env
     environment:
       DATABASE_URL: postgres://piecomat:${POSTGRES_PASSWORD}@baza:5432/piecomat
@@ -47,6 +51,7 @@ services:
   cron:
     image: curlimages/curl:8.11.1
     restart: unless-stopped
+    mem_limit: 32m
     env_file: .env
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -60,6 +65,7 @@ services:
     restart: unless-stopped
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
+    mem_limit: 256m
     volumes:
       - ./kopie:/kopie
     entrypoint: ["/bin/sh", "-c"]

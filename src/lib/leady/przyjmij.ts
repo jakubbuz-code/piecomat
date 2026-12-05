@@ -11,7 +11,7 @@ export const domyslneUstawienia: UstawieniaDostarczania = { oknoDeduplikacjiGodz
 
 export interface Zaleznosci {
   magazyn: Magazyn;
-  przydziel: (woj: string | null, powiat: string | null, kategoria: string | null) => string | null;
+  przydziel: (woj: string | null, powiat: string | null, kategoria: string | null) => string | null | Promise<string | null>;
   kanalyDla: (instalatorId: string | null) => { kanal: Kanal; cel: string | null }[] | Promise<{ kanal: Kanal; cel: string | null }[]>;
   kanalPoKanale: (nazwa: string, cel: string | null) => Kanal | null | Promise<Kanal | null>;
   mailAwaryjny: Kanal;
@@ -73,7 +73,7 @@ export async function przyjmijZapytanie(dane: NoweZapytanie, zal: Zaleznosci, op
   const dup = await zal.magazyn.znajdzDuplikat(telefon, new Date(teraz.getTime() - ust.oknoDeduplikacjiGodz * 3600_000));
   if (dup) return { rodzaj: "duplikat", numer: dup.numer };
 
-  const instalatorId = zal.przydziel(dane.wojewodztwo, dane.powiat, dane.kategoria);
+  const instalatorId = await zal.przydziel(dane.wojewodztwo, dane.powiat, dane.kategoria);
   const numer = await zal.magazyn.nastepnyNumer(teraz.getFullYear());
   const statusDocelowy = instalatorId ? "PRZYDZIELONE" : "DO_RECZNEGO_PRZYDZIALU";
   const zapytanie = await zal.magazyn.utworzZapytanie({

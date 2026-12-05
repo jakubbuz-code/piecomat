@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { kolejkaInstalatorow } from "@/lib/demo/operacje";
+import { kolejkaZBazy } from "@/lib/przydzialy/serwer";
 import { dostarczZapytanie, type Zaleznosci } from "@/lib/leady/przyjmij";
 import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import { domyslneUstawieniaCzasu, terminPrzyjecia, type UstawieniaCzasuReakcji } from "./termin";
@@ -38,6 +38,8 @@ export function zakonczPrzydzial(tx: Prisma.TransactionClient, zapytanieId: stri
 export async function przekazDalej(zapytanieId: string, powod: "WYGASLY" | "ODRZUCONY", zal: Zaleznosci, kto = "system"): Promise<{ nowy: string | null }> {
   const teraz = (zal.teraz ?? (() => new Date()))();
   const u = await wczytajUstawienia();
+  const zp = await db().zapytanie.findUniqueOrThrow({ where: { id: zapytanieId } });
+  const kolejka = await kolejkaZBazy(zp.wojewodztwo, zp.powiat, zp.kategoria);
   const nowy = await db().$transaction(async (tx) => {
     const z = await tx.zapytanie.findUniqueOrThrow({ where: { id: zapytanieId }, include: { przydzialy: true } });
     const poprzedni = [...new Set(z.przydzialy.map((p) => p.instalatorId))];
@@ -49,7 +51,6 @@ export async function przekazDalej(zapytanieId: string, powod: "WYGASLY" | "ODRZ
         data: { status: "BLAD", odpowiedz: "anulowano: zapytanie przekazane dalej", nastepnaProba: null },
       });
     }
-    const kolejka = z.wojewodztwo && z.powiat ? kolejkaInstalatorow(z.wojewodztwo, z.powiat, z.kategoria ?? undefined) : [];
     const kandydat = wybierzNastepnego(kolejka, poprzedni, Math.max(0, poprzedni.length - 1), u.maksPrzekazan);
     await tx.zapytanie.update({
       where: { id: zapytanieId },
@@ -70,4 +71,25 @@ export async function sprawdzTerminy(zal: Zaleznosci, limit = 50) {
   const wyniki = [];
   for (const p of po) wyniki.push({ zapytanieId: p.zapytanieId, ...(await przekazDalej(p.zapytanieId, "WYGASLY", zal)) });
   return wyniki;
+}
+
+/** Ręczny przydział przez nadzór (kolejka ręczna albo zmiana firmy). Wysyłka tylko do nowej firmy. */
+export async function przydzielRecznie(numer: string, instalatorId: string, kto: string, zal: Zaleznosci): Promise<{ ok: true } | { ok: false; blad: string }> {
+  const z = await db().zapytanie.findUnique({ where: { numer } });
+  if (!z) return { ok: false, blad: "Nie znaleziono zapytania." };
+  if (z.status !== "DO_RECZNEGO_PRZYDZIALU" && z.status !== "PRZYDZIELONE") return { ok: false, blad: "Zapytanie jest już w obsłudze albo zamknięte – zmiana firmy niemożliwa." };
+  if (z.instalatorId === instalatorId) return { ok: false, blad: "Zapytanie jest już u tej firmy." };
+  const inst = await db().instalator.findUnique({ where: { id: instalatorId } });
+  if (!inst || !inst.aktywny || inst.wstrzymany) return { ok: false, blad: "Firma jest nieaktywna albo wstrzymana." };
+  await db().$transaction(async (tx) => {
+    await zakonczPrzydzial(tx, z.id, "COFNIETY");
+    if (z.instalatorId) {
+      await tx.dostarczenie.updateMany({ where: { zapytanieId: z.id, cel: z.instalatorId, status: { in: ["W_KOLEJCE", "PONAWIANE"] } }, data: { status: "BLAD", odpowiedz: "anulowano: zmiana przydziału", nastepnaProba: null } });
+    }
+    await tx.zapytanie.update({ where: { id: z.id }, data: { instalatorId, status: "PRZYDZIELONE", terminPrzyjecia: null } });
+    await tx.logAudytu.create({ data: { akcja: "zapytanie.przydzial.reczny", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto, od: z.instalatorId ?? "kolejka ręczna", do: instalatorId } } });
+  });
+  const zapisane = await magazynPrisma().pobierzZapytanie(z.id);
+  if (zapisane) await dostarczZapytanie(zapisane, zal, { bezCrm: true });
+  return { ok: true };
 }

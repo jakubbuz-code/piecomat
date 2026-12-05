@@ -18,17 +18,6 @@ export const przydzialy = [
   { id: "p4", woj: "mazowieckie", powiat: null, instalatorId: "i3", kolejnosc: 1 },
 ];
 
-/** Pełna kolejka instalatorów dla lokalizacji: najpierw przydziały na powiat, potem na województwo, wg kolejności. */
-export function kolejkaInstalatorow(woj: string, powiat: string, kategoria?: string): string[] {
-  const pasuje = (id: string) => {
-    const i = instalator(id);
-    return Boolean(i && i.aktywny && !i.wstrzymany && (!kategoria || i.kategorie.includes(kategoria)));
-  };
-  const posortuj = (l: typeof przydzialy) => [...l].sort((a, b) => a.kolejnosc - b.kolejnosc).map((p) => p.instalatorId);
-  const ids = [...posortuj(przydzialy.filter((p) => p.woj === woj && p.powiat === powiat)), ...posortuj(przydzialy.filter((p) => p.woj === woj && !p.powiat))];
-  return [...new Set(ids)].filter(pasuje);
-}
-
 export function rekomendowanyInstalator(woj: string, powiat: string, kategoria?: string) {
   const pasuje = (id: string) => {
     const i = instalator(id);

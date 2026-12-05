@@ -1,0 +1,52 @@
+export interface ZapytanieDoRaportu {
+  wojewodztwo: string | null;
+  kategoria: string | null;
+  zrodlo: unknown;
+  status: string;
+}
+
+const PRZYJETE = ["PRZYJETE", "KONTAKT", "OGLEDZINY", "OFERTA", "MONTAZ", "WYGRANA", "PRZEGRANA"];
+const MONTAZ = ["MONTAZ", "WYGRANA"];
+
+/** Źródło ruchu z UTM: „google / cpc”, „facebook”, albo „bezpośrednie / nieznane”. */
+export function zrodloRuchu(z: unknown): string {
+  const o = (z ?? {}) as Record<string, unknown>;
+  const s = typeof o.utm_source === "string" ? o.utm_source.trim() : "";
+  const m = typeof o.utm_medium === "string" ? o.utm_medium.trim() : "";
+  if (s) return m ? `${s} / ${m}` : s;
+  if (typeof o.gclid === "string" && o.gclid) return "google / cpc (gclid)";
+  return "bezpośrednie / nieznane";
+}
+
+function policz<T>(lista: T[], klucz: (x: T) => string): { nazwa: string; liczba: number }[] {
+  const m = new Map<string, number>();
+  for (const x of lista) m.set(klucz(x), (m.get(klucz(x)) ?? 0) + 1);
+  return [...m].map(([nazwa, liczba]) => ({ nazwa, liczba })).sort((a, b) => b.liczba - a.liczba || a.nazwa.localeCompare(b.nazwa, "pl"));
+}
+
+/** Liczby dla raportu 15h z zapisanych zapytań (bez wizyt na stronie: te dojdą z analityki). */
+export function raportZapytan(lista: ZapytanieDoRaportu[]) {
+  const wazne = lista.filter((z) => z.status !== "OCZEKUJE_NA_SMS"); // niepotwierdzone kodem SMS nie są jeszcze zapytaniami
+  return {
+    razem: wazne.length,
+    niepotwierdzoneSms: lista.length - wazne.length,
+    lejek: [
+      { etap: "Zapytanie", liczba: wazne.length },
+      { etap: "Przyjęte przez instalatora", liczba: wazne.filter((z) => PRZYJETE.includes(z.status)).length },
+      { etap: "Montaż / wygrana", liczba: wazne.filter((z) => MONTAZ.includes(z.status)).length },
+    ],
+    wojewodztwa: policz(wazne, (z) => z.wojewodztwo ?? "nieustalone"),
+    kategorie: policz(wazne, (z) => z.kategoria ?? "bez kategorii"),
+    zrodla: policz(wazne, (z) => zrodloRuchu(z.zrodlo)),
+  };
+}
+
+/** Zakres dat z parametrów (RRRR-MM-DD), domyślnie ostatnie 30 dni; „do” włącznie. */
+export function zakresDat(od: string | undefined, do_: string | undefined, teraz = new Date()) {
+  const ok = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null);
+  const dzis = teraz.toISOString().slice(0, 10);
+  const doS = ok(do_) ?? dzis;
+  const odS = ok(od) ?? new Date(Date.parse(doS) - 29 * 86400_000).toISOString().slice(0, 10);
+  const [a, b] = odS <= doS ? [odS, doS] : [doS, odS];
+  return { odS: a, doS: b, od: new Date(`${a}T00:00:00Z`), doWyl: new Date(Date.parse(`${b}T00:00:00Z`) + 86400_000) };
+}

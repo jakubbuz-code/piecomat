@@ -10,7 +10,7 @@ export { regulaDla } from "@/lib/silnik/schematy";
 
 export type StanKomina = "brak" | "bez_wkladu" | "z_wkladem" | "nie_wiem";
 
-export interface PozycjaBom { nazwa: string; ilosc: number; jednostka: string; cena: number | null; rodzaj: "urzadzenie" | "osprzet" | "komin" | "montaz"; uwaga?: string; demo: boolean }
+export interface PozycjaBom { nazwa: string; ilosc: number; jednostka: string; cena: number | null; rodzaj: "urzadzenie" | "osprzet" | "komin" | "montaz"; uwaga?: string; demo: boolean; /** slug produktu w bazie – do zamówienia w hurtowni */ slug?: string }
 
 export interface Zestaw {
   klasa: Klasa;
@@ -139,7 +139,7 @@ export function zbudujZestaw(args: {
   const schemat = dop.schemat;
   const niedozwolonyWRegionie = args.dozwolony ? !args.dozwolony(produkt) : false;
   const doWeryfikacji: string[] = niedozwolonyWRegionie ? [OSTRZEZENIE_NIEDOZWOLONY] : [];
-  const bom: PozycjaBom[] = [{ nazwa: `${produkt.producent} ${produkt.model}`, ilosc: 1, jednostka: "szt.", cena: produkt.cenaBrutto, rodzaj: "urzadzenie", demo: produkt.demo }];
+  const bom: PozycjaBom[] = [{ nazwa: `${produkt.producent} ${produkt.model}`, ilosc: 1, jednostka: "szt.", cena: produkt.cenaBrutto, rodzaj: "urzadzenie", demo: produkt.demo, slug: produkt.slug }];
   const zalecenia: PozycjaBom[] = [];
   const kominDoSprawdzenia: string[] = [];
   let kompletny = true;
@@ -165,7 +165,7 @@ export function zbudujZestaw(args: {
       }
       const uwagi = [`wg schematu: ${el.opis}`];
       if (el.rodzaj === "zasobnik" && wymagana == null) uwagi.push("pojemność do weryfikacji (brak danych C.W.U.)");
-      bom.push({ nazwa: o.nazwa, ilosc: el.ilosc, jednostka: o.jednostka, cena: o.cenaBrutto, rodzaj: "osprzet", uwaga: uwagi.join("; "), demo: o.demo });
+      bom.push({ nazwa: o.nazwa, ilosc: el.ilosc, jednostka: o.jednostka, cena: o.cenaBrutto, rodzaj: "osprzet", uwaga: uwagi.join("; "), demo: o.demo, slug: o.slug });
     }
   }
 
@@ -180,7 +180,7 @@ export function zbudujZestaw(args: {
       }
       const o = osprzet.find((x) => x.slug === e.osprzet);
       if (!o) { doWeryfikacji.push(`Brak w bazie elementu kominowego: ${w.etykieta.toLowerCase()}.`); kompletny = false; continue; }
-      const poz: PozycjaBom = { nazwa: o.nazwa, ilosc: 1, jednostka: o.jednostka, cena: o.cenaBrutto, rodzaj: "komin", uwaga: w.poziom === "musi" ? "wymagany przez producenta" : "zalecany przez producenta", demo: o.demo };
+      const poz: PozycjaBom = { nazwa: o.nazwa, ilosc: 1, jednostka: o.jednostka, cena: o.cenaBrutto, rodzaj: "komin", uwaga: w.poziom === "musi" ? "wymagany przez producenta" : "zalecany przez producenta", demo: o.demo, slug: o.slug };
       if (w.poziom === "musi") {
         bom.push(poz);
         if (e.praca) {

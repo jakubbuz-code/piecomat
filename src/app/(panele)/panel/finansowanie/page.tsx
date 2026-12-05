@@ -25,7 +25,7 @@ export default async function Finansowanie() {
   const p = u.przyklad;
   return (
     <>
-      <TytulPanelu tytul="Finansowanie (15e)" opis="Adapter partnera finansowego (atrapa do czasu wyboru partnera). Kalkulator i przykład reprezentatywny wyłącznie z parametrów partnera – żadnych własnych stóp ani RRSO."
+      <TytulPanelu tytul="Finansowanie (15e)" opis="Adapter partnera finansowego (atrapa do czasu wyboru partnera – poza trybem demo moduł jest wtedy ukryty). Piecomat nie liczy rat: klient widzi wyłącznie przykład reprezentatywny partnera – żadnych własnych stóp ani RRSO."
         akcje={braki.length ? <Odznaka rodzaj="weryfikacja">moduł ukryty</Odznaka> : <Odznaka rodzaj="ok">widoczny dla klientów</Odznaka>} />
       {braki.length > 0 && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Moduł jest ukryty dla klientów. Brakuje: {braki.join(", ")}.</p>}
       <Sekcja tytul="Parametry partnera" opis={`Wpisuj tylko wartości przekazane przez partnera. Puste pole = moduł ukryty. ${zmiana ? `Ostatnia zmiana: ${zmiana.zatwierdzil}.` : ""}`}>

@@ -14,6 +14,7 @@ import { ETYKIETY_SERWISU } from "@/lib/przeglady/reguly";
 import { ETYKIETY_OPINII } from "@/lib/opinie/reguly";
 import { ZASTRZEZENIE_WNIOSKU, braki, indeksEtapu, nazwaEtapu } from "@/lib/wnioski/reguly";
 import { zlote } from "@/lib/portfel/ustawienia";
+import { rataZPrzykladu } from "@/lib/finansowanie/reguly";
 import { StrefaDemo } from "./StrefaDemo";
 import { DodajDokument, Finansowanie, NowyLink, Odhacz, Opinia, PotwierdzPrzeglad, Przypomnienia, RozpocznijWniosek, UsunDane } from "./Formularze";
 
@@ -170,14 +171,14 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
             </section>
           )}
 
-          {d.finansowanie && fin.oprocentowanieProc != null && fin.prowizjaProc != null && fin.rrsoProc != null && (
+          {d.finansowanie && (
             <section className="karta p-5 md:p-6" id="finansowanie">
               <h2 className="text-lg">Finansowanie części niepokrytej dotacją</h2>
-              <Finansowanie token={token} p={{ partner: fin.partner, oprocentowanieProc: fin.oprocentowanieProc, prowizjaProc: fin.prowizjaProc, rrsoProc: fin.rrsoProc, okresyMies: fin.okresyMies, kwotaMinGrosze: fin.kwotaMinGrosze, kwotaMaxGrosze: fin.kwotaMaxGrosze }} />
+              <Finansowanie token={token} p={{ partner: fin.partner, okresyMies: fin.okresyMies, kwotaMinGrosze: fin.kwotaMinGrosze, kwotaMaxGrosze: fin.kwotaMaxGrosze, rataPrzykladu: rataZPrzykladu(przyk), kwotaPrzykladu: zlote(przyk.kwotaKredytuGrosze), okresPrzykladu: przyk.okresMies }} />
               <p className="mt-4 rounded-xl border border-ramka p-3 text-xs text-pomocniczy">
                 <strong>Przykład reprezentatywny</strong> (dane partnera {fin.partner}, stan na {przyk.dataWyliczenia}): RRSO {przyk.rrsoProc}%, całkowita kwota kredytu {zlote(przyk.kwotaKredytuGrosze)},
                 {" "}oprocentowanie {przyk.oprocentowanieProc}%, prowizja {zlote(przyk.prowizjaGrosze)}, całkowity koszt kredytu {zlote(przyk.calkowityKosztGrosze)},
-                {" "}całkowita kwota do zapłaty {zlote(przyk.calkowitaKwotaDoZaplatyGrosze)}, okres {przyk.okresMies} mies., {przyk.liczbaRat} rat po {zlote(przyk.rataGrosze)}.
+                {" "}całkowita kwota do zapłaty {zlote(przyk.calkowitaKwotaDoZaplatyGrosze)}, okres {przyk.okresMies} mies., {przyk.liczbaRat} rat po {rataZPrzykladu(przyk)}.
                 {" "}Pośredniczymy w przekazaniu zapytania; decyzję kredytową podejmuje partner.
               </p>
               {z.wnioskiFinansowania.length > 0 && <p className="mt-2 text-xs text-pomocniczy">Wysłane: {z.wnioskiFinansowania.map((w) => `${dataGodzina(w.utworzono)} – ${zlote(w.kwotaGrosze)}, ${w.okresMies} mies. (${w.status === "PRZEKAZANY" ? "przekazany" : "błąd"})`).join("; ")}</p>}

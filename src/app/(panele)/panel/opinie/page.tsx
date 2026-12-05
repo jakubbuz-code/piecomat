@@ -39,7 +39,7 @@ export default async function Opinie({ searchParams }: { searchParams: Promise<{
           {opinie.map((o) => (
             <tr key={o.id} className="align-top">
               <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(o.utworzono)}</td>
-              <td className="px-4 py-3 font-semibold">{o.zapytanie.numer}</td>
+              <td className="px-4 py-3 font-semibold">{o.zapytanie.numer}{o.demo && <> <Odznaka rodzaj="demo">demo</Odznaka></>}</td>
               <td className="px-4 py-3">{o.instalator.nazwa}</td>
               <td className="px-4 py-3"><span className="text-plomien">{"★".repeat(o.ocena)}</span><span className="text-popiol">{"★".repeat(5 - o.ocena)}</span>
                 {o.komentarz && <p className="mt-1 max-w-md">{o.komentarz}</p>}

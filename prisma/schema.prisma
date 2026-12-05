@@ -529,6 +529,7 @@ model Zapytanie {
   pliki         Plik[]
   konfiguracjaStatus StatusKonfiguracji @default(NIEZWERYFIKOWANA) // sekcja 11: weryfikacja przez instalatora przed płatnością
   konfiguracjaUwagi  String?
+  wersjaTokenuStrefy Int @default(0) // claim „wer” w tokenie strefy klienta; podbicie (anonimizacja RODO) unieważnia stare linki
   instalacja    Instalacja?
   wniosekDotacji WniosekDotacji?
   opinia        Opinia?
@@ -947,6 +948,7 @@ model Opinia {
   odpowiedz       String? // odpowiedź instalatora
   odpowiedziano   DateTime?
   utworzono       DateTime     @default(now())
+  demo            Boolean      @default(false) // z zapytania demo – nie liczy się do ocen publicznych
 
   @@index([instalatorId, status])
 }

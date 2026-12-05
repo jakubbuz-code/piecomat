@@ -1,4 +1,6 @@
 import type { PrzykladReprezentatywny, UstawieniaFinansowania } from "@/lib/moduly/ustawienia";
+import { trybDemo } from "@/lib/portfel/tryb";
+import { zlote } from "@/lib/portfel/ustawienia";
 
 /**
  * Finansowanie (15e) – czyste funkcje. Kalkulator i przykład reprezentatywny WYŁĄCZNIE z parametrów partnera
@@ -9,10 +11,15 @@ export function przykladKompletny(p: PrzykladReprezentatywny): boolean {
   return Object.values(p).every((v) => v != null);
 }
 
-/** Powody, dla których moduł jest ukryty (pusta lista = widoczny). */
-export function brakiFinansowania(u: UstawieniaFinansowania): string[] {
+/** Czy adapter partnera to atrapa (partner niewybrany) i czy instancja działa w trybie demo. */
+export interface KontekstPartnera { atrapa: boolean; demo: boolean }
+export const kontekstPartnera = (): KontekstPartnera => ({ atrapa: partnerFinansowy().nazwa === atrapaPartnera.nazwa, demo: trybDemo() });
+
+/** Powody, dla których moduł jest ukryty (pusta lista = widoczny). Atrapa partnera ukrywa moduł poza DEMO_MODE. */
+export function brakiFinansowania(u: UstawieniaFinansowania, k: KontekstPartnera = kontekstPartnera()): string[] {
   const b: string[] = [];
   if (!u.wlaczony) b.push("moduł wyłączony");
+  if (k.atrapa && !k.demo) b.push("partner finansowy niewybrany (atrapa)");
   if (!u.partner.trim()) b.push("nazwa partnera");
   if (u.rrsoProc == null) b.push("RRSO");
   if (u.oprocentowanieProc == null) b.push("oprocentowanie");
@@ -22,20 +29,15 @@ export function brakiFinansowania(u: UstawieniaFinansowania): string[] {
   return b;
 }
 
-export const modulWidoczny = (u: UstawieniaFinansowania) => brakiFinansowania(u).length === 0;
+export const modulWidoczny = (u: UstawieniaFinansowania, k: KontekstPartnera = kontekstPartnera()) => brakiFinansowania(u, k).length === 0;
 
-/**
- * Rata orientacyjna (raty równe) z parametrów partnera: prowizja doliczona do kwoty kredytu,
- * oprocentowanie nominalne roczne / 12. Wynik w groszach (zaokrąglenie w górę). null, gdy brak parametrów.
- */
-export function rataOrientacyjna(kwotaGrosze: number, okresMies: number, u: Pick<UstawieniaFinansowania, "oprocentowanieProc" | "prowizjaProc">): number | null {
-  if (u.oprocentowanieProc == null || u.prowizjaProc == null) return null;
-  if (!Number.isFinite(kwotaGrosze) || kwotaGrosze <= 0 || !Number.isInteger(okresMies) || okresMies <= 0) return null;
-  const kapital = kwotaGrosze * (1 + u.prowizjaProc / 100);
-  const r = u.oprocentowanieProc / 100 / 12;
-  const rata = r === 0 ? kapital / okresMies : (kapital * r) / (1 - Math.pow(1 + r, -okresMies));
-  return Math.ceil(rata);
+/** Piecomat nie liczy rat. Pokazujemy wyłącznie ratę z przykładu reprezentatywnego podanego przez partnera. */
+export const RATA_DO_WERYFIKACJI = "do weryfikacji u partnera";
+export function rataZPrzykladu(p: Pick<PrzykladReprezentatywny, "rataGrosze">): string {
+  return p.rataGrosze != null ? zlote(p.rataGrosze) : RATA_DO_WERYFIKACJI;
 }
+
+export const NIE_PRZEKAZANO_ATRAPA = "Partner finansowy nie jest jeszcze wybrany – wniosek nie został przekazany.";
 
 export function sprawdzKwote(kwotaGrosze: number, okresMies: number, u: UstawieniaFinansowania): string | null {
   if (!Number.isSafeInteger(kwotaGrosze) || kwotaGrosze <= 0) return "Podaj kwotę.";
@@ -53,5 +55,8 @@ export interface PartnerFinansowy {
 }
 export const atrapaPartnera: PartnerFinansowy = {
   nazwa: "atrapa",
-  przekaz: async (d) => ({ ok: true, idPartnera: `ATRAPA-${d.numerZapytania}`, odpowiedz: "nie przekazano – partner finansowy niewybrany (atrapa)" }),
+  przekaz: async () => ({ ok: false, idPartnera: null, odpowiedz: "nie przekazano – partner finansowy niewybrany (atrapa)" }),
 };
+
+/** Adapter partnera: do wyboru partnera – atrapa (nic nie wychodzi poza Piecomat). */
+export const partnerFinansowy = (): PartnerFinansowy => atrapaPartnera;

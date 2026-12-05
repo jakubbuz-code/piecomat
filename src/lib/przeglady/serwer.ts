@@ -7,13 +7,13 @@ import { adresStrony, wyslijEmail } from "@/lib/email/serwer";
 import { montazZakonczony, noweZapytanieSerwisowe, przypomnieniePrzegladu } from "@/lib/email/szablony";
 import { wczytajModul } from "@/lib/moduly/serwer";
 import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
-import { tokenStrefy } from "@/lib/strefa/token";
+import { linkStrefy } from "@/lib/strefa/link";
+import { STREFA_CZASU, dzienWarszawa } from "@/lib/czas";
 import { widocznyKontakt, type Wynik } from "@/lib/zapytania/przejscia";
-import { aktualnaZgoda, decyzjaPrzypomnienia, interwalPrzegladu, terminPrzegladu } from "./reguly";
+import { aktualnaZgoda, decyzjaPrzypomnienia, interwalPrzegladu, oknoBazyPrzegladu, sprawdzZmianeSerwisu, terminPrzegladu } from "./reguly";
 
 export const ZGODA_PRZEGLADY = "przypomnienia_przeglady";
-const data = (d: Date) => d.toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw" });
-const linkStrefy = async (zapytanieId: string) => `${adresStrony()}/strefa-klienta/${await tokenStrefy(zapytanieId)}`;
+const data = (d: Date) => d.toLocaleDateString("pl-PL", { timeZone: STREFA_CZASU });
 
 export const schematMontazu = z.object({
   dataMontazu: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Podaj datę montażu."),
@@ -35,12 +35,12 @@ export async function zakonczMontaz(instalatorId: string, numer: string, dane: z
   if (dataMontazu.getTime() < z0.utworzono.getTime() - 86_400_000) return { ok: false, blad: "Data montażu nie może być wcześniejsza niż data zapytania." };
 
   await db().$transaction(async (tx) => {
-    await tx.instalacja.create({ data: { zapytanieId: z0.id, instalatorId, produktSlug: z0.produktSlug, urzadzenie: w.data.urzadzenie, numerSeryjny: w.data.numerSeryjny || null, dataMontazu, zglosil: kto } });
+    await tx.instalacja.create({ data: { zapytanieId: z0.id, instalatorId, produktSlug: z0.produktSlug, urzadzenie: w.data.urzadzenie, numerSeryjny: w.data.numerSeryjny || null, dataMontazu, zglosil: kto, demo: z0.demo } });
     await tx.zapytanie.update({ where: { id: z0.id }, data: { status: "MONTAZ_ZAKONCZONY" } });
     await tx.logAudytu.create({ data: { akcja: "zapytanie.status", obiekt: "Zapytanie", obiektId: z0.id, zmiany: { kto, przed: z0.status, po: "MONTAZ_ZAKONCZONY", powod: null } } });
     await tx.logAudytu.create({ data: { akcja: "instalacja.zapis", obiekt: "Zapytanie", obiektId: z0.id, zmiany: { kto, urzadzenie: w.data.urzadzenie, dataMontazu: w.data.dataMontazu } } });
-    await zapiszZdarzenie("MONTAZ", { kategoria: z0.kategoria, wojewodztwo: z0.wojewodztwo }, tx);
   });
+  await zapiszZdarzenie("MONTAZ", { kategoria: z0.kategoria, wojewodztwo: z0.wojewodztwo });
   if (z0.email) {
     const opinie = await wczytajModul("opinie");
     const t = montazZakonczony({ numer: z0.numer, imie: z0.imie, urzadzenie: w.data.urzadzenie, link: await linkStrefy(z0.id), prosbaOOpinie: opinie.zbieranie });
@@ -58,33 +58,55 @@ export async function stanPrzegladu(i: InstalacjaZDanymi, u?: Awaited<ReturnType
   const interwal = interwalPrzegladu(produkt?.interwalPrzegladuMies, ust);
   const termin = terminPrzegladu(i.dataMontazu, i.ostatniPrzeglad, interwal);
   const zgoda = aktualnaZgoda(i.zapytanie.zgody, ZGODA_PRZEGLADY);
-  const serwis = termin ? i.zapytaniaSerwisowe.find((s) => s.terminPrzegladu.getTime() === termin.getTime()) ?? null : null;
+  // Anulowane zapytanie serwisowe nie blokuje ponownego potwierdzenia ani przypomnień.
+  const serwis = termin ? i.zapytaniaSerwisowe.find((s) => s.status !== "ANULOWANE" && s.terminPrzegladu.getTime() === termin.getTime()) ?? null : null;
   const wyslane = termin ? i.przypomnienia.filter((p) => p.terminPrzegladu.getTime() === termin.getTime()) : [];
   return { ustawienia: ust, interwal, termin, zgoda, serwis, wyslane, produkt };
 }
 
 const zDanymi = { zapytanie: { include: { zgody: true } }, przypomnienia: true, zapytaniaSerwisowe: true } as const;
 
-/** Cron: przypomnienia o przeglądach (e-mail przez nadawcę-atrapę). Wysyłka idempotentna (unikalny numer przypomnienia). */
-export async function wyslijPrzypomnieniaPrzegladow(teraz = new Date(), limit = 500) {
+/**
+ * Cron: przypomnienia o przeglądach (e-mail przez nadawcę-atrapę). Wysyłka idempotentna (unikalny numer przypomnienia).
+ * Zapytanie zawężone do instalacji, których data bazowa (ostatni przegląd albo montaż) daje termin w oknie przypomnień
+ * dla najkrótszego i najdłuższego używanego interwału; stronicowanie kursorem po id.
+ */
+export async function wyslijPrzypomnieniaPrzegladow(teraz = new Date(), strona = 200) {
   const u = await wczytajModul("przeglady");
   const wynik = { sprawdzono: 0, wyslano: 0 };
   if (!u.wlaczony || u.dniPrzed == null) return wynik;
-  const lista = await db().instalacja.findMany({ where: { przypomnieniaWylaczone: null, zapytanie: { zanonimizowano: null, email: { not: null } } }, include: zDanymi, take: limit, orderBy: { dataMontazu: "asc" } });
-  for (const i of lista) {
-    wynik.sprawdzono++;
-    const s = await stanPrzegladu(i, u);
-    const d = decyzjaPrzypomnienia({ termin: s.termin, zgoda: s.zgoda, wylaczone: !!i.przypomnieniaWylaczone, potwierdzone: !!s.serwis, wyslane: s.wyslane.map((p) => p.wyslano) }, u, teraz);
-    if (!d.wyslij || !s.termin) continue;
-    try {
-      await db().przypomnieniePrzegladu.create({ data: { instalacjaId: i.id, terminPrzegladu: s.termin, numer: d.numer, wyslano: teraz } });
-    } catch {
-      continue; // równoległy cron już wysłał to przypomnienie
+  const agr = await db().produkt.aggregate({ where: { interwalPrzegladuMies: { gt: 0 } }, _min: { interwalPrzegladuMies: true }, _max: { interwalPrzegladuMies: true } });
+  const okno = oknoBazyPrzegladu([agr._min.interwalPrzegladuMies, agr._max.interwalPrzegladuMies, u.interwalDomyslnyMies], u, teraz);
+  if (!okno) return wynik;
+  const where: Prisma.InstalacjaWhereInput = {
+    przypomnieniaWylaczone: null,
+    zapytanie: { zanonimizowano: null, email: { not: null } },
+    OR: [
+      { ostatniPrzeglad: null, dataMontazu: { gte: okno.od, lte: okno.do } },
+      { ostatniPrzeglad: { gte: okno.od, lte: okno.do } },
+    ],
+  };
+  let kursor: string | undefined;
+  for (;;) {
+    const lista = await db().instalacja.findMany({ where, include: zDanymi, orderBy: { id: "asc" }, take: strona, ...(kursor ? { cursor: { id: kursor }, skip: 1 } : {}) });
+    if (!lista.length) break;
+    kursor = lista[lista.length - 1].id;
+    for (const i of lista) {
+      wynik.sprawdzono++;
+      const s = await stanPrzegladu(i, u);
+      const d = decyzjaPrzypomnienia({ termin: s.termin, zgoda: s.zgoda, wylaczone: !!i.przypomnieniaWylaczone, potwierdzone: !!s.serwis, wyslane: s.wyslane.map((p) => p.wyslano) }, u, teraz);
+      if (!d.wyslij || !s.termin) continue;
+      try {
+        await db().przypomnieniePrzegladu.create({ data: { instalacjaId: i.id, terminPrzegladu: s.termin, numer: d.numer, wyslano: teraz } });
+      } catch {
+        continue; // równoległy cron już wysłał to przypomnienie
+      }
+      const t = przypomnieniePrzegladu({ imie: i.zapytanie.imie, urzadzenie: i.urzadzenie, termin: data(s.termin), link: await linkStrefy(i.zapytanieId), numer: d.numer });
+      const e = await wyslijEmail({ ...t, do: i.zapytanie.email!, zapytanieId: i.zapytanieId }).catch(() => null);
+      await db().przypomnieniePrzegladu.update({ where: { instalacjaId_terminPrzegladu_numer: { instalacjaId: i.id, terminPrzegladu: s.termin, numer: d.numer } }, data: { wiadomoscId: e?.id ?? null } });
+      wynik.wyslano++;
     }
-    const t = przypomnieniePrzegladu({ imie: i.zapytanie.imie, urzadzenie: i.urzadzenie, termin: data(s.termin), link: await linkStrefy(i.zapytanieId), numer: d.numer });
-    const e = await wyslijEmail({ ...t, do: i.zapytanie.email!, zapytanieId: i.zapytanieId }).catch(() => null);
-    await db().przypomnieniePrzegladu.update({ where: { instalacjaId_terminPrzegladu_numer: { instalacjaId: i.id, terminPrzegladu: s.termin, numer: d.numer } }, data: { wiadomoscId: e?.id ?? null } });
-    wynik.wyslano++;
+    if (lista.length < strona) break;
   }
   if (wynik.wyslano) await db().logAudytu.create({ data: { akcja: "przeglady.przypomnienia", obiekt: "Instalacja", zmiany: { kto: "system", ...wynik } } });
   return wynik;
@@ -99,14 +121,21 @@ export async function potwierdzPrzeglad(zapytanieId: string): Promise<Wynik> {
   if (!s.termin) return { ok: false, blad: "Termin przeglądu nie jest jeszcze ustalony (brak interwału producenta)." };
   if (s.serwis) return { ok: false, blad: "Przegląd został już potwierdzony – instalator skontaktuje się w sprawie terminu." };
   const termin = s.termin;
-  try {
-    await db().$transaction([
-      db().zapytanieSerwisowe.create({ data: { instalacjaId: i.id, instalatorId: i.instalatorId, terminPrzegladu: termin } }),
-      db().logAudytu.create({ data: { akcja: "serwis.potwierdzenie", obiekt: "Zapytanie", obiektId: zapytanieId, zmiany: { kto: "klient", termin: termin.toISOString() } } }),
-    ]);
-  } catch {
-    return { ok: false, blad: "Przegląd został już potwierdzony." };
-  }
+  // Unikalny klucz (instalacja, termin): anulowane zapytanie serwisowe dla tego terminu jest wznawiane, nie tworzone od nowa.
+  const ok = await db().$transaction(async (tx) => {
+    const n = await tx.zapytanieSerwisowe.updateMany({
+      where: { instalacjaId: i.id, terminPrzegladu: termin, status: "ANULOWANE" },
+      data: { status: "NOWE", instalatorId: i.instalatorId, umowiono: null, wykonano: null, notatka: null },
+    });
+    if (!n.count) {
+      const juz = await tx.zapytanieSerwisowe.findUnique({ where: { instalacjaId_terminPrzegladu: { instalacjaId: i.id, terminPrzegladu: termin } } });
+      if (juz) return false;
+      await tx.zapytanieSerwisowe.create({ data: { instalacjaId: i.id, instalatorId: i.instalatorId, terminPrzegladu: termin } });
+    }
+    await tx.logAudytu.create({ data: { akcja: "serwis.potwierdzenie", obiekt: "Zapytanie", obiektId: zapytanieId, zmiany: { kto: "klient", termin: termin.toISOString(), wznowione: n.count > 0 } } });
+    return true;
+  }).catch(() => false); // równoległe potwierdzenie: konflikt unikalnego klucza
+  if (!ok) return { ok: false, blad: "Przegląd został już potwierdzony." };
   if (i.instalator.email) {
     const t = noweZapytanieSerwisowe({ urzadzenie: i.urzadzenie, termin: data(termin), linkPanelu: `${adresStrony()}/instalator/serwis` });
     await wyslijEmail({ ...t, do: i.instalator.email, instalatorId: i.instalatorId, zapytanieId }).catch(() => null);
@@ -133,14 +162,16 @@ export const schematSerwisu = z.object({
 });
 
 /** Instalator (tylko swoje) albo nadzór (instalatorId = null) zmienia status zapytania serwisowego. Wykonanie przesuwa kolejny termin. */
-export async function zmienSerwis(instalatorId: string | null, id: string, dane: z.input<typeof schematSerwisu>, kto: string): Promise<Wynik> {
+export async function zmienSerwis(instalatorId: string | null, id: string, dane: z.input<typeof schematSerwisu>, kto: string, teraz = new Date()): Promise<Wynik> {
   const w = schematSerwisu.safeParse(dane);
   if (!w.success) return { ok: false, blad: "Sprawdź status i datę." };
   const s = await db().zapytanieSerwisowe.findUnique({ where: { id }, include: { instalacja: true } });
   if (!s || (instalatorId && s.instalatorId !== instalatorId)) return { ok: false, blad: "Nie znaleziono zapytania serwisowego." };
-  if (w.data.status === "UMOWIONE" && !w.data.umowiono) return { ok: false, blad: "Podaj datę wizyty." };
+  const b = sprawdzZmianeSerwisu(s.status, w.data.status, w.data.umowiono, teraz);
+  if (b) return { ok: false, blad: b };
   const dzien = w.data.umowiono ? new Date(`${w.data.umowiono}T12:00:00Z`) : null;
-  const wykonano = w.data.status === "WYKONANE" ? dzien ?? new Date() : null;
+  // Ponowny zapis „wykonane” bez daty nie przesuwa daty wykonania.
+  const wykonano = w.data.status === "WYKONANE" ? dzien ?? s.wykonano ?? new Date(`${dzienWarszawa(teraz)}T12:00:00Z`) : null;
   await db().$transaction(async (tx) => {
     await tx.zapytanieSerwisowe.update({ where: { id }, data: { status: w.data.status as StatusSerwisu, umowiono: dzien, wykonano, notatka: w.data.notatka || null } });
     if (wykonano) await tx.instalacja.update({ where: { id: s.instalacjaId }, data: { ostatniPrzeglad: wykonano } });

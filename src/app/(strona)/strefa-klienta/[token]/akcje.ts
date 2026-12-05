@@ -73,6 +73,6 @@ export async function akcjaUsunDane(token: string, _: Stan): Promise<Stan> {
 
 /** Prośba o nowy link (wygasły token). Ta sama odpowiedź niezależnie od tego, czy dane pasują. */
 export async function akcjaNowyLink(_: Stan, f: FormData): Promise<Stan> {
-  if (bazaDostepna()) await wyslijNowyLink(tekst(f, "numer"), tekst(f, "email"));
+  if (bazaDostepna()) await wyslijNowyLink(tekst(f, "numer"), tekst(f, "email"), await ip());
   return { ok: "Jeśli numer zapytania i e-mail się zgadzają, wysłaliśmy nowy link na ten adres." };
 }

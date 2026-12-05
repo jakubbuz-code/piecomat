@@ -19,3 +19,25 @@ export function lejek(liczby: Partial<Record<EtapSciezki, number>>) {
     return { etap, nazwa: ETYKIETY_SCIEZKI[etap], liczba, procentPoprzedniego: poprzednia ? Math.round((liczba / poprzednia) * 1000) / 10 : null };
   });
 }
+
+/**
+ * Prosty limit w pamięci procesu (okno stałe) dla /api/sciezka: chroni tabelę statystyk przed zalewem z jednego IP.
+ * Nie przechowuje adresów dłużej niż okno; przy przepełnieniu mapy czyści wpisy wygasłe, a w ostateczności całą mapę.
+ */
+export function limitWPamieci(o: { limit: number; oknoMs: number; maksKluczy?: number }) {
+  const mapa = new Map<string, { start: number; ile: number }>();
+  const maks = o.maksKluczy ?? 10_000;
+  return (klucz: string, teraz = Date.now()): boolean => {
+    let w = mapa.get(klucz);
+    if (!w || teraz - w.start >= o.oknoMs) {
+      if (!w && mapa.size >= maks) {
+        for (const [k, v] of mapa) if (teraz - v.start >= o.oknoMs) mapa.delete(k);
+        if (mapa.size >= maks) mapa.clear();
+      }
+      w = { start: teraz, ile: 0 };
+      mapa.set(klucz, w);
+    }
+    w.ile++;
+    return w.ile <= o.limit;
+  };
+}

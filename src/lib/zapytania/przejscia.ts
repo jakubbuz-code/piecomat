@@ -37,6 +37,8 @@ export function przejscie(obecny: StatusZapytania, nowy: StatusZapytania): Wynik
     return obecny === "PRZYDZIELONE" ? { ok: true } : blad("Przyjąć albo odrzucić można tylko zapytanie oczekujące na przyjęcie.");
   }
   if (!(STATUSY_PRACY as readonly string[]).includes(nowy)) return blad("Tego statusu nie ustawia instalator.");
+  // Po zapisaniu montażu (urządzenie, przeglądy, opinia) zlecenie można już tylko zamknąć wygraną.
+  if (obecny === "MONTAZ_ZAKONCZONY") return nowy === "WYGRANA" ? { ok: true } : blad("Po zakończeniu montażu można ustawić tylko status „Wygrana”.");
   // Zmiana statusu pracy bez wcześniejszego przyjęcia (np. przez API) oznacza przyjęcie.
   if (obecny === "PRZYDZIELONE" || PO_PRZYJECIU.includes(obecny)) return { ok: true };
   return blad("Zapytanie jest zamknięte (odrzucone albo wygasłe).");
@@ -55,6 +57,7 @@ export function mozeZglosic(status: StatusZapytania, jestZgloszenie: boolean): W
   if (jestZgloszenie) return blad("To zapytanie zostało już zgłoszone.");
   if (!widocznyKontakt(status)) return blad("Zgłoszenie jest możliwe po przyjęciu zapytania.");
   if (status === "WYGRANA") return blad("Zapytanie zakończone wygraną nie może być zgłoszone jako niepoprawne.");
+  if (status === "MONTAZ_ZAKONCZONY") return blad("Zapytanie z zapisanym montażem nie może być zgłoszone jako niepoprawne.");
   return { ok: true };
 }
 

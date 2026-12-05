@@ -16,7 +16,7 @@ export async function wystawOpinie(zapytanieId: string, dane: { ocena: unknown; 
   if (!m.ok) return m;
   try {
     await db().$transaction([
-      db().opinia.create({ data: { zapytanieId, instalatorId: z0.instalacja!.instalatorId, ocena: w.data.ocena, komentarz: w.data.komentarz || null } }),
+      db().opinia.create({ data: { zapytanieId, instalatorId: z0.instalacja!.instalatorId, ocena: w.data.ocena, komentarz: w.data.komentarz || null, demo: z0.demo } }),
       db().logAudytu.create({ data: { akcja: "opinia.wystawienie", obiekt: "Zapytanie", obiektId: zapytanieId, zmiany: { kto: "klient", ocena: w.data.ocena } } }),
     ]);
   } catch {
@@ -57,6 +57,6 @@ export async function odpowiedzNaOpinie(instalatorId: string, id: string, tresc:
 export async function ocenaInstalatora(instalatorId: string) {
   const u = await wczytajModul("opinie");
   if (!u.wlaczony) return null;
-  const opinie = await db().opinia.findMany({ where: { instalatorId, status: "ZATWIERDZONA" }, select: { ocena: true, status: true } });
+  const opinie = await db().opinia.findMany({ where: { instalatorId, status: "ZATWIERDZONA", demo: false }, select: { ocena: true, status: true, demo: true } });
   return sredniaPubliczna(opinie, u);
 }

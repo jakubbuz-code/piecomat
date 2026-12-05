@@ -1,3 +1,4 @@
+import { dzienWarszawa } from "@/lib/czas";
 import type { UstawieniaPrzegladow } from "@/lib/moduly/ustawienia";
 
 /**
@@ -64,6 +65,36 @@ export function decyzjaPrzypomnienia(s: StanPrzypomnien, u: UstawieniaPrzegladow
 export function aktualnaZgoda(zgody: { rodzaj: string; udzielona: boolean; kiedy: Date }[], rodzaj: string): boolean {
   const z = zgody.filter((g) => g.rodzaj === rodzaj).sort((a, b) => b.kiedy.getTime() - a.kiedy.getTime())[0];
   return z?.udzielona ?? false;
+}
+
+/**
+ * Techniczna tolerancja przerwy w działaniu crona (dni): tyle po planowanym terminie ostatniego przypomnienia
+ * instalacja jest jeszcze sprawdzana. Nie jest parametrem merytorycznym przeglądów.
+ */
+export const TOLERANCJA_CRONA_DNI = 30;
+const DOBA = 86_400_000;
+
+/**
+ * Okno dat bazowych (ostatni przegląd albo montaż), dla których przypomnienie może być teraz należne – zawężenie
+ * zapytania crona. Termin = baza + interwał; przypomnienia od (termin − dniPrzed) do ostatniego ponowienia.
+ * null = brak interwału albo brak ustawienia „dni przed” (nic do wysłania).
+ */
+export function oknoBazyPrzegladu(interwaly: (number | null | undefined)[], u: UstawieniaPrzegladow, teraz: Date): { od: Date; do: Date } | null {
+  const i = interwaly.filter((x): x is number => x != null && x > 0);
+  if (!i.length || u.dniPrzed == null) return null;
+  const min = Math.min(...i), max = Math.max(...i);
+  const ponowienia = ((u.maksPrzypomnien ?? 1) - 1) * (u.ponowienieDni ?? 0);
+  const terminMaks = new Date(teraz.getTime() + u.dniPrzed * DOBA); // pierwsze przypomnienie już należne
+  const terminMin = new Date(teraz.getTime() + (u.dniPrzed - ponowienia - TOLERANCJA_CRONA_DNI) * DOBA); // ostatnie jeszcze należne
+  return { od: dodajMiesiace(terminMin, -max), do: dodajMiesiace(terminMaks, -min) };
+}
+
+/** Zmiana statusu zapytania serwisowego: bez cofania z „wykonane”, bez daty wykonania z przyszłości (czas polski). */
+export function sprawdzZmianeSerwisu(przed: string, po: string, data: string, teraz: Date): string | null {
+  if (przed === "WYKONANE" && po !== "WYKONANE") return "Przegląd oznaczony jako wykonany nie może wrócić do wcześniejszego statusu.";
+  if (po === "UMOWIONE" && !data) return "Podaj datę wizyty.";
+  if (po === "WYKONANE" && data && data > dzienWarszawa(teraz)) return "Data wykonania przeglądu nie może być z przyszłości.";
+  return null;
 }
 
 export const ETYKIETY_SERWISU = { NOWE: "Nowe – do umówienia", UMOWIONE: "Umówione", WYKONANE: "Wykonane", ANULOWANE: "Anulowane" } as const;

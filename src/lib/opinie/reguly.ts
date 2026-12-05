@@ -24,10 +24,10 @@ export const publikowac = (u: UstawieniaOpinii) => u.wlaczony;
 /** Wpływ na rekomendacje instalatora – tylko przy włączonym module i włączonym przełączniku wpływu. */
 export const wplywNaRanking = (u: UstawieniaOpinii) => u.wlaczony && u.wplywNaRanking;
 
-/** Średnia z zatwierdzonych opinii; null, gdy moduł wyłączony albo brak opinii (nic nie pokazujemy). */
-export function sredniaPubliczna(opinie: { ocena: number; status: string }[], u: UstawieniaOpinii): { srednia: number; liczba: number } | null {
+/** Średnia z zatwierdzonych opinii (bez opinii demo); null, gdy moduł wyłączony albo brak opinii (nic nie pokazujemy). */
+export function sredniaPubliczna(opinie: { ocena: number; status: string; demo?: boolean }[], u: UstawieniaOpinii): { srednia: number; liczba: number } | null {
   if (!publikowac(u)) return null;
-  const z = opinie.filter((o) => o.status === "ZATWIERDZONA");
+  const z = opinie.filter((o) => o.status === "ZATWIERDZONA" && !o.demo);
   if (!z.length) return null;
   return { srednia: Math.round((z.reduce((s, o) => s + o.ocena, 0) / z.length) * 10) / 10, liczba: z.length };
 }
@@ -36,7 +36,7 @@ export function sredniaPubliczna(opinie: { ocena: number; status: string }[], u:
  * Składnik rankingu z opinii dla rekomendacji instalatora: 0, dopóki wpływ jest wyłączony
  * (opinie nie zmieniają kolejności). Po włączeniu – średnia zatwierdzonych opinii (0–5).
  */
-export function skladnikRankingu(opinie: { ocena: number; status: string }[], u: UstawieniaOpinii): number {
+export function skladnikRankingu(opinie: { ocena: number; status: string; demo?: boolean }[], u: UstawieniaOpinii): number {
   if (!wplywNaRanking(u)) return 0;
   return sredniaPubliczna(opinie, u)?.srednia ?? 0;
 }

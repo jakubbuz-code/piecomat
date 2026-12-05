@@ -54,7 +54,6 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
         const inst = await tx.instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } });
         const op = await pobierzOplate(tx, { zapytanieId: z.id, numer: z.numer, instalatorId, cenaGrosze: cenaZapytania(u, inst?.cenaZapytaniaGrosze), blokadaUjemnegoSalda: u.blokadaUjemnegoSalda, kto, demo: trybDemo() });
         if (op?.nowy) await log(tx, "portfel.oplata", z.id, { kto, instalatorId, kwotaGrosze: op.wpis.kwotaGrosze, saldoPoGrosze: String(op.wpis.saldoPoGrosze) });
-        await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo }, tx);
       } else {
         await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
       }
@@ -66,6 +65,8 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
     }
     throw e;
   }
+  // Statystyka ścieżki po zatwierdzeniu transakcji – jej błąd nie cofa przyjęcia (zapiszZdarzenie ma własny try/catch).
+  if (przyjecie) await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo });
   return { ok: true, poprzedni: z.status };
 }
 

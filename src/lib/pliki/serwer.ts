@@ -53,6 +53,8 @@ export async function zapiszPlik(p: {
 
 /** Status Plik zapytania liczony do limitu: bez plików usuniętych (RODO). */
 export const PLIKI_LICZONE = { usunieto: null } as const;
+/** Zdjęcia zapytania (sekcja 11) – bez dokumentów wniosku o dotację, które mają własny limit. */
+export const ZDJECIA_LICZONE = { ...PLIKI_LICZONE, rodzaj: "zdjecie" } as const;
 
 const ktoZSesji = (s: Sesja) => ({ rola: s.rola, instalatorId: s.instalatorId });
 const zZapytaniem = { zapytanie: { select: { instalatorId: true, status: true } } } as const;

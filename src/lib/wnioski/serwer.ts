@@ -2,12 +2,13 @@ import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { adresStrony, wyslijEmail } from "@/lib/email/serwer";
+import { STREFA_CZASU, dodajDni, dzienWarszawa, koniecDniaWarszawa, poczatekDniaWarszawa } from "@/lib/czas";
+import { wyslijEmail } from "@/lib/email/serwer";
 import { przypomnienieWniosku } from "@/lib/email/szablony";
 import { wczytajModul } from "@/lib/moduly/serwer";
 import { przygotujPlik, zapiszSprawdzony } from "@/lib/pliki/serwer";
 import { LIMIT_ZDJECIA, TYPY_ZDJEC } from "@/lib/pliki/sygnatury";
-import { tokenStrefy } from "@/lib/strefa/token";
+import { linkStrefy } from "@/lib/strefa/link";
 import { widocznyKontakt, type Wynik } from "@/lib/zapytania/przejscia";
 import { braki, checklista, dokumentyScenariusza, przypomniecOBrakach, type Odhaczone } from "./reguly";
 
@@ -17,6 +18,10 @@ export const MAKS_DOKUMENTOW_WNIOSKU = 40;
 /** Kto działa na wniosku: klient (przez token strefy), instalator (tylko przydzielone i przyjęte) albo nadzór. */
 export type Aktor = { rodzaj: "klient" } | { rodzaj: "instalator"; instalatorId: string; email: string } | { rodzaj: "nadzor"; email: string };
 const kto = (a: Aktor) => (a.rodzaj === "klient" ? "klient" : a.email);
+
+/** Klient nie działa na pozycjach, które przygotowuje instalator (dokument, odhaczenie). */
+export const dozwolonaPozycja = (a: Aktor, poz: { dla: string }) => !(a.rodzaj === "klient" && poz.dla === "instalator");
+const BLAD_POZYCJI_INSTALATORA = "Ten dokument przygotowuje instalator.";
 
 async function zapytanieDlaAktora(zapytanieId: string, a: Aktor) {
   const z0 = await db().zapytanie.findUnique({ where: { id: zapytanieId }, include: { wniosekDotacji: { include: { dokumenty: { include: { plik: true } } } } } });
@@ -73,8 +78,9 @@ export async function dodajDokument(zapytanieId: string, klucz: string, plik: Fi
   const z0 = await zapytanieDlaAktora(zapytanieId, a);
   const wn = z0?.wniosekDotacji;
   if (!wn) return { ok: false, blad: "Nie znaleziono wniosku." };
-  const lista = dokumentyScenariusza(u, wn.scenariusz);
-  if (!lista?.some((d) => d.klucz === klucz)) return { ok: false, blad: "Wybierz dokument z listy wymaganych." };
+  const poz = dokumentyScenariusza(u, wn.scenariusz)?.find((d) => d.klucz === klucz);
+  if (!poz) return { ok: false, blad: "Wybierz dokument z listy wymaganych." };
+  if (!dozwolonaPozycja(a, poz)) return { ok: false, blad: BLAD_POZYCJI_INSTALATORA };
   const p = await przygotujPlik(plik, { dozwolone: TYPY_ZDJEC, maksBajtow: LIMIT_ZDJECIA });
   if (!p.ok) return p;
   return db().$transaction(async (tx): Promise<Wynik> => {
@@ -94,7 +100,9 @@ export async function odhaczPozycje(zapytanieId: string, klucz: string, gotowe: 
   const z0 = await zapytanieDlaAktora(zapytanieId, a);
   const wn = z0?.wniosekDotacji;
   if (!wn) return { ok: false, blad: "Nie znaleziono wniosku." };
-  if (!dokumentyScenariusza(u, wn.scenariusz)?.some((d) => d.klucz === klucz)) return { ok: false, blad: "Nie ma takiej pozycji na liście." };
+  const poz = dokumentyScenariusza(u, wn.scenariusz)?.find((d) => d.klucz === klucz);
+  if (!poz) return { ok: false, blad: "Nie ma takiej pozycji na liście." };
+  if (!dozwolonaPozycja(a, poz)) return { ok: false, blad: BLAD_POZYCJI_INSTALATORA };
   const o: Odhaczone = { ...((wn.odhaczone ?? {}) as Odhaczone) };
   if (gotowe) o[klucz] = { kto: kto(a), kiedy: new Date().toISOString() };
   else delete o[klucz];
@@ -105,24 +113,42 @@ export async function odhaczPozycje(zapytanieId: string, klucz: string, gotowe: 
   return { ok: true };
 }
 
-/** Cron: przypomnienia klientowi o brakach przed terminem uzupełnienia (najwyżej raz na dobę). */
-export async function przypomnieniaWnioskow(teraz = new Date(), limit = 500) {
+/**
+ * Cron: przypomnienia klientowi o brakach przed terminem uzupełnienia (najwyżej raz na dobę).
+ * Zapytanie zawężone do wniosków w oknie przypomnienia (termin od dziś do dziś + dniPrzypomnienia, czas polski),
+ * nieprzypomnianych od doby; stronicowanie kursorem po id.
+ */
+export async function przypomnieniaWnioskow(teraz = new Date(), strona = 200) {
   const u = await wczytajModul("wnioski");
   const wynik = { wyslano: 0 };
   if (!u.wlaczony || u.dniPrzypomnienia == null) return wynik;
-  const lista = await db().wniosekDotacji.findMany({
-    where: { terminUzupelnienia: { gte: teraz }, zapytanie: { zanonimizowano: null, email: { not: null } } },
-    include: { zapytanie: { select: { id: true, numer: true, email: true } }, dokumenty: { where: { plik: { usunieto: null, status: { not: "CZERWONY" } } }, select: { klucz: true } } },
-    take: limit,
-  });
-  for (const wn of lista) {
-    const b = braki(checklista(u, wn.scenariusz, "klient", wn.dokumenty, wn.odhaczone as Odhaczone | null));
-    if (!przypomniecOBrakach({ termin: wn.terminUzupelnienia, brakow: b.length, ostatnio: wn.przypomnianoBraki }, u, teraz)) continue;
-    const n = await db().wniosekDotacji.updateMany({ where: { id: wn.id, przypomnianoBraki: wn.przypomnianoBraki }, data: { przypomnianoBraki: teraz } });
-    if (!n.count) continue;
-    const t = przypomnienieWniosku({ numerZapytania: wn.zapytanie.numer, termin: wn.terminUzupelnienia!.toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw" }), braki: b.map((x) => x.nazwa), link: `${adresStrony()}/strefa-klienta/${await tokenStrefy(wn.zapytanie.id)}` });
-    await wyslijEmail({ ...t, do: wn.zapytanie.email!, zapytanieId: wn.zapytanie.id }).catch(() => null);
-    wynik.wyslano++;
+  const dzis = dzienWarszawa(teraz);
+  const where: Prisma.WniosekDotacjiWhereInput = {
+    terminUzupelnienia: { gte: poczatekDniaWarszawa(dzis), lte: koniecDniaWarszawa(dodajDni(dzis, u.dniPrzypomnienia + 1)) },
+    OR: [{ przypomnianoBraki: null }, { przypomnianoBraki: { lte: new Date(teraz.getTime() - 86_400_000) } }],
+    zapytanie: { zanonimizowano: null, email: { not: null } },
+  };
+  let kursor: string | undefined;
+  for (;;) {
+    const lista = await db().wniosekDotacji.findMany({
+      where,
+      include: { zapytanie: { select: { id: true, numer: true, email: true } }, dokumenty: { where: { plik: { usunieto: null, status: { not: "CZERWONY" } } }, select: { klucz: true } } },
+      orderBy: { id: "asc" },
+      take: strona,
+      ...(kursor ? { cursor: { id: kursor }, skip: 1 } : {}),
+    });
+    if (!lista.length) break;
+    kursor = lista[lista.length - 1].id;
+    for (const wn of lista) {
+      const b = braki(checklista(u, wn.scenariusz, "klient", wn.dokumenty, wn.odhaczone as Odhaczone | null));
+      if (!przypomniecOBrakach({ termin: wn.terminUzupelnienia, brakow: b.length, ostatnio: wn.przypomnianoBraki }, u, teraz)) continue;
+      const n = await db().wniosekDotacji.updateMany({ where: { id: wn.id, przypomnianoBraki: wn.przypomnianoBraki }, data: { przypomnianoBraki: teraz } });
+      if (!n.count) continue;
+      const t = przypomnienieWniosku({ numerZapytania: wn.zapytanie.numer, termin: wn.terminUzupelnienia!.toLocaleDateString("pl-PL", { timeZone: STREFA_CZASU }), braki: b.map((x) => x.nazwa), link: await linkStrefy(wn.zapytanie.id) });
+      await wyslijEmail({ ...t, do: wn.zapytanie.email!, zapytanieId: wn.zapytanie.id }).catch(() => null);
+      wynik.wyslano++;
+    }
+    if (lista.length < strona) break;
   }
   if (wynik.wyslano) await db().logAudytu.create({ data: { akcja: "wnioski.przypomnienia", obiekt: "WniosekDotacji", zmiany: { kto: "system", ...wynik } } });
   return wynik;

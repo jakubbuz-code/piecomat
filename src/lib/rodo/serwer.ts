@@ -114,6 +114,8 @@ async function anonimizujWTransakcji(tx: Prisma.TransactionClient, id: string, t
   await tx.instalacja.updateMany({ where: { zapytanieId: id }, data: { numerSeryjny: null, przypomnieniaWylaczone: teraz } });
   await tx.zapytanieSerwisowe.updateMany({ where: { instalacja: { zapytanieId: id } }, data: { notatka: null } });
   await tx.wniosekDotacji.updateMany({ where: { zapytanieId: id }, data: { uwagi: null, odhaczone: Prisma.DbNull } });
+  // Unieważnienie wszystkich wydanych linków do strefy klienta (token niesie wersję).
+  await tx.zapytanie.update({ where: { id }, data: { wersjaTokenuStrefy: { increment: 1 } } });
   return true;
 }
 

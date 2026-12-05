@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { domyslneFinansowania, domyslneOpinii, domyslnePrzegladow, domyslneWnioskow, scalUstawienia, sprawdzUstawienia, type UstawieniaFinansowania, type UstawieniaPrzegladow, type UstawieniaWnioskow } from "./ustawienia";
-import { aktualnaZgoda, decyzjaPrzypomnienia, dodajMiesiace, interwalPrzegladu, terminPrzegladu } from "@/lib/przeglady/reguly";
+import { aktualnaZgoda, decyzjaPrzypomnienia, dodajMiesiace, interwalPrzegladu, oknoBazyPrzegladu, sprawdzZmianeSerwisu, terminPrzegladu, TOLERANCJA_CRONA_DNI } from "@/lib/przeglady/reguly";
 import { braki, checklista, dokumentyScenariusza, kluczZNazwy, przypomniecOBrakach } from "@/lib/wnioski/reguly";
 import { mozeWystawic, schematOpiniiKlienta, skladnikRankingu, sredniaPubliczna, wplywNaRanking } from "@/lib/opinie/reguly";
-import { atrapaPartnera, brakiFinansowania, modulWidoczny, przykladKompletny, rataOrientacyjna, sprawdzKwote } from "@/lib/finansowanie/reguly";
+import { atrapaPartnera, brakiFinansowania, modulWidoczny, przykladKompletny, rataZPrzykladu, sprawdzKwote } from "@/lib/finansowanie/reguly";
+import * as finansowanie from "@/lib/finansowanie/reguly";
 import { etapKlienta, instalatorWidoczny } from "@/lib/strefa/os";
-import { lejek, schematZdarzenia } from "@/lib/sciezka/lejek";
+import { lejek, limitWPamieci, schematZdarzenia } from "@/lib/sciezka/lejek";
 import { raportZapytan, zestawienie } from "@/lib/raporty/agregacje";
 import { maskujTokeny, montazZakonczony, przypomnieniePrzegladu, przypomnienieWniosku } from "@/lib/email/szablony";
 
@@ -104,8 +105,47 @@ describe("15d wniosek o dotację", () => {
     expect(przypomniecOBrakach({ ...p, brakow: 0 }, u, D("2026-12-15"))).toBe(false);
     expect(przypomniecOBrakach(p, { ...u, dniPrzypomnienia: null }, D("2026-12-15"))).toBe(false);
   });
+  it("termin to cały dzień: upływa z końcem dnia w czasie polskim", () => {
+    const p = { termin: D("2026-12-20"), brakow: 1, ostatnio: null };
+    expect(przypomniecOBrakach(p, u, new Date("2026-12-20T20:00:00Z"))).toBe(true); // 21:00 w Polsce – jeszcze w terminie
+    expect(przypomniecOBrakach(p, u, new Date("2026-12-20T23:30:00Z"))).toBe(false); // 00:30 następnego dnia
+  });
   it("klucz z nazwy bez polskich znaków", () => {
     expect(kluczZNazwy("Zaświadczenie o dochodach")).toBe("zaswiadczenie-o-dochodach");
+  });
+});
+
+describe("15c przeglądy – cron i serwis", () => {
+  const u: UstawieniaPrzegladow = { wlaczony: true, interwalDomyslnyMies: 12, dniPrzed: 30, ponowienieDni: 7, maksPrzypomnien: 3 };
+  const teraz = D("2026-12-05");
+  it("okno dat bazowych: tylko instalacje z terminem w oknie przypomnień", () => {
+    const o = oknoBazyPrzegladu([12, 24, null], u, teraz)!;
+    // najpóźniejsza baza: termin = teraz + 30 dni przy najkrótszym interwale (12 mies.)
+    expect(o.do.toISOString().slice(0, 10)).toBe("2026-01-04");
+    // najwcześniejsza baza: ostatnie ponowienie (2 × 7 dni) + tolerancja crona, najdłuższy interwał (24 mies.)
+    const terminMin = new Date(teraz.getTime() + (30 - 14 - TOLERANCJA_CRONA_DNI) * 86_400_000);
+    expect(o.od.toISOString()).toBe(dodajMiesiace(terminMin, -24).toISOString());
+    expect(oknoBazyPrzegladu([null, undefined], u, teraz)).toBeNull();
+    expect(oknoBazyPrzegladu([12], { ...u, dniPrzed: null }, teraz)).toBeNull();
+  });
+  it("okno obejmuje każdą instalację, której przypomnienie jest należne", () => {
+    const o = oknoBazyPrzegladu([12], u, teraz)!;
+    for (const baza of ["2025-12-10", "2026-01-04", "2025-11-25"]) {
+      const termin = terminPrzegladu(D(baza), null, { miesiace: 12, zrodlo: "panel" })!;
+      const d = decyzjaPrzypomnienia({ termin, zgoda: true, wylaczone: false, potwierdzone: false, wyslane: [] }, u, teraz);
+      expect(d.wyslij).toBe(true);
+      expect(D(baza).getTime() >= o.od.getTime() && D(baza).getTime() <= o.do.getTime()).toBe(true);
+    }
+    expect(D("2026-02-01").getTime() > o.do.getTime()).toBe(true); // termin za daleko – poza oknem
+  });
+  it("serwis: bez cofania z „wykonane”, bez daty wykonania z przyszłości (czas polski)", () => {
+    expect(sprawdzZmianeSerwisu("WYKONANE", "NOWE", "", teraz)).toMatch(/nie może wrócić/);
+    expect(sprawdzZmianeSerwisu("WYKONANE", "ANULOWANE", "", teraz)).not.toBeNull();
+    expect(sprawdzZmianeSerwisu("WYKONANE", "WYKONANE", "2026-12-01", teraz)).toBeNull();
+    expect(sprawdzZmianeSerwisu("UMOWIONE", "WYKONANE", "2026-12-06", teraz)).toMatch(/z przyszłości/);
+    expect(sprawdzZmianeSerwisu("UMOWIONE", "WYKONANE", "2026-12-06", new Date("2026-12-05T23:30:00Z"))).toBeNull(); // w Polsce już 6.12
+    expect(sprawdzZmianeSerwisu("NOWE", "UMOWIONE", "", teraz)).toBe("Podaj datę wizyty.");
+    expect(sprawdzZmianeSerwisu("NOWE", "UMOWIONE", "2027-01-10", teraz)).toBeNull(); // wizyta może być w przyszłości
   });
 });
 
@@ -126,6 +166,11 @@ describe("15b opinie – zbudowane, domyślnie bez publikacji i wpływu na ranki
     expect(skladnikRankingu(op, { ...domyslneOpinii, wlaczony: true })).toBe(0);
     expect(skladnikRankingu(op, { ...domyslneOpinii, wlaczony: true, wplywNaRanking: true })).toBe(5);
   });
+  it("opinie demo nie liczą się do średniej publicznej", () => {
+    const op = [{ ocena: 5, status: "ZATWIERDZONA", demo: true }, { ocena: 3, status: "ZATWIERDZONA", demo: false }];
+    expect(sredniaPubliczna(op, { ...domyslneOpinii, wlaczony: true })).toEqual({ srednia: 3, liczba: 1 });
+    expect(sredniaPubliczna([op[0]], { ...domyslneOpinii, wlaczony: true })).toBeNull();
+  });
   it("walidacja gwiazdek i komentarza", () => {
     expect(schematOpiniiKlienta.safeParse({ ocena: "0", komentarz: "" }).success).toBe(false);
     expect(schematOpiniiKlienta.safeParse({ ocena: "6", komentarz: "" }).success).toBe(false);
@@ -139,20 +184,26 @@ describe("15e finansowanie – tylko parametry partnera", () => {
     wlaczony: true, partner: "Partner testowy", rrsoProc: 1, oprocentowanieProc: 12, prowizjaProc: 0, okresyMies: [12], kwotaMinGrosze: null, kwotaMaxGrosze: null,
     przyklad: { kwotaKredytuGrosze: 1, okresMies: 1, liczbaRat: 1, rataGrosze: 1, oprocentowanieProc: 1, rrsoProc: 1, prowizjaGrosze: 0, calkowityKosztGrosze: 0, calkowitaKwotaDoZaplatyGrosze: 1, dataWyliczenia: "2026-12-01" },
   };
+  const prawdziwy = { atrapa: false, demo: false };
   it("puste parametry = moduł ukryty, także przy włączonym przełączniku", () => {
-    expect(modulWidoczny(domyslneFinansowania)).toBe(false);
-    expect(modulWidoczny({ ...domyslneFinansowania, wlaczony: true })).toBe(false);
-    expect(brakiFinansowania({ ...pelne, rrsoProc: null })).toEqual(["RRSO"]);
-    expect(modulWidoczny({ ...pelne, przyklad: { ...pelne.przyklad, rrsoProc: null } })).toBe(false);
+    expect(modulWidoczny(domyslneFinansowania, prawdziwy)).toBe(false);
+    expect(modulWidoczny({ ...domyslneFinansowania, wlaczony: true }, prawdziwy)).toBe(false);
+    expect(brakiFinansowania({ ...pelne, rrsoProc: null }, prawdziwy)).toEqual(["RRSO"]);
+    expect(modulWidoczny({ ...pelne, przyklad: { ...pelne.przyklad, rrsoProc: null } }, prawdziwy)).toBe(false);
     expect(przykladKompletny(pelne.przyklad)).toBe(true);
-    expect(modulWidoczny(pelne)).toBe(true);
+    expect(modulWidoczny(pelne, prawdziwy)).toBe(true);
   });
-  it("rata tylko z parametrów; brak parametru = null", () => {
-    expect(rataOrientacyjna(1_200_000, 12, { oprocentowanieProc: null, prowizjaProc: 0 })).toBeNull();
-    expect(rataOrientacyjna(1_200_000, 12, { oprocentowanieProc: 0, prowizjaProc: 0 })).toBe(100_000);
-    expect(rataOrientacyjna(1_200_000, 12, { oprocentowanieProc: 0, prowizjaProc: 10 })).toBe(110_000);
-    // 10 000 zł, 12 mies., 12% nominalnie: annuitet ≈ 888,49 zł
-    expect(rataOrientacyjna(1_000_000, 12, { oprocentowanieProc: 12, prowizjaProc: 0 })).toBe(88_849);
+  it("atrapa partnera ukrywa moduł poza DEMO_MODE", () => {
+    expect(modulWidoczny(pelne, { atrapa: true, demo: false })).toBe(false);
+    expect(brakiFinansowania(pelne, { atrapa: true, demo: false })).toEqual(["partner finansowy niewybrany (atrapa)"]);
+    expect(modulWidoczny(pelne, { atrapa: true, demo: true })).toBe(true);
+    // Domyślny kontekst: adapter to atrapa, testy nie mają DEMO_MODE.
+    expect(modulWidoczny(pelne)).toBe(false);
+  });
+  it("Piecomat nie liczy raty: tylko rata z przykładu partnera, bez niej „do weryfikacji u partnera”", () => {
+    expect("rataOrientacyjna" in finansowanie).toBe(false);
+    expect(rataZPrzykladu({ rataGrosze: null })).toBe("do weryfikacji u partnera");
+    expect(rataZPrzykladu({ rataGrosze: 88_849 })).toMatch(/888,49/);
   });
   it("kwota i okres w granicach partnera", () => {
     expect(sprawdzKwote(100, 24, pelne)).toBe("Wybierz okres z listy.");
@@ -162,6 +213,8 @@ describe("15e finansowanie – tylko parametry partnera", () => {
   it("atrapa partnera niczego nie wysyła", async () => {
     const w = await atrapaPartnera.przekaz({ numerZapytania: "PCM-1", imie: "A", telefon: "500000000", email: null, kwotaGrosze: 1, okresMies: 1 });
     expect(w.odpowiedz).toContain("atrapa");
+    expect(w.ok).toBe(false);
+    expect(w.idPartnera).toBeNull();
   });
 });
 
@@ -182,6 +235,13 @@ describe("15h raporty i ścieżka", () => {
     expect(schematZdarzenia.safeParse({ etap: "ZAPYTANIE" }).success).toBe(false);
     expect(schematZdarzenia.safeParse({ etap: "WYNIK", telefon: "500000000" }).success).toBe(false);
     expect(schematZdarzenia.safeParse({ etap: "WYNIK", kategoria: "<script>" }).success).toBe(false);
+  });
+  it("limit w pamięci na IP dla /api/sciezka", () => {
+    const lim = limitWPamieci({ limit: 2, oknoMs: 60_000, maksKluczy: 2 });
+    expect([lim("1.1.1.1", 0), lim("1.1.1.1", 1), lim("1.1.1.1", 2)]).toEqual([true, true, false]);
+    expect(lim("2.2.2.2", 3)).toBe(true); // osobny licznik
+    expect(lim("1.1.1.1", 60_000)).toBe(true); // nowe okno
+    expect(lim("3.3.3.3", 60_001)).toBe(true); // przepełnienie mapy czyści wygasłe wpisy
   });
   it("lejek z procentem przejścia", () => {
     const l = lejek({ START_DOBORU: 200, WYNIK: 100, ZAPYTANIE: 10 });

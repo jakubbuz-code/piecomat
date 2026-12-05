@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bazaDostepna, db } from "@/lib/db";
 import { zapytanieZTokenu } from "@/lib/pliki/token";
-import { PLIKI_LICZONE, przygotujPlik, zapiszSprawdzony } from "@/lib/pliki/serwer";
+import { ZDJECIA_LICZONE, przygotujPlik, zapiszSprawdzony } from "@/lib/pliki/serwer";
 import { LIMIT_ZDJECIA, MAKS_PLIKOW_ZAPYTANIA, TYPY_ZDJEC } from "@/lib/pliki/sygnatury";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,8 @@ export async function POST(req: Request) {
     const zablokowane = await tx.$queryRaw<{ id: string; zanonimizowano: Date | null }[]>`SELECT id, zanonimizowano FROM "Zapytanie" WHERE id = ${zapytanieId!} FOR UPDATE`;
     const z = zablokowane[0];
     if (!z || z.zanonimizowano) return { ok: false, blad: "Link do przesyłania zdjęć jest nieważny lub wygasł.", status: 403 };
-    const ile = await tx.plik.count({ where: { zapytanieId: z.id, ...PLIKI_LICZONE } });
+    // Limit dotyczy zdjęć – dokumenty wniosku o dotację mają osobny limit (MAKS_DOKUMENTOW_WNIOSKU).
+    const ile = await tx.plik.count({ where: { zapytanieId: z.id, ...ZDJECIA_LICZONE } });
     if (ile >= MAKS_PLIKOW_ZAPYTANIA) return { ok: false, blad: `Do zapytania można dodać maksymalnie ${MAKS_PLIKOW_ZAPYTANIA} plików.`, status: 409 };
     const zapis = await zapiszSprawdzony({ plik: p.plik, rodzaj: "zdjecie", zapytanieId: z.id, tx });
     await tx.logAudytu.create({ data: { akcja: "zapytanie.plik", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto: "klient", plikId: zapis.id } } });

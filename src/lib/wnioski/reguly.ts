@@ -1,3 +1,4 @@
+import { dzienWarszawa, koniecDniaWarszawa } from "@/lib/czas";
 import type { DokumentWymagany, UstawieniaWnioskow } from "@/lib/moduly/ustawienia";
 
 /**
@@ -36,11 +37,15 @@ export function indeksEtapu(u: UstawieniaWnioskow, etap: string): number {
 }
 export const nazwaEtapu = (u: UstawieniaWnioskow, etap: string) => u.etapy.find((e) => e.klucz === etap)?.nazwa ?? etap;
 
-/** Przypomnienie o brakach: gdy jest termin, są braki i do terminu zostało ≤ dniPrzypomnienia; najwyżej raz na dobę. */
+/** Termin to cały dzień kalendarzowy: upływa z końcem tego dnia w czasie polskim. */
+export const koniecTerminu = (termin: Date) => koniecDniaWarszawa(dzienWarszawa(termin));
+
+/** Przypomnienie o brakach: gdy jest termin, są braki i do końca dnia terminu zostało ≤ dniPrzypomnienia; najwyżej raz na dobę. */
 export function przypomniecOBrakach(p: { termin: Date | null; brakow: number; ostatnio: Date | null }, u: UstawieniaWnioskow, teraz: Date): boolean {
   if (!u.wlaczony || u.dniPrzypomnienia == null || !p.termin || p.brakow === 0) return false;
-  if (p.termin.getTime() < teraz.getTime()) return false;
-  if (p.termin.getTime() - teraz.getTime() > u.dniPrzypomnienia * 86_400_000) return false;
+  const koniec = koniecTerminu(p.termin).getTime();
+  if (koniec < teraz.getTime()) return false;
+  if (koniec - teraz.getTime() > u.dniPrzypomnienia * 86_400_000) return false;
   return !p.ostatnio || teraz.getTime() - p.ostatnio.getTime() >= 86_400_000;
 }
 

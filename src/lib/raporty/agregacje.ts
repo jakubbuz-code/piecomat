@@ -1,3 +1,5 @@
+import { dodajDni, dzienWarszawa, poczatekDniaWarszawa } from "@/lib/czas";
+
 export interface ZapytanieDoRaportu {
   wojewodztwo: string | null;
   powiat?: string | null;
@@ -43,14 +45,14 @@ export function raportZapytan(lista: ZapytanieDoRaportu[]) {
   };
 }
 
-/** Zakres dat z parametrów (RRRR-MM-DD), domyślnie ostatnie 30 dni; „do” włącznie. */
+/** Zakres dat z parametrów (RRRR-MM-DD), domyślnie ostatnie 30 dni; „do” włącznie. Granice dni w czasie polskim. */
 export function zakresDat(od: string | undefined, do_: string | undefined, teraz = new Date()) {
   const ok = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null);
-  const dzis = teraz.toISOString().slice(0, 10);
+  const dzis = dzienWarszawa(teraz);
   const doS = ok(do_) ?? dzis;
-  const odS = ok(od) ?? new Date(Date.parse(doS) - 29 * 86400_000).toISOString().slice(0, 10);
+  const odS = ok(od) ?? dodajDni(doS, -29);
   const [a, b] = odS <= doS ? [odS, doS] : [doS, odS];
-  return { odS: a, doS: b, od: new Date(`${a}T00:00:00Z`), doWyl: new Date(Date.parse(`${b}T00:00:00Z`) + 86400_000) };
+  return { odS: a, doS: b, od: poczatekDniaWarszawa(a), doWyl: poczatekDniaWarszawa(dodajDni(b, 1)) };
 }
 
 /** Zestawienia do eksportu CSV (15h). Każde: nagłówki + wiersze, bez danych osobowych. */

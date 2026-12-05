@@ -1,14 +1,15 @@
 import "server-only";
-import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import type { EtapSciezki } from "./lejek";
 
-/** Zapis zdarzenia ścieżki (bez danych osobowych). Błąd zapisu statystyki nigdy nie przerywa procesu klienta. */
-export async function zapiszZdarzenie(etap: EtapSciezki, d: { kategoria?: string | null; wojewodztwo?: string | null } = {}, tx?: Prisma.TransactionClient) {
+/**
+ * Zapis zdarzenia ścieżki (bez danych osobowych). Zawsze poza transakcją procesu (po jej zatwierdzeniu):
+ * błąd zapisu statystyki nigdy nie przerywa ani nie cofa procesu klienta.
+ */
+export async function zapiszZdarzenie(etap: EtapSciezki, d: { kategoria?: string | null; wojewodztwo?: string | null } = {}) {
   try {
-    await (tx ?? db()).zdarzenieSciezki.create({ data: { etap, kategoria: d.kategoria?.slice(0, 60) || null, wojewodztwo: d.wojewodztwo?.slice(0, 60) || null } });
+    await db().zdarzenieSciezki.create({ data: { etap, kategoria: d.kategoria?.slice(0, 60) || null, wojewodztwo: d.wojewodztwo?.slice(0, 60) || null } });
   } catch (e) {
-    if (tx) throw e;
     console.error("Zdarzenie ścieżki:", e instanceof Error ? e.message : e);
   }
 }

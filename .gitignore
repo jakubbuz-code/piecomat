@@ -9,3 +9,8 @@ coverage/
 next-env.d.ts
 src/generated/
 .vercel
+
+# Wdrożenie
+deploy/.env
+deploy/kopie/
+!deploy/.env.przyklad

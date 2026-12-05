@@ -40,7 +40,7 @@ export function FormularzStawek({ akcja, pozycje, ukryte, kolumnaOdniesienia }: 
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="border-b border-ramka bg-biel/60 text-xs tracking-wide text-pomocniczy uppercase">
             <tr>
-              <th className="px-4 py-3">Pozycja</th><th className="px-4 py-3">Jedn.</th><th className="px-4 py-3">Stawka netto (zł)</th>
+              <th className="px-4 py-3">Pozycja</th><th className="px-4 py-3">Jedn.</th><th className="px-4 py-3">Stawka brutto (zł)</th>
               {kolumnaOdniesienia && <th className="px-4 py-3">{kolumnaOdniesienia}</th>}
               <th className="px-4 py-3">Historia</th>
             </tr>
@@ -51,7 +51,7 @@ export function FormularzStawek({ akcja, pozycje, ukryte, kolumnaOdniesienia }: 
                 <td className="px-4 py-3 font-semibold">{p.nazwa} {p.demo && <span className="rounded-full bg-granat px-2 py-0.5 text-xs font-semibold text-biel">demo</span>}</td>
                 <td className="px-4 py-3">{p.jednostka}</td>
                 <td className="px-4 py-3">
-                  <input name={`k_${p.id}`} defaultValue={kwotaPola(p.obecna)} inputMode="decimal" aria-label={`Stawka: ${p.nazwa}`} placeholder="brak – wycena po kontakcie" className="pole !min-h-10 w-48" />
+                  <input name={`k_${p.id}`} defaultValue={kwotaPola(p.obecna)} inputMode="decimal" aria-label={`Stawka brutto: ${p.nazwa}`} placeholder="brak – wycena po kontakcie" className="pole !min-h-10 w-48" />
                 </td>
                 {kolumnaOdniesienia && (
                   <td className="px-4 py-3">

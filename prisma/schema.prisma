@@ -271,7 +271,7 @@ model PozycjaPrac {
 
 /**
  * Stawka za pozycję prac. Historia: każda zmiana to nowy wiersz (obowiazujeOd, zmienil), bez nadpisywania.
- * Obowiązuje najnowszy wiersz dla klucza (pozycja, instalator, województwo, powiat); kwotaNetto = null
+ * Obowiązuje najnowszy wiersz dla klucza (pozycja, instalator, województwo, powiat); kwotaBrutto = null
  * w najnowszym wierszu oznacza usunięcie stawki. instalatorId = null → cennik regionalny (nadzór).
  */
 model StawkaPrac {
@@ -283,7 +283,7 @@ model StawkaPrac {
   wojewodztwoId String? // null = stawka ogólna instalatora
   wojewodztwo   Wojewodztwo? @relation(fields: [wojewodztwoId], references: [id], onDelete: Restrict)
   powiatId      String? // nazwa powiatu (do czasu importu TERYT, jak w Przydzial); powiat nadpisuje województwo
-  kwotaNetto    Decimal?
+  kwotaBrutto   Decimal? // stawka brutto (klienci indywidualni) – wycena sumuje brutto z brutto, bez przeliczeń VAT
   obowiazujeOd  DateTime     @default(now())
   nr            Int          @unique @default(autoincrement()) // kolejność zapisu: rozstrzyga remis przy tej samej obowiazujeOd
   zmienil       String?

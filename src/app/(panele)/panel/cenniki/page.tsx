@@ -101,7 +101,7 @@ export default async function Cenniki({ searchParams }: { searchParams: Promise<
         <HistoriaStawki
           tytul={`Historia: ${pozHist.nazwa} – ${powiat ? `powiat ${powiat}` : woj.nazwa}`}
           zamknij={adres({ powiat })}
-          wiersze={historia.map((h) => ({ id: h.id, kiedy: dataGodzina(h.obowiazujeOd), kwota: h.kwotaNetto == null ? "usunięta (brak stawki)" : kwota(Number(h.kwotaNetto)), zmienil: h.zmienil ?? "—", demo: h.demo }))}
+          wiersze={historia.map((h) => ({ id: h.id, kiedy: dataGodzina(h.obowiazujeOd), kwota: h.kwotaBrutto == null ? "usunięta (brak stawki)" : kwota(Number(h.kwotaBrutto)), zmienil: h.zmienil ?? "—", demo: h.demo }))}
         />
       )}
     </>

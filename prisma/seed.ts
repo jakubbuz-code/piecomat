@@ -103,7 +103,7 @@ async function main() {
     await p.stawkaPrac.createMany({
       data: stawkiDemo.map((s) => ({
         pozycjaId: pozId(s.pozycja), instalatorId: s.instalatorId ?? null, wojewodztwoId: s.woj ? wojId(s.woj) : null,
-        powiatId: s.powiat ?? null, kwotaNetto: s.kwota, zmienil: "seed (demo)", demo: true,
+        powiatId: s.powiat ?? null, kwotaBrutto: s.kwota, zmienil: "seed (demo)", demo: true,
       })),
     });
   }

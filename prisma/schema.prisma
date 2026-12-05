@@ -240,6 +240,7 @@ model Produkt {
   pozycjeZamowien         PozycjaZamowienia[]
   grafiki                 Grafika[]
   wymaganiaKominowe       WymaganieKominowe[]
+  uwagiKontrolne          UwagaKontrolna[]
 
   @@index([kodProducenta])
 }
@@ -1392,4 +1393,67 @@ model ZdarzenieSciezki {
   kiedy       DateTime    @default(now())
 
   @@index([etap, kiedy])
+}
+
+// ───────── Zadania kontrolne i monitoring (sekcja 16, etap 16) ─────────
+
+enum RodzajKontroli {
+  LINK_DOKUMENTU
+  WIEK_CENY
+  LISTA_ZUM
+}
+
+enum StatusUwagi {
+  OTWARTA
+  ROZPATRZONA
+}
+
+/**
+ * Wynik okresowej kontroli (linki do dokumentów producentów, wiekowe ceny, lista ZUM) – trafia na listę „Do weryfikacji”.
+ * Kontrola NIGDY nie zmienia danych produktu sama: decyzję podejmuje nadzór.
+ * odcisk = stan, który wykryto (np. kod HTTP, id ceny); po rozpatrzeniu ten sam stan nie otwiera uwagi ponownie.
+ */
+model UwagaKontrolna {
+  id              String         @id @default(cuid())
+  rodzaj          RodzajKontroli
+  produktId       String?
+  produkt         Produkt?       @relation(fields: [produktId], references: [id])
+  obiekt          String // Link | Cena | Produkt
+  obiektId        String
+  opis            String
+  szczegoly       Json?
+  odcisk          String
+  status          StatusUwagi    @default(OTWARTA)
+  wykryto         DateTime       @default(now())
+  ostatnioWykryto DateTime       @default(now())
+  rozpatrzyl      String?
+  rozpatrzono     DateTime?
+  notatka         String?
+
+  @@unique([rodzaj, obiektId])
+  @@index([status, rodzaj])
+}
+
+/** Ostatnie sprawdzenie adresu dokumentu producenta (jeden wpis na adres, nawet gdy używa go kilka dokumentów). */
+model SprawdzenieLinku {
+  url         String   @id
+  sprawdzono  DateTime
+  ok          Boolean
+  kodHttp     Int?
+  blad        String?
+  bledyZRzedu Int      @default(0)
+}
+
+/** Błędy serwera do podglądu w /panel/system – bez danych osobowych: wzorzec trasy (bez wartości parametrów), oczyszczony komunikat. */
+model BladSerwera {
+  id        String   @id @default(cuid())
+  kiedy     DateTime @default(now())
+  idZadania String
+  trasa     String?
+  metoda    String?
+  rodzaj    String
+  komunikat String
+  skrot     String? // digest pokazywany użytkownikowi na stronie błędu
+
+  @@index([kiedy])
 }

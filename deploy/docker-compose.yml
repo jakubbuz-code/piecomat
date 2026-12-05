@@ -1,6 +1,8 @@
 # Piecomat na serwerze z innymi aplikacjami: osobny projekt, osobna sieć, baza bez portów na zewnątrz,
 # aplikacja nasłuchuje tylko na 127.0.0.1 (ruch z internetu przez reverse proxy serwera).
-name: piecomat
+# Staging i produkcja to DWA osobne katalogi z osobnym deploy/.env: COMPOSE_PROJECT_NAME (piecomat / piecomat-prod)
+# rozdziela kontenery, wolumeny (bazy!), sieci i nazwy obrazów. Szczegóły: docs/wdrozenie.md.
+name: ${COMPOSE_PROJECT_NAME:-piecomat}
 
 services:
   baza:
@@ -22,7 +24,7 @@ services:
   # Migracje przy każdym wdrożeniu, przed startem aplikacji. Ten sam obraz służy do seeda i tworzenia kont.
   migracje:
     build: { context: .., target: narzedzia }
-    image: piecomat-narzedzia
+    image: ${COMPOSE_PROJECT_NAME:-piecomat}-narzedzia:latest
     mem_limit: 512m
     env_file: .env
     environment:
@@ -33,8 +35,12 @@ services:
     networks: [wewnetrzna]
 
   aplikacja:
-    build: { context: .., target: aplikacja }
-    image: piecomat-aplikacja
+    build:
+      context: ..
+      target: aplikacja
+      args:
+        WERSJA_COMMIT: ${WERSJA_COMMIT:-nieznana}
+    image: ${COMPOSE_PROJECT_NAME:-piecomat}-aplikacja:latest
     restart: unless-stopped
     # Serwer dzielony z inną aplikacją: twardy limit pamięci, żeby Piecomat nie zabrał jej RAM-u.
     mem_limit: 768m
@@ -42,9 +48,12 @@ services:
     environment:
       DATABASE_URL: postgres://piecomat:${POSTGRES_PASSWORD}@baza:5432/piecomat
       KATALOG_PLIKOW: /dane/pliki
+      # Stan kopii i testu odtworzenia (JSON bez danych osobowych) – same kopie NIE są montowane do aplikacji.
+      KATALOG_STANU_KOPII: /kopie-stan
     # Zdjęcia i dokumenty z formularzy (poza public/, serwowane tylko przez autoryzowaną trasę).
     volumes:
       - pliki:/dane/pliki
+      - ./kopie/stan:/kopie-stan:ro
     depends_on:
       migracje: { condition: service_completed_successfully }
     ports:
@@ -52,6 +61,7 @@ services:
     networks: [wewnetrzna]
 
   # Co minutę: kolejka wysyłek, czas reakcji (15a), retencja RODO.
+  # Co godzinę (w tle): zadania kontrolne (linki producentów, wiek cen, ZUM) i alerty monitoringu.
   cron:
     image: curlimages/curl:8.11.1
     restart: unless-stopped
@@ -59,23 +69,43 @@ services:
     env_file: .env
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'while true; do curl -fsS -m 50 -X POST -H "Authorization: Bearer $$CRON_SECRET" http://aplikacja:3000/api/cron/kolejka > /dev/null || echo "cron: błąd $$(date)"; sleep 60; done'
+      - 'i=0; while true; do curl -fsS -m 50 -X POST -H "Authorization: Bearer $$CRON_SECRET" http://aplikacja:3000/api/cron/kolejka > /dev/null || echo "cron: błąd kolejki $$(date)"; if [ $$((i % 60)) -eq 5 ]; then (curl -fsS -m 290 -X POST -H "Authorization: Bearer $$CRON_SECRET" http://aplikacja:3000/api/cron/kontrole > /dev/null || echo "cron: błąd kontroli $$(date)") & fi; i=$$((i + 1)); sleep 60; done'
     depends_on: [aplikacja]
     networks: [wewnetrzna]
 
-  # Kopia bazy (pg_dump) i plików (tar wolumenu pliki) raz na dobę, trzymana 14 dni w deploy/kopie (na dysku serwera, poza kontenerem).
+  # Monitor dostępności: /api/zdrowie co minutę, alert po 3 nieudanych sprawdzeniach (deploy/monitor.sh).
+  # Gdy pada cały Docker, ten kontener też – dlatego warto dodać monitor.sh także do crona hosta (docs/wdrozenie.md).
+  monitor:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    mem_limit: 32m
+    env_file: .env
+    environment:
+      URL_ZDROWIA: http://aplikacja:3000/api/zdrowie
+      URL_ALERTU: http://aplikacja:3000/api/cron/alert
+      INTERWAL: "60"
+      PLIK_STANU: /tmp/monitor.stan
+    volumes:
+      - ./monitor.sh:/monitor.sh:ro
+    entrypoint: ["/bin/sh", "/monitor.sh"]
+    networks: [wewnetrzna]
+
+  # Kopia bazy (pg_dump) i plików (tar wolumenu pliki) raz na dobę do deploy/kopie (dysk serwera, poza kontenerem).
+  # Rotacja: KOPIE_DNI w deploy/.env (domyślnie 14 dni). Skrypt: deploy/kopia.sh.
   kopie:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      KOPIE_DNI: ${KOPIE_DNI:-14}
     mem_limit: 256m
     volumes:
       - ./kopie:/kopie
+      - ./kopia.sh:/kopia.sh:ro
       - pliki:/pliki:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'while true; do pg_dump -h baza -U piecomat -d piecomat -Fc -f /kopie/piecomat-$$(date +%F).dump && tar -czf /kopie/pliki-$$(date +%F).tar.gz -C /pliki . && find /kopie \( -name "piecomat-*.dump" -o -name "pliki-*.tar.gz" \) -mtime +14 -delete; sleep 86400; done'
+      - 'while true; do sh /kopia.sh || echo "kopie: BŁĄD kopii $$(date)"; sleep 86400; done'
     depends_on:
       baza: { condition: service_healthy }
     networks: [wewnetrzna]

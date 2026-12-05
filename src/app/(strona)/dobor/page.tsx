@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { NaglowekStrony } from "@/components/ui/Sekcja";
 import { Kreator } from "./Kreator";
+import { ZdarzenieSciezki } from "@/components/ZdarzenieSciezki";
 
 export const metadata: Metadata = {
   title: "Dobór ogrzewania",
@@ -14,6 +15,7 @@ export default async function Dobor({ searchParams }: { searchParams: Promise<Re
     <>
       <NaglowekStrony nadtytul="Dobór ogrzewania" tytul="Opisz swój dom" opis="Maksymalnie 7 pytań. Każde ma opcję „nie wiem”, wtedy przyjmiemy wartość uśrednioną i pokażemy, co założyliśmy." />
       <div className="px-4"><Kreator start={start} /></div>
+      <ZdarzenieSciezki etap="START_DOBORU" />
     </>
   );
 }

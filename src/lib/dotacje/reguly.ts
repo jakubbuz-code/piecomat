@@ -10,6 +10,7 @@
  *  - zestaw bez montażu – kwalifikowalność według flagi w regule, domyślnie „nie”.
  */
 import { z } from "zod";
+import { dzienWarszawa } from "@/lib/strefaCzasowa";
 import { DO_WERYFIKACJI } from "@/lib/format";
 import type { TakNie } from "@/lib/typy";
 
@@ -136,7 +137,7 @@ export function parsujDochod(tekst: string | null | undefined): number | null {
 
 /** Dzień w czasie polskim (RRRR-MM-DD) – daty programu liczymy według kalendarza w Polsce. */
 export function dzienPL(d: Date): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  return dzienWarszawa(d);
 }
 
 export interface DaneSzacunku {

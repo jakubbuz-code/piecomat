@@ -49,3 +49,14 @@ describe("weryfikacja konfiguracji (sekcja 11)", () => {
     expect(mozeOplacic("POPRAWIONA")).toBe(true);
   });
 });
+
+describe("po zakończeniu montażu", () => {
+  it("z MONTAZ_ZAKONCZONY tylko do WYGRANA", () => {
+    expect(przejscie("MONTAZ_ZAKONCZONY", "WYGRANA").ok).toBe(true);
+    for (const s of ["KONTAKT", "OGLEDZINY", "OFERTA", "MONTAZ", "PRZEGRANA", "PRZYJETE", "ODRZUCONE"] as const) expect(przejscie("MONTAZ_ZAKONCZONY", s).ok).toBe(false);
+  });
+  it("zapytania z zapisanym montażem nie można zgłosić jako niepoprawne", () => {
+    expect(mozeZglosic("MONTAZ_ZAKONCZONY", false).ok).toBe(false);
+    expect(mozeZglosic("MONTAZ", false).ok).toBe(true);
+  });
+});

@@ -3,6 +3,8 @@ import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, PrzyciskDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { produkty } from "@/lib/demo/katalog";
 import { cenaRynkowaPlus5, kwota } from "@/lib/format";
+import { bazaDostepna } from "@/lib/db";
+import { CenyZBazy } from "./CenyZBazy";
 
 const kolumny = ["ean", "kod_producenta", "producent", "model", "cena_zakupu_netto", "cena_katalogowa_brutto", "waluta", "data"];
 const historia = [
@@ -10,7 +12,7 @@ const historia = [
   { data: "2026-10-01", opis: "Ręczne ustawienie cen pokazowych", zmiana: "demo" },
 ];
 
-export default function Ceny() {
+function CenyDemo() {
   const srednia = 20000;
   return (
     <>
@@ -56,4 +58,8 @@ export default function Ceny() {
       </Sekcja>
     </>
   );
+}
+
+export default async function Ceny() {
+  return bazaDostepna() ? <CenyZBazy /> : <CenyDemo />;
 }

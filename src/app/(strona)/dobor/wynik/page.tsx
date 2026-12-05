@@ -9,19 +9,17 @@ import { etykietaKlasy } from "@/lib/zestawy";
 import { KartaZestawu } from "@/components/KartaZestawu";
 import { SzacunekDotacjiDoboru } from "@/components/SzacunekDotacjiDoboru";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
-import { Demo, DoWeryfikacji, Odznaka, Partner } from "@/components/ui/Odznaka";
+import { Demo, DoWeryfikacji, Odznaka } from "@/components/ui/Odznaka";
+import { OfertyDodatkowe } from "@/components/oferty/OfertyDodatkowe";
+import { SlotReklamowy } from "@/components/reklamy/SlotReklamowy";
 import { Ikona } from "@/components/ui/Ikona";
 import { kw } from "@/lib/format";
+import { ZdarzenieSciezki } from "@/components/ZdarzenieSciezki";
 
 export const metadata: Metadata = { title: "Wynik doboru", robots: { index: false } };
 
 type SP = Record<string, string | string[] | undefined>;
 
-const ofertyDodatkowe = [
-  { warunek: (k: string) => k.startsWith("pompa"), tytul: "Fotowoltaika do pompy ciepła", opis: "Własny prąd obniża koszt ogrzewania pompą." },
-  { warunek: (k: string) => k === "kociol-pellet", tytul: "Pellet w abonamencie", opis: "Dostawy pelletu przed sezonem, bez szukania." },
-  { warunek: (_k: string, ocieplenie?: string) => ocieplenie === "brak", tytul: "Termomodernizacja", opis: "Ocieplenie zmniejsza potrzebną moc i rachunki." },
-];
 
 export default async function Wynik({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -34,6 +32,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
 
   return (
     <Kontener className="pt-6 md:pt-10 lg:pb-4">
+      <ZdarzenieSciezki etap="WYNIK" kategoria={rekomendowana} wojewodztwo={lok?.wojewodztwo ?? null} />
       <div className="grid gap-5 lg:grid-cols-[1fr_440px] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-6">
         <div className="space-y-5 lg:col-start-1 lg:row-start-1">
           <section className="rounded-[24px] bg-granat p-6 text-biel md:p-8">
@@ -159,17 +158,9 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
             </form>
           )}
 
-          <section className="karta p-5">
-            <p className="mb-3 text-sm font-semibold">Oferty dodatkowe</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {ofertyDodatkowe.filter((o) => o.warunek(wybrana, dane.ocieplenie)).map((o) => (
-                <div key={o.tytul} className="rounded-2xl border border-ramka p-4">
-                  <Partner /><p className="mt-2 font-semibold">{o.tytul}</p><p className="text-sm text-pomocniczy">{o.opis}</p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-3 text-xs text-pomocniczy">Oferty partnerów nie wpływają na dobór ani ocenę urządzeń.</p>
-          </section>
+          {/* Oferty dodatkowe (15f) i slot partnera (15g): osobne bloki po wyniku – nie wpływają na dobór, wycenę ani rekomendację. */}
+          <OfertyDodatkowe kategoria={wybrana} ocieplenie={dane.ocieplenie ?? null} kod={dane.kodPocztowy ?? ""} />
+          <SlotReklamowy slot="wynik-partner" kontekst={{ kategoria: wybrana, wojewodztwo: lok?.wojewodztwo ?? null }} />
         </div>
 
       </div>

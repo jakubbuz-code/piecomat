@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { marka } from "@/config/marka";
+import { UstawieniaCookies } from "@/components/BannerCookies";
 
 export function Stopka() {
   return (
@@ -27,6 +28,7 @@ export function Stopka() {
             <li><Link href="/logowanie" className="hover:text-biel">Logowanie do panelu</Link></li>
             <li><Link href="/polityka-prywatnosci" className="hover:text-biel">Polityka prywatności</Link></li>
             <li><Link href="/regulamin" className="hover:text-biel">Regulamin</Link></li>
+            <li><UstawieniaCookies /></li>
           </ul>
         </div>
       </div>

@@ -35,7 +35,13 @@ describe("raport zapytań", () => {
     expect(zakresDat(undefined, undefined, t)).toMatchObject({ odS: "2026-11-06", doS: "2026-12-05" });
     const z = zakresDat("2026-12-10", "2026-12-01", t);
     expect([z.odS, z.doS]).toEqual(["2026-12-01", "2026-12-10"]);
-    expect(z.doWyl.toISOString()).toBe("2026-12-11T00:00:00.000Z");
+    // Granice dni w czasie polskim (zima UTC+1): 01.12 00:00 = 30.11 23:00Z, koniec 10.12 = 10.12 23:00Z.
+    expect(z.od.toISOString()).toBe("2026-11-30T23:00:00.000Z");
+    expect(z.doWyl.toISOString()).toBe("2026-12-10T23:00:00.000Z");
     expect(zakresDat("zle", "2026-13-40", t).doS).toBe("2026-12-05");
+  });
+  it("zakres dat: „dziś” wg czasu polskiego, także tuż po północy i latem", () => {
+    expect(zakresDat(undefined, undefined, new Date("2026-12-05T23:30:00Z")).doS).toBe("2026-12-06");
+    expect(zakresDat("2026-07-01", "2026-07-01").od.toISOString()).toBe("2026-06-30T22:00:00.000Z");
   });
 });

@@ -4,6 +4,7 @@
  */
 import { DaneRegulyDotacji, etykietyPoziomow, poziomy } from "./reguly";
 import { TrescRegulyAntysmogowej, paliwa } from "@/lib/antysmog/reguly";
+import { polnocWarszawy } from "@/lib/strefaCzasowa";
 
 type Pola = Record<string, string>;
 export type Wynik<T> = { ok: true; wartosc: T } | { ok: false; blad: string };
@@ -26,11 +27,8 @@ export function dataZPola(tekst: string | undefined, etykieta: string): Wynik<Da
   const t = (tekst ?? "").trim();
   if (t === "") return { ok: true, wartosc: null };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return { ok: false, blad: `${etykieta}: niepoprawna data.` };
-  const utc = new Date(`${t}T00:00:00Z`);
-  // Odrzucamy nieistniejące dni (np. 2027-02-31), które Date przesunąłby na następny miesiąc.
-  if (Number.isNaN(utc.getTime()) || utc.toISOString().slice(0, 10) !== t) return { ok: false, blad: `${etykieta}: niepoprawna data.` };
-  const naStrefe = (tz: string) => new Date(utc.toLocaleString("en-US", { timeZone: tz })).getTime();
-  return { ok: true, wartosc: new Date(utc.getTime() - (naStrefe("Europe/Warsaw") - naStrefe("UTC"))) };
+  const d = polnocWarszawy(t);
+  return d ? { ok: true, wartosc: d } : { ok: false, blad: `${etykieta}: niepoprawna data.` };
 }
 
 export function okresZPol(p: Pola): Wynik<{ obowiazujeOd: Date | null; obowiazujeDo: Date | null }> {

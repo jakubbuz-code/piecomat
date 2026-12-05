@@ -13,7 +13,7 @@ const t = (f: FormData, k: string) => { const v = f.get(k); return typeof v === 
 
 export async function zapiszProdukt(slug: string, _: StanFormularza | undefined, f: FormData): Promise<StanFormularza> {
   const sesja = await wymagajRoli("admin", "nadzor");
-  const p = await db().produkt.findUnique({ where: { slug }, include: { kategoria: { include: { atrybuty: true } }, wymaganiaKominowe: true, ceny: { orderBy: { obowiazujeOd: "desc" }, take: 1 } } });
+  const p = await db().produkt.findUnique({ where: { slug }, include: { kategoria: { include: { atrybuty: true } }, wymaganiaKominowe: true, ceny: { where: { hurtowniaId: null }, orderBy: { obowiazujeOd: "desc" }, take: 1 } } });
   if (!p) return { bledy: { _: "Nie znaleziono produktu." } };
 
   const w = schematProduktu.safeParse(Object.fromEntries(["klasa", "moc", "mocMin", "mocMax", "gwarancja", "wymaganiaGwarancji", "listaZum", "ekoprojekt", "wymaga3Faz", "opis", "zalety", "wady", "sourceUrl", "cena", "zrodloCeny"].map((k) => [k, t(f, k)])));
@@ -55,7 +55,7 @@ export async function zapiszProdukt(slug: string, _: StanFormularza | undefined,
       await tx.wymaganieKominowe.update({ where: { id: wk.id }, data: { wartosc: wk.wartosc, poziom: wk.poziom, sourceUrl: wk.sourceUrl, stronaDokumentu: wk.strona == null ? null : Math.round(wk.strona), dataZrodla: wk.data, status: "DO_WERYFIKACJI" } });
     }
     if (d.cena != null && d.cena !== ostatniaCena) {
-      await tx.cena.create({ data: { produktId: p.id, sprzedazBrutto: d.cena, zrodlo: d.zrodloCeny } }); // historia cen
+      await tx.cena.create({ data: { produktId: p.id, sprzedazBrutto: d.cena, zrodlo: d.zrodloCeny, autor: sesja.email } }); // historia cen (źródło 2: cena z panelu)
     }
     await tx.logAudytu.create({ data: { akcja: "produkt.zapis", obiekt: "Produkt", obiektId: p.id, zmiany: { kto: sesja.email, przed, po: { klasa: d.klasa, moc: d.moc, listaZum: d.listaZum, sourceUrl: d.sourceUrl, atrybuty, cena: d.cena } } as Prisma.InputJsonValue } });
   });

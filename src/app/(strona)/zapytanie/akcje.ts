@@ -17,6 +17,7 @@ import { wyslijKodSms } from "@/lib/antyspam/sms";
 import { normalizujTelefon } from "@/lib/leady/przyjmij";
 import { wspolczynnikiDoboru } from "@/lib/silnik/serwer";
 import { potwierdzKlientowi } from "@/lib/zapytania/potwierdzenie";
+import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 
 export interface StanZapytania {
   bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
@@ -89,6 +90,7 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
   }
   // Duplikat: bez linku do zdjęć (numer telefonu nie dowodzi, że to ta sama osoba).
   if (w.rodzaj === "duplikat") redirect(`/zapytanie/dziekujemy?numer=${w.numer}&duplikat=1`);
+  await zapiszZdarzenie("ZAPYTANIE", { kategoria: parametry.kat || null, wojewodztwo: lok?.wojewodztwo ?? null });
   const t = await potwierdzKlientowi(w.zapytanie);
   redirect(`/zapytanie/dziekujemy?numer=${w.zapytanie.numer}&t=${t}`);
 }

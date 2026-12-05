@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { kanalCrmMock, kanalEmailMock, kanalWebhook } from "@/lib/leady/kanaly";
 import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import type { Zaleznosci } from "@/lib/leady/przyjmij";
-import { rekomendowanyInstalator } from "@/lib/demo/operacje";
+import { kolejkaZBazy } from "@/lib/przydzialy/serwer";
 import { odszyfruj } from "@/lib/sekrety";
 import type { Kanal } from "@/lib/leady/typy";
 import { rozpocznijPrzydzial } from "@/lib/czasReakcji/serwer";
@@ -21,7 +21,7 @@ export function zaleznosciProdukcyjne(): Zaleznosci {
   const crm = kanalCrmMock();
   return {
     magazyn: magazynPrisma(),
-    przydziel: (woj, powiat, kat) => (woj && powiat ? rekomendowanyInstalator(woj, powiat, kat ?? undefined)?.id ?? null : null),
+    przydziel: async (woj, powiat, kat) => (await kolejkaZBazy(woj, powiat, kat))[0] ?? null,
     kanalyDla: async (inst) => [
       { kanal: crm, cel: "piecomat" },
       inst ? { kanal: await kanalInstalatora(inst), cel: inst } : { kanal: kanalEmailMock("nadzor", "Do ręcznego przydziału"), cel: "nadzor" },

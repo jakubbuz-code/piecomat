@@ -108,6 +108,7 @@ model Wojewodztwo {
   id      String  @id // kod TERYT
   nazwa   String
   powiaty Powiat[]
+  przydzialy Przydzial[]
 }
 
 model Powiat {
@@ -340,8 +341,11 @@ model Przydzial {
   instalatorId  String
   instalator    Instalator @relation(fields: [instalatorId], references: [id])
   wojewodztwoId String
-  powiatId      String? // powiat nadpisuje województwo
+  wojewodztwo   Wojewodztwo @relation(fields: [wojewodztwoId], references: [id])
+  powiatId      String? // nazwa powiatu (do czasu importu TERYT); powiat nadpisuje województwo
   kolejnosc     Int        @default(0)
+
+  @@index([wojewodztwoId])
 }
 
 model PolaczenieCrm {

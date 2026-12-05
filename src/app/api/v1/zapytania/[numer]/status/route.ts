@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { bazaDostepna, db } from "@/lib/db";
+import { bazaDostepna } from "@/lib/db";
+import { zmienStatus } from "@/lib/zapytania/obsluga";
 import { instalatorZKlucza } from "@/lib/api/autoryzacja";
 
 export const dynamic = "force-dynamic";
@@ -24,14 +25,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ numer:
   if (!w.success) return NextResponse.json({ blad: "niepoprawne dane", dozwoloneStatusy: STATUSY.map((s) => s.toLowerCase()) }, { status: 422 });
   if (w.data.status === "ODRZUCONE" && !w.data.powod) return NextResponse.json({ blad: "odrzucenie wymaga powodu" }, { status: 422 });
 
-  const z = await db().zapytanie.findUnique({ where: { numer } });
-  // Instalator widzi wyłącznie swoje zapytania – cudze i nieistniejące dają ten sam 404.
-  if (!z || z.instalatorId !== instalatorId) return NextResponse.json({ blad: "nie znaleziono" }, { status: 404 });
-
-  const przed = z.status;
-  await db().$transaction([
-    db().zapytanie.update({ where: { id: z.id }, data: { status: w.data.status } }),
-    db().logAudytu.create({ data: { akcja: "zapytanie.status.api", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto: `api:${instalatorId}`, przed, po: w.data.status, powod: w.data.powod ?? null } } }),
-  ]);
-  return NextResponse.json({ numer, status: w.data.status.toLowerCase(), poprzedni: przed.toLowerCase() });
+  const w2 = await zmienStatus(instalatorId, numer, w.data.status, `api:${instalatorId}`, w.data.powod);
+  if (!w2.ok) {
+    const nieMa = w2.blad === "Nie znaleziono zapytania.";
+    return NextResponse.json({ blad: nieMa ? "nie znaleziono" : w2.blad }, { status: nieMa ? 404 : 409 });
+  }
+  return NextResponse.json({ numer, status: w.data.status.toLowerCase(), poprzedni: w2.poprzedni!.toLowerCase() });
 }

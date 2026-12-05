@@ -21,6 +21,7 @@ export default async function UkladNadzoru({ children }: { children: React.React
     { href: "/panel/dotacje", etykieta: "Dotacje i antysmog" },
     { href: "/panel/instalatorzy", etykieta: "Instalatorzy" },
     { href: "/panel/przydzialy", etykieta: "Przydziały" },
+    { href: "/panel/zgloszenia", etykieta: "Zgłoszenia niepoprawnych" },
     { href: "/panel/crm", etykieta: "Łączniki CRM" },
     { href: "/panel/moduly", etykieta: "Moduły i przełączniki" },
     { href: "/panel/kampanie", etykieta: "Kampanie i partnerzy" },

@@ -10,6 +10,8 @@ import { zapytanie, etykietaStatusu, instalator } from "@/lib/demo/operacje";
 import { kategoria } from "@/lib/demo/katalog";
 import { zbudujZestaw, etykietaKlasy } from "@/lib/zestawy";
 import { kwota, kw, dataGodzina, wartosc } from "@/lib/format";
+import { bazaDostepna } from "@/lib/db";
+import { SzczegolyZBazy } from "@/components/panel/instalator/ZBazy";
 
 const powody = ["Poza obszarem działania", "Brak mocy przerobowych", "Kategoria poza ofertą", "Klient niedostępny", "Zapytanie niepoprawne", "Inny powód"];
 const statusyRecznie = [["kontakt", "Kontakt z klientem"], ["ogledziny", "Oględziny"], ["oferta", "Oferta wysłana"], ["montaz", "Montaż"], ["wygrana", "Wygrana"], ["przegrana", "Przegrana"]];
@@ -18,6 +20,7 @@ export default async function SzczegolyZapytania({ params }: { params: Promise<{
   const { id } = await params;
   const sesja = await pobierzSesje();
   const instId = sesja?.instalatorId ?? "i1";
+  if (id.startsWith("PCM-") && bazaDostepna()) return <SzczegolyZBazy instalatorId={instId} numer={id} />;
   const z = zapytanie(id);
   if (!z || z.instalatorId !== instId) notFound();
 

@@ -6,11 +6,13 @@ import { Prisma } from "@/generated/prisma/client";
 import { wymagajRoli } from "@/lib/sesja";
 import { bazaDostepna, db } from "@/lib/db";
 import { kategorie } from "@/lib/demo/katalog";
-import { normalizujGmine } from "@/lib/antysmog/reguly";
+import { normalizujGmine, parsujTresc } from "@/lib/antysmog/reguly";
 import { okresZPol, polaZFormData, trescZFormularza } from "@/lib/dotacje/formularz";
 import type { StanCennika } from "@/components/panel/cenniki/FormularzStawek";
 
 const GMINA = /^[\p{L} .-]{2,80}$/u;
+const takieSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const czas = (d: Date | null) => d?.getTime() ?? null;
 
 /**
  * Dodanie reguły antysmogowej (nowa grupa) albo edycja (nowa wersja w tej samej grupie – historia zostaje).
@@ -32,6 +34,10 @@ export async function zapiszReguleAntysmogowa(_: StanCennika, f: FormData): Prom
       if (grupa) {
         const ostatnia = await tx.regulaAntysmogowa.findFirst({ where: { grupa }, orderBy: { wersja: "desc" } });
         if (!ostatnia) return { blad: "Nie znaleziono reguły – odśwież stronę." };
+        if (takieSame(parsujTresc(ostatnia.tresc), tresc.wartosc)
+          && czas(ostatnia.obowiazujeOd) === czas(okres.wartosc.obowiazujeOd) && czas(ostatnia.obowiazujeDo) === czas(okres.wartosc.obowiazujeDo)) {
+          return { ok: "Brak zmian do zapisania.", bezZmian: true };
+        }
         ({ wojewodztwoId, gmina } = ostatnia);
         wersja = ostatnia.wersja + 1;
       } else {
@@ -54,10 +60,11 @@ export async function zapiszReguleAntysmogowa(_: StanCennika, f: FormData): Prom
           zmiany: { kto: s.email, grupa: nowa.grupa, wersja, wojewodztwoId, gmina, obowiazujeOd: okres.wartosc.obowiazujeOd?.toISOString() ?? null, obowiazujeDo: okres.wartosc.obowiazujeDo?.toISOString() ?? null, tresc: tresc.wartosc } as Prisma.InputJsonValue,
         },
       });
-      return { ok: grupa ? `Zapisano wersję ${wersja}.` : "Dodano regułę." };
+      return { ok: grupa ? `Zapisano wersję ${wersja}.` : "Dodano regułę.", bezZmian: false };
     });
-    if (zapis.ok) revalidatePath("/panel/przepisy");
-    return zapis;
+    if ("blad" in zapis) return { blad: zapis.blad };
+    if (!zapis.bezZmian) revalidatePath("/panel/przepisy");
+    return { ok: zapis.ok };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { blad: "Ktoś właśnie zapisał tę regułę – odśwież stronę i spróbuj ponownie." };
     throw e;

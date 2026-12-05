@@ -2,13 +2,13 @@ import "server-only";
 import { dobierz } from "@/lib/dobor";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { kategoria as kat } from "@/lib/demo/katalog";
-import { daneZParametrow, dochodZParametrow, klasaZParametru, kominZParametru } from "@/lib/parametry";
+import { daneZParametrow, klasaZParametru, kominZParametru } from "@/lib/parametry";
 import { zbudujZestaw } from "@/lib/zestawy";
 import { rekomendowanyInstalator } from "@/lib/demo/operacje";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
-import { dozwoloneWRegionie, type WynikPrzepisow } from "@/lib/antysmog/reguly";
+import { dozwoloneWRegionie, niedozwolone, type WynikPrzepisow } from "@/lib/antysmog/reguly";
 
 type SP = Record<string, string | string[] | undefined>;
 
@@ -35,16 +35,17 @@ export async function wycenaZParametrow(sp: SP) {
 
   const klasa = klasaZParametru(sp);
   const komin = kominZParametru(sp);
-  const { dochodNaOsobe, gospodarstwo } = dochodZParametrow(sp);
   const inst = lok ? rekomendowanyInstalator(woj, powiat, wybrana) : null;
   const stawki = await stawkiDoWyceny(lok ? woj : null, inst?.id);
+  // Dochodu nie czytamy z adresu: szacunek z dochodem liczy przeglądarka (SzacunekDotacjiDoboru).
   const zestaw = zbudujZestaw({
     kategoria: wybrana, mocKw: wynik.mocKw, klasa, woj, powiat, komin, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa, stawki,
-    regulaDotacji, data: teraz, dochodNaOsobe, gospodarstwo,
+    regulaDotacji, data: teraz,
+    dozwolony: (p) => !niedozwolone(dozwoloneWRegionie({ kategoria: p.kategoria, ekoprojekt: p.ekoprojekt }, przepisy, lok ? woj : null, lok?.gmina, teraz)),
   });
   // Przepisy dla konkretnego urządzenia (np. wymóg ekoprojektu), a bez zestawu – dla kategorii.
   const przepisyWybranej = zestaw
     ? dozwoloneWRegionie({ kategoria: wybrana, ekoprojekt: zestaw.produkt.ekoprojekt }, przepisy, lok ? woj : null, lok?.gmina, teraz)
     : dozwoloneWRegionie({ kategoria: wybrana }, przepisy, lok ? woj : null, lok?.gmina, teraz);
-  return { dane, wynik, lok, wybrana, rekomendowana, klasa, komin, woj, powiat, inst, zestaw, przepisyKategorii, przepisyWybranej, dochodNaOsobe, gospodarstwo };
+  return { dane, wynik, lok, wybrana, rekomendowana, klasa, komin, woj, powiat, inst, zestaw, przepisyKategorii, przepisyWybranej, regulaDotacji };
 }

@@ -84,4 +84,28 @@ describe("historia wersji", () => {
     expect(regulaDlaRegionu([stara, nowa], "testowe", null, DZIS)?.tresc.opis).toBe("nowa");
     expect(regulaDlaRegionu([stara, nowa], "testowe", null, d("2026-01-01"))?.tresc.opis).toBe("stara");
   });
+
+  it("remis daty „od” między grupami: obowiązuje reguła zapisana później (utworzono)", () => {
+    const od = d("2026-10-01");
+    const wczesniej = r({ wersja: 5, obowiazujeOd: od, utworzono: d("2026-10-02T10:00:00Z"), tresc: { opis: "wcześniej" } });
+    const pozniej = r({ wersja: 1, obowiazujeOd: od, utworzono: d("2026-10-03T10:00:00Z"), tresc: { opis: "później" } });
+    expect(regulaDlaRegionu([wczesniej, pozniej], "testowe", null, DZIS)?.tresc.opis).toBe("później");
+    expect(regulaDlaRegionu([pozniej, wczesniej], "testowe", null, DZIS)?.tresc.opis).toBe("później");
+  });
 });
+
+describe("wyjątki gminne z pustą treścią", () => {
+  it("gminna reguła bez treści jest pomijana – obowiązuje wojewódzka", () => {
+    const woj = r({ tresc: { zakazanePaliwa: ["pellet"] } });
+    const pustaGmina = r({ gmina: "testowo" });
+    expect(regulaDlaRegionu([woj, pustaGmina], "testowe", "Testowo", DZIS)).toBe(woj);
+    expect(dozwoloneWRegionie({ kategoria: "kociol-pellet" }, [woj, pustaGmina], "testowe", "Testowo", DZIS).status).toBe("niedozwolone");
+  });
+
+  it("pusta nowsza gminna nie przesłania starszej uzupełnionej gminnej", () => {
+    const gminaStara = r({ gmina: "testowo", obowiazujeOd: d("2020-01-01"), tresc: { opis: "gmina" } });
+    const gminaPusta = r({ gmina: "testowo", obowiazujeOd: d("2026-01-01") });
+    expect(regulaDlaRegionu([gminaStara, gminaPusta, r({ tresc: { opis: "woj" } })], "testowe", "testowo", DZIS)?.tresc.opis).toBe("gmina");
+  });
+});
+

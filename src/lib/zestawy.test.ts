@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { zbudujZestaw, regulaDla } from "@/lib/zestawy";
+import { OSTRZEZENIE_NIEDOZWOLONY, trzyWersje, wybierzUrzadzenie, zbudujZestaw, regulaDla } from "@/lib/zestawy";
 import { DaneRegulyDotacji, type RegulaDotacjiWiersz } from "@/lib/dotacje/reguly";
 import { produkty } from "@/lib/demo/katalog";
 import type { WierszStawki } from "@/lib/cenniki/wybor";
@@ -71,5 +71,24 @@ describe("zestawy", () => {
     const g = zbudujZestaw({ ...args, kategoria: "kociol-gazowy", mocKw: 10, komin: "z_wkladem", dochodNaOsobe: 250, gospodarstwo: "wieloosobowe" })!;
     expect(g.dotacja).toBeNull();
     expect(g.szacunekDotacji.status).toBe("niekwalifikowane");
+  });
+  it("przepisy regionu: preferuje urządzenie dozwolone, niedozwolone tylko bez alternatywy – z ostrzeżeniem", () => {
+    const args = { kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia" as const, woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem" as const, stawki };
+    // Bez filtra: najmniejsza wystarczająca moc.
+    expect(wybierzUrzadzenie("kociol-pellet", 14, "srednia")?.slug).toBe("demotherm-pellet-16");
+    // Filtr wyklucza najmniejszy – wybieramy dozwolony, bez ostrzeżenia.
+    const tylko25 = (p: { slug: string }) => p.slug !== "demotherm-pellet-16";
+    const z = zbudujZestaw({ ...args, dozwolony: tylko25 })!;
+    expect(z.produkt.slug).toBe("demotherm-pellet-25");
+    expect(z.niedozwolonyWRegionie).toBe(false);
+    expect(z.doWeryfikacji).not.toContain(OSTRZEZENIE_NIEDOZWOLONY);
+    // Nic nie jest dozwolone – pokazujemy najlepsze dopasowanie, ale z ostrzeżeniem.
+    const n = zbudujZestaw({ ...args, dozwolony: () => false })!;
+    expect(n.produkt.slug).toBe("demotherm-pellet-16");
+    expect(n.niedozwolonyWRegionie).toBe(true);
+    expect(n.doWeryfikacji).toContain(OSTRZEZENIE_NIEDOZWOLONY);
+    // trzyWersje przekazuje filtr do każdej wersji.
+    const w = trzyWersje({ ...args, dozwolony: tylko25 });
+    expect(w.find((x) => x.klasa === "srednia")?.zestaw?.produkt.slug).toBe("demotherm-pellet-25");
   });
 });

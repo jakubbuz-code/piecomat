@@ -48,4 +48,18 @@ describe("formularze reguł", () => {
     expect(w.ok && w.wartosc).toMatchObject({ zakazaneKategorie: ["kociol-pellet"], zakazanePaliwa: ["drewno"], wymagaEkoprojektu: true });
     expect(trescZFormularza({ zrodloUrl: "ftp://x" }, kat).ok).toBe(false);
   });
+  it("odrzuca nieistniejące daty (np. 31 lutego), przyjmuje 29 lutego w roku przestępnym", () => {
+    expect(dataZPola("2027-02-31", "Od").ok).toBe(false);
+    expect(dataZPola("2027-02-29", "Od").ok).toBe(false);
+    expect(dataZPola("2027-13-01", "Od").ok).toBe(false);
+    expect(dataZPola("2027-04-31", "Od").ok).toBe(false);
+    expect(dataZPola("2028-02-29", "Od").ok).toBe(true);
+    expect(okresZPol({ obowiazujeOd: "2027-02-31" })).toMatchObject({ ok: false });
+  });
+
+  it("progi malejące wraz z poziomem → czytelny błąd formularza", () => {
+    const w = daneRegulyZFormularza({ prog_najwyzszy_w: "500", prog_podstawowy_w: "400" }, []);
+    expect(w.ok).toBe(false);
+    if (!w.ok) expect(w.blad).toMatch(/Progi dochodowe .* muszą rosnąć/);
+  });
 });

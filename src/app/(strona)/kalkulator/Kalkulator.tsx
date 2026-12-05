@@ -9,7 +9,7 @@ import type { KluczPracy } from "@/lib/cenniki/pozycje";
 import type { PozycjaBom, StanKomina } from "@/lib/zestawy";
 import { etykietaKlasy } from "@/lib/zestawy";
 import type { Klasa, TakNie } from "@/lib/typy";
-import { etykietaDotacji, szacunekDotacji, type Gospodarstwo, type RegulaDotacjiWiersz } from "@/lib/dotacje/reguly";
+import { etykietaDotacji, parsujDochod, szacunekDotacji, type Gospodarstwo, type RegulaDotacjiWiersz } from "@/lib/dotacje/reguly";
 import type { StatusPrzepisow } from "@/lib/antysmog/reguly";
 
 export interface DaneKalkulatora {
@@ -89,10 +89,11 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
 
   const grupy = Array.from(new Set(linie.map((x) => x.grupa)));
   const kompletna = brakCen === 0;
-  const dochodLiczba = dochod.trim() === "" ? null : Number(dochod.replace(/\s/g, "").replace(",", "."));
+  const dochodLiczba = parsujDochod(dochod);
+  const dochodBledny = dochod.trim() !== "" && dochodLiczba == null;
   const dotacja = szacunekDotacji(dane.regulaDotacji, {
     kategoria: p.kategoria, data: new Date(), zMontazem: prace.montaz, listaZum: dane.listaZum,
-    dochodNaOsobe: dochodLiczba != null && Number.isFinite(dochodLiczba) && dochodLiczba >= 0 ? dochodLiczba : null, gospodarstwo: gosp,
+    dochodNaOsobe: dochodLiczba, gospodarstwo: gosp,
     koszt: kompletna ? suma : null,
   });
 
@@ -193,7 +194,8 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
           <div className="mt-2 grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="dochod" className="etykieta">Dochód na osobę (zł/mies.)</label>
-              <input id="dochod" className="pole" inputMode="decimal" value={dochod} onChange={(e) => setDochod(e.target.value)} placeholder="np. 2500" />
+              <input id="dochod" className="pole" inputMode="decimal" autoComplete="off" value={dochod} onChange={(e) => setDochod(e.target.value)} placeholder="np. 2500" aria-invalid={dochodBledny || undefined} aria-describedby={dochodBledny ? "dochod-blad" : undefined} />
+              {dochodBledny && <p id="dochod-blad" className="mt-1 text-sm font-semibold text-red-700" role="alert">Liczba do 1 000 000 zł, najwyżej 2 miejsca po przecinku.</p>}
             </div>
             <div>
               <label htmlFor="gosp" className="etykieta">Gospodarstwo</label>

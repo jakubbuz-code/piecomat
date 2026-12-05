@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DaneRegulyDotacji, parsujDaneReguly, poziomZDochodu, pustaRegula, regulaNaDzien, szacunekDotacji,
+  DaneRegulyDotacji, parsujDaneReguly, parsujDochod, poziomZDochodu, pustaRegula, regulaDlaKlienta, regulaNaDzien, szacunekDotacji,
   type DaneSzacunku, type RegulaDotacjiWiersz,
 } from "@/lib/dotacje/reguly";
 
@@ -48,13 +48,57 @@ describe("struktura reguły", () => {
 });
 
 describe("regulaNaDzien", () => {
-  it("wybiera najwyższą wersję obowiązującą w danym dniu", () => {
+  it("nowsza wersja zastępuje starsze dopiero od swojej daty „od”", () => {
     const r1 = regula({}, { wersja: 1 });
     const r2 = regula({}, { wersja: 2, obowiazujeOd: d("2027-01-01") });
-    const r3 = regula({}, { wersja: 3, obowiazujeDo: d("2026-01-01") });
-    expect(regulaNaDzien([r1, r2, r3], PRZED)?.wersja).toBe(1);
-    expect(regulaNaDzien([r1, r2, r3], d("2027-02-01"))?.wersja).toBe(2);
+    expect(regulaNaDzien([r1, r2], PRZED)?.wersja).toBe(1);
+    expect(regulaNaDzien([r2, r1], d("2027-02-01"))?.wersja).toBe(2);
     expect(regulaNaDzien([], PRZED)).toBeNull();
+  });
+
+  it("wygasła najnowsza wersja nie przywraca starszej", () => {
+    const r1 = regula({}, { wersja: 1 });
+    const r2 = regula({}, { wersja: 2, obowiazujeOd: d("2026-06-01"), obowiazujeDo: d("2026-11-01") });
+    expect(regulaNaDzien([r1, r2], d("2026-03-01"))?.wersja).toBe(1);
+    expect(regulaNaDzien([r1, r2], d("2026-07-01"))?.wersja).toBe(2);
+    expect(regulaNaDzien([r1, r2], PRZED)).toBeNull();
+    // Wersja bez daty „od” z datą końca w przeszłości – nic nie obowiązuje (nie wracamy do v1).
+    expect(regulaNaDzien([r1, regula({}, { wersja: 3, obowiazujeDo: d("2026-01-01") })], PRZED)).toBeNull();
+  });
+
+  it("wersja z wyższym numerem i wcześniejszą datą „od” zastępuje starszą z późniejszą datą", () => {
+    const r1 = regula({}, { wersja: 1, obowiazujeOd: d("2027-01-01") });
+    const r2 = regula({}, { wersja: 2, obowiazujeOd: d("2026-01-01") });
+    expect(regulaNaDzien([r1, r2], d("2027-02-01"))?.wersja).toBe(2);
+  });
+});
+
+describe("progi dochodowe", () => {
+  it("progi muszą rosnąć zgodnie z poziomami (komunikat po polsku)", () => {
+    const zle = DaneRegulyDotacji.safeParse({ progi: { najwyzszy: { maksDochodWieloosobowe: 300 }, podstawowy: { maksDochodWieloosobowe: 200 } } });
+    expect(zle.success).toBe(false);
+    expect(zle.error?.issues[0].message).toContain("muszą rosnąć");
+    const rowne = DaneRegulyDotacji.safeParse({ progi: { najwyzszy: { maksDochodJednoosobowe: 100 }, podwyzszony: { maksDochodJednoosobowe: 100 } } });
+    expect(rowne.success).toBe(false);
+    expect(DaneRegulyDotacji.safeParse({ progi: { najwyzszy: { maksDochodWieloosobowe: 100 }, podstawowy: { maksDochodWieloosobowe: 300 } } }).success).toBe(true);
+    expect(DaneRegulyDotacji.safeParse({}).success).toBe(true);
+  });
+});
+
+describe("parsujDochod", () => {
+  it("liczba nieujemna z najwyżej 2 miejscami po przecinku, do 1 000 000", () => {
+    expect(parsujDochod("2500")).toBe(2500);
+    expect(parsujDochod("2 500,50")).toBe(2500.5);
+    expect(parsujDochod("1000000")).toBe(1_000_000);
+    for (const zle of ["", "  ", "-1", "1e3", "12.345", "1000000.01", "0x10", "abc", "1,2,3", "Infinity"]) expect(parsujDochod(zle)).toBeNull();
+  });
+});
+
+describe("regulaDlaKlienta", () => {
+  it("przekazuje tylko dane potrzebne do szacunku", () => {
+    const r = regulaDlaKlienta({ ...regula({}, { wersja: 4, demo: true, obowiazujeOd: d("2026-01-01") }), zatwierdzil: "nadzor@example.com" });
+    expect(r).toEqual({ wersja: 4, dane: pustaRegula(), demo: true, obowiazujeOd: null, obowiazujeDo: null });
+    expect(regulaDlaKlienta(null)).toBeNull();
   });
 });
 
@@ -130,6 +174,15 @@ describe("szacunekDotacji", () => {
     expect(szacunekDotacji(r, dane({ dochodNaOsobe: 150, gospodarstwo: "wieloosobowe", koszt: 1000 }))).toMatchObject({ poziom: "podwyzszony", kwota: 700 });
     expect(szacunekDotacji(r, dane({ dochodNaOsobe: 150, gospodarstwo: "jednoosobowe", koszt: 10000 }))).toMatchObject({ poziom: "najwyzszy", kwota: 3000 });
     expect(szacunekDotacji(r, dane({ dochodNaOsobe: 50, gospodarstwo: "wieloosobowe", koszt: 500 }))).toMatchObject({ poziom: "najwyzszy", kwota: 500 });
+  });
+
+  it("brak kosztu przy ustawionej intensywności % → „do weryfikacji”, nie kwota maksymalna", () => {
+    const r = wypelniona("kociol-pellet");
+    const s = szacunekDotacji(r, dane({ poziom: "podstawowy" }));
+    expect(s).toMatchObject({ status: "do_weryfikacji", kwota: null, poziom: "podstawowy" });
+    expect(s.powod).toContain("koszt zestawu nieznany");
+    // Bez intensywności (tylko kwota maks.) – kwota maksymalna jest szacunkiem także bez kosztu.
+    expect(szacunekDotacji(r, dane({ poziom: "najwyzszy" }))).toMatchObject({ status: "szacunek", kwota: 3000 });
   });
 
   it("dochód powyżej wszystkich progów → niekwalifikowane", () => {

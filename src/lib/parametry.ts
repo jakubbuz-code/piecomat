@@ -28,10 +28,26 @@ export function daneZParametrow(sp: SP): DaneDomu {
 export const klasaZParametru = (sp: SP): Klasa => (["budzet", "srednia", "premium"].includes(s(sp, "wersja")) ? s(sp, "wersja") : "srednia") as Klasa;
 export const kominZParametru = (sp: SP): StanKomina => (["brak", "bez_wkladu", "z_wkladem"].includes(s(sp, "komin")) ? s(sp, "komin") : "nie_wiem") as StanKomina;
 
+/**
+ * Parametry, których nie przenosimy dalej (linki, PDF, /zapytanie, pola ukryte): dane o dochodzie gospodarstwa
+ * liczymy wyłącznie w przeglądarce klienta – nie trafiają do adresów, logów ani nagłówka Referer.
+ */
+export const PARAMETRY_PRYWATNE = ["dochod", "gosp"] as const;
+
+/** Parametry adresu bez danych prywatnych (do pól ukrytych formularzy i linków). */
+export function parametryPubliczne(sp: SP): Record<string, string> {
+  const wynik: Record<string, string> = {};
+  for (const [k, v] of Object.entries(sp)) {
+    if ((PARAMETRY_PRYWATNE as readonly string[]).includes(k)) continue;
+    if (typeof v === "string" && v) wynik[k] = v;
+  }
+  return wynik;
+}
+
 export function zParametrami(sp: SP, zmiany: Record<string, string>) {
   const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && v) q.set(k, v);
-  for (const [k, v] of Object.entries(zmiany)) q.set(k, v);
+  for (const [k, v] of Object.entries(parametryPubliczne(sp))) q.set(k, v);
+  for (const [k, v] of Object.entries(parametryPubliczne(zmiany))) q.set(k, v);
   return q.toString();
 }
 
@@ -40,14 +56,3 @@ export const etykietyDomu = {
   ogrzewanie: { grzejniki: "grzejniki", podlogowka: "podłogówka", mieszane: "grzejniki + podłogówka", nie_wiem: "rodzaj ogrzewania: nie wiem" },
   komin: { brak: "brak komina", bez_wkladu: "murowany bez wkładu", z_wkladem: "z wkładem", nie_wiem: "nie wiem" },
 };
-
-/** Dochód na osobę (zł/mies.) i rodzaj gospodarstwa z adresu – opcjonalne, do szacunku dotacji. */
-export function dochodZParametrow(sp: SP): { dochodNaOsobe: number | null; gospodarstwo: "jednoosobowe" | "wieloosobowe" | null } {
-  const surowy = s(sp, "dochod").replace(/\s/g, "").replace(",", ".");
-  const n = surowy === "" ? NaN : Number(surowy);
-  const g = s(sp, "gosp");
-  return {
-    dochodNaOsobe: Number.isFinite(n) && n >= 0 && n <= 1_000_000 ? n : null,
-    gospodarstwo: g === "jednoosobowe" || g === "wieloosobowe" ? g : null,
-  };
-}

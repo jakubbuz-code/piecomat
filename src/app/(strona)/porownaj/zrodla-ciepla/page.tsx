@@ -4,15 +4,15 @@ import { dobierz } from "@/lib/dobor";
 import { konfiguracja } from "@/lib/konfiguracja";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { produktyKategorii } from "@/lib/demo/katalog";
-import { daneZParametrow, dochodZParametrow, kominZParametru, zParametrami } from "@/lib/parametry";
+import { daneZParametrow, kominZParametru, parametryPubliczne, zParametrami } from "@/lib/parametry";
 import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 import { etykietaDotacji, szacunekDotacji } from "@/lib/dotacje/reguly";
 import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
-import { dozwoloneWRegionie } from "@/lib/antysmog/reguly";
+import { dozwoloneWRegionie, niedozwolone } from "@/lib/antysmog/reguly";
 import { zbudujZestaw, etykietaKlasy, type Zestaw } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { kwota, kw, DO_WERYFIKACJI } from "@/lib/format";
-import type { Klasa } from "@/lib/typy";
+import type { Klasa, Produkt } from "@/lib/typy";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji } from "@/components/ui/Odznaka";
 import { WykresKosztu, type SeriaWykresu } from "@/components/porownaj/WykresKosztu";
@@ -79,16 +79,17 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
   const temp = wynik.temperaturaZasilania === "W35" ? "W35" : "W55";
 
   // Parametry domu bez ustawień tej strony – do linków wychodzących.
-  const spDom: SP = Object.fromEntries(Object.entries(sp).filter(([k]) => !k.startsWith("cena_") && k !== "lata" && k !== "kat"));
+  const spDom: SP = Object.fromEntries(Object.entries(parametryPubliczne(sp)).filter(([k]) => !k.startsWith("cena_") && k !== "lata" && k !== "kat"));
   const bazaDomu = zParametrami(spDom, {});
 
   const teraz = new Date();
-  const { dochodNaOsobe, gospodarstwo } = dochodZParametrow(sp);
   const [stawki, regulaDotacji, regulyRegionu] = await Promise.all([stawkiDoWyceny(lok ? woj : null), regulaDotacjiNaDzien(teraz), regulyAntysmogowe(lok ? woj : null)]);
+  // Przepisy antysmogowe: w zestawie preferujemy urządzenia dozwolone w regionie.
+  const dozwolony = (p: Produkt) => !niedozwolone(dozwoloneWRegionie({ kategoria: p.kategoria, ekoprojekt: p.ekoprojekt }, regulyRegionu, lok ? woj : null, lok?.gmina, teraz));
   const wiersze = technologie.map((t) => {
     let zestaw: Zestaw | null = null;
     for (const klasa of klasy) {
-      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki, regulaDotacji, data: teraz, dochodNaOsobe, gospodarstwo });
+      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki, regulaDotacji, data: teraz, dozwolony });
       if (zestaw) break;
     }
     const wzor = zestaw?.produkt ?? produktyKategorii(t.kategoria).find((p) => typeof p.atrybuty[t.klucz === "pompa" ? (temp === "W35" ? "scop35" : "scop55") : "sprawnosc"] === "number") ?? null;
@@ -97,7 +98,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
     const sprawnosc = typeof surowa === "number" ? (t.klucz === "pompa" ? surowa : surowa / 100) : null;
     const rocznyKoszt = energiaCieplaKWh != null && sprawnosc ? (energiaCieplaKWh * ceny[t.cena]) / sprawnosc : null;
     const zakup = zestaw?.suma ?? null;
-    const szacunek = zestaw?.szacunekDotacji ?? szacunekDotacji(regulaDotacji, { kategoria: t.kategoria, data: teraz, zMontazem: true, dochodNaOsobe, gospodarstwo });
+    const szacunek = zestaw?.szacunekDotacji ?? szacunekDotacji(regulaDotacji, { kategoria: t.kategoria, data: teraz, zMontazem: true });
     const dotacja = szacunek.kwota;
     const przepisy = dozwoloneWRegionie({ kategoria: t.kategoria, ekoprojekt: zestaw?.produkt.ekoprojekt }, regulyRegionu, lok ? woj : null, lok?.gmina, teraz);
     return { t, zestaw, wzor, sprawnosc, rocznyKoszt, zakup, dotacja, szacunek, przepisy };
@@ -299,7 +300,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
             <li>Roczny koszt = energia cieplna × cena energii ÷ sprawność. Sprawność z karty urządzenia z zestawu: SCOP dla pompy ({temp === "W35" ? "przy 35°C" : "przy 55°C"}), sprawność w % dla kotłów.</li>
             <li>Ceny energii (zł/kWh): prąd {ceny.prad.toLocaleString("pl-PL")}, pellet {ceny.pellet.toLocaleString("pl-PL")}, drewno {ceny.drewno.toLocaleString("pl-PL")}, gaz {ceny.gaz.toLocaleString("pl-PL")}. Stałe w całym horyzoncie {horyzont} {horyzont === 1 ? "roku" : "lat"}.</li>
             <li>Koszt z montażem: najtańszy dostępny zestaw (kolejność wersji: budżet, średnia, premium) i cennik regionalny; bez cennika dla regionu: „wycena po kontakcie”.</li>
-            <li>Bez ciepłej wody użytkowej, serwisu, przeglądów i podatków. Dotacja: według reguł programu z panelu nadzoru (bez podanego dochodu – do weryfikacji); kotły gazowe nie są wspierane. Przepisy antysmogowe: według reguł dla województwa i gminy.</li>
+            <li>Bez ciepłej wody użytkowej, serwisu, przeglądów i podatków. Dotacja: według reguł programu z panelu nadzoru (bez dochodu – do weryfikacji; szacunek z dochodem policzysz w wyniku doboru); kotły gazowe nie są wspierane. Przepisy antysmogowe: według reguł dla województwa i gminy.</li>
             <li>Okres zwrotu = koszt z montażem ÷ roczna oszczędność względem obecnego paliwa ({obecnyRoczny != null ? `obecny koszt roczny ok. ${kwota(Math.round(obecnyRoczny))}` : "wymaga podania paliwa i rocznego zużycia"}).</li>
             {wynik.zalozenia.map((z) => <li key={z}>{z}</li>)}
           </ul>

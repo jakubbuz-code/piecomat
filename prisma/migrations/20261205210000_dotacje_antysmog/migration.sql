@@ -2,10 +2,14 @@
 -- AlterTable
 ALTER TABLE "RegulaAntysmogowa" ADD COLUMN     "demo" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN     "gmina" TEXT,
-ADD COLUMN     "grupa" TEXT NOT NULL,
+ADD COLUMN     "grupa" TEXT,
 ADD COLUMN     "utworzono" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 ADD COLUMN     "wersja" INTEGER NOT NULL DEFAULT 1,
 ADD COLUMN     "zmienil" TEXT;
+
+-- Istniejące wiersze: każda reguła staje się własną grupą wersji.
+UPDATE "RegulaAntysmogowa" SET "grupa" = "id" WHERE "grupa" IS NULL;
+ALTER TABLE "RegulaAntysmogowa" ALTER COLUMN "grupa" SET NOT NULL;
 
 -- AlterTable
 ALTER TABLE "RegulaDotacji" ADD COLUMN     "demo" BOOLEAN NOT NULL DEFAULT false,

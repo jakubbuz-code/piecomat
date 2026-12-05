@@ -5,7 +5,7 @@ import { kategorie } from "@/lib/demo/katalog";
 import { Uwaga } from "@/components/ui/Sekcja";
 import { Demo } from "@/components/ui/Odznaka";
 import { kwota } from "@/lib/format";
-import { etykietyPoziomow, szacunekDotacji, type RegulaDotacjiWiersz, type SzacunekDotacji } from "@/lib/dotacje/reguly";
+import { etykietyPoziomow, parsujDochod, szacunekDotacji, type RegulaDotacjiWiersz, type SzacunekDotacji } from "@/lib/dotacje/reguly";
 
 interface Wynik { zrodlo: string; szacunek: SzacunekDotacji | null }
 
@@ -17,10 +17,9 @@ export function KalkulatorDotacji({ regula }: { regula: RegulaDotacjiWiersz | nu
   function wyslij(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const surowy = String(f.get("dochod") ?? "").replace(/\s/g, "").replace(",", ".");
-    const dochod = Number(surowy);
+    const dochod = parsujDochod(String(f.get("dochod") ?? ""));
     const osoby = Number(f.get("osoby"));
-    if (surowy === "" || !Number.isFinite(dochod) || dochod < 0) { setBlad("Podaj dochód na osobę (może być przybliżony)."); setWynik(null); return; }
+    if (dochod == null) { setBlad("Podaj dochód na osobę (może być przybliżony): liczba do 1 000 000 zł, najwyżej 2 miejsca po przecinku."); setWynik(null); return; }
     if (!Number.isInteger(osoby) || osoby < 1 || osoby > 20) { setBlad("Podaj liczbę osób w gospodarstwie (od 1 do 20)."); setWynik(null); return; }
     setBlad("");
     const zrodlo = String(f.get("zrodlo") ?? "");

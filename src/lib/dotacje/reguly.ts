@@ -66,6 +66,24 @@ export const DaneRegulyDotacji = z.object({
   zestawBezMontazuKwalifikowany: z.boolean().default(false),
   inneWymagania: z.string().max(4000).nullable().default(null),
   zrodloUrl: z.url({ protocol: /^https?$/ }).max(500).nullable().default(null),
+}).superRefine((d, ctx) => {
+  // Progi muszą rosnąć zgodnie z poziomami: najwyższy poziom = najniższy próg dochodu (porównujemy wypełnione progi).
+  const kolejnosc = ["najwyzszy", "podwyzszony", "podstawowy"] as const;
+  for (const [pole, gosp] of [["maksDochodWieloosobowe", "wieloosobowe"], ["maksDochodJednoosobowe", "jednoosobowe"]] as const) {
+    let poprzedni: { poziom: (typeof kolejnosc)[number]; prog: number } | null = null;
+    for (const poz of kolejnosc) {
+      const prog = d.progi[poz][pole];
+      if (prog == null) continue;
+      if (poprzedni && prog <= poprzedni.prog) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["progi", poz, pole],
+          message: `Progi dochodowe (gospodarstwo ${gosp}) muszą rosnąć zgodnie z poziomami: próg poziomu ${etykietyPoziomow[poz]} musi być wyższy niż próg poziomu ${etykietyPoziomow[poprzedni.poziom]}.`,
+        });
+      }
+      poprzedni = { poziom: poz, prog };
+    }
+  }
 });
 export type DaneRegulyDotacji = z.infer<typeof DaneRegulyDotacji>;
 
@@ -88,14 +106,32 @@ export interface RegulaDotacjiWiersz {
   demo?: boolean;
 }
 
-/** Reguła obowiązująca w danym dniu: najwyższa wersja, której okres obejmuje datę (obowiazujeDo – wyłącznie). */
+/**
+ * Reguła obowiązująca w danym dniu. Wersja z wyższym numerem zastępuje wszystkie starsze od swojej daty „od”
+ * (brak daty „od” = od zawsze). Jeśli zastępująca wersja wygasła (obowiazujeDo – wyłącznie), nie wracamy do starszej:
+ * wynik to null („do weryfikacji”).
+ */
 export function regulaNaDzien(reguly: RegulaDotacjiWiersz[], data: Date): RegulaDotacjiWiersz | null {
   const t = data.getTime();
-  return (
-    reguly
-      .filter((r) => (r.obowiazujeOd == null || r.obowiazujeOd.getTime() <= t) && (r.obowiazujeDo == null || t < r.obowiazujeDo.getTime()))
-      .sort((a, b) => b.wersja - a.wersja)[0] ?? null
-  );
+  const r = reguly
+    .filter((x) => x.obowiazujeOd == null || x.obowiazujeOd.getTime() <= t)
+    .reduce<RegulaDotacjiWiersz | null>((a, x) => (a == null || x.wersja > a.wersja ? x : a), null);
+  if (!r) return null;
+  return r.obowiazujeDo != null && t >= r.obowiazujeDo.getTime() ? null : r;
+}
+
+/** Reguła do przekazania do komponentu w przeglądarce: tylko dane potrzebne do szacunku (bez notatek i autora). */
+export const regulaDlaKlienta = (r: RegulaDotacjiWiersz | null): RegulaDotacjiWiersz | null =>
+  r ? { wersja: r.wersja, dane: r.dane, demo: r.demo ?? false, obowiazujeOd: null, obowiazujeDo: null } : null;
+
+export const DOCHOD_MAX = 1_000_000;
+
+/** Dochód wpisany przez klienta (zł/mies.): liczba nieujemna, najwyżej 2 miejsca po przecinku, ≤ DOCHOD_MAX. Inaczej null. */
+export function parsujDochod(tekst: string | null | undefined): number | null {
+  const t = (tekst ?? "").replace(/[\s\u00a0]/g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n <= DOCHOD_MAX ? n : null;
 }
 
 /** Dzień w czasie polskim (RRRR-MM-DD) – daty programu liczymy według kalendarza w Polsce. */
@@ -187,6 +223,10 @@ export function szacunekDotacji(regula: RegulaDotacjiWiersz | null, d: DaneSzacu
   const k = r.kwoty[d.kategoria]?.[poziom];
   if (k?.kwotaMax == null) return wynik("do_weryfikacji", `kwota maksymalna (poziom ${etykietyPoziomow[poziom]}) ${DO_UZUPELNIENIA}`, regula, poziom);
 
+  // Intensywność liczy się od kosztu – bez kosztu nie podajemy kwoty maksymalnej jako szacunku.
+  if (k.procentKosztow != null && d.koszt == null) {
+    return wynik("do_weryfikacji", `koszt zestawu nieznany – dotacja zależy od kosztów (${k.procentKosztow}% kosztów kwalifikowanych)`, regula, poziom);
+  }
   let kwota = k.kwotaMax;
   if (d.koszt != null) {
     if (k.procentKosztow != null) kwota = Math.min(kwota, (d.koszt * k.procentKosztow) / 100);

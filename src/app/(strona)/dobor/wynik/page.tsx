@@ -3,9 +3,11 @@ import Link from "next/link";
 import { KATEGORIE_WYNIKU, wycenaZParametrow } from "@/lib/wycenaZParametrow";
 import { kategorie } from "@/lib/demo/katalog";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
-import { etykietyDomu, zParametrami } from "@/lib/parametry";
+import { etykietyDomu, parametryPubliczne, zParametrami } from "@/lib/parametry";
+import { regulaDlaKlienta } from "@/lib/dotacje/reguly";
 import { etykietaKlasy } from "@/lib/zestawy";
 import { KartaZestawu } from "@/components/KartaZestawu";
+import { SzacunekDotacjiDoboru } from "@/components/SzacunekDotacjiDoboru";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, Odznaka, Partner } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
@@ -22,7 +24,7 @@ const ofertyDodatkowe = [
 
 export default async function Wynik({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const { dane, wynik, lok, wybrana, rekomendowana, klasa, komin, inst, zestaw, przepisyKategorii, przepisyWybranej, dochodNaOsobe, gospodarstwo } = await wycenaZParametrow(sp);
+  const { dane, wynik, lok, wybrana, rekomendowana, klasa, komin, inst, zestaw, przepisyKategorii, przepisyWybranej, regulaDotacji } = await wycenaZParametrow(sp);
   const kategorieA = kategorie.filter((k) => (KATEGORIE_WYNIKU as readonly string[]).includes(k.slug));
   const niedozwolona = przepisyWybranej.status === "niedozwolone";
   const paliwoStale = !wybrana.startsWith("pompa");
@@ -102,25 +104,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
           <a href={`/api/wycena/pdf?${zParametrami(sp, { kat: wybrana, wersja: klasa })}`} className="przycisk-drugi w-full" download>
             <Ikona nazwa="dokument" className="h-5 w-5" /> Pobierz wycenę (PDF)
           </a>
-          <form className="karta space-y-3 p-5" method="get" aria-label="Szacunek dotacji">
-            {Object.entries(sp).filter(([k, v]) => k !== "dochod" && k !== "gosp" && typeof v === "string").map(([k, v]) => <input key={k} type="hidden" name={k} value={v as string} />)}
-            <p className="text-sm font-semibold">Policz szacunek dotacji Czyste Powietrze</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="dochod" className="etykieta">Dochód na osobę (zł/mies.)</label>
-                <input id="dochod" name="dochod" inputMode="decimal" className="pole" defaultValue={dochodNaOsobe ?? ""} placeholder="np. 2500" />
-              </div>
-              <div>
-                <label htmlFor="gosp" className="etykieta">Gospodarstwo</label>
-                <select id="gosp" name="gosp" className="pole" defaultValue={gospodarstwo ?? "wieloosobowe"}>
-                  <option value="wieloosobowe">wieloosobowe</option>
-                  <option value="jednoosobowe">jednoosobowe</option>
-                </select>
-              </div>
-            </div>
-            <button type="submit" className="przycisk-drugi w-full">Przelicz dotację</button>
-            <p className="text-xs text-pomocniczy">Kwotę pokażemy tylko wtedy, gdy reguły programu są uzupełnione z dokumentów NFOŚiGW. Decyzję podejmuje fundusz.</p>
-          </form>
+          <SzacunekDotacjiDoboru regula={regulaDlaKlienta(regulaDotacji)} kategoria={zestaw?.produkt.kategoria ?? wybrana} listaZum={zestaw?.produkt.listaZum} koszt={zestaw?.suma ?? null} />
           <div className="karta p-5 md:p-6">
             <p className="text-xs font-semibold tracking-wide text-pomocniczy uppercase">Rekomendowany instalator dla Twojego powiatu</p>
             {inst ? (
@@ -154,7 +138,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
 
           {paliwoStale && (
             <form className="karta flex flex-wrap items-end gap-3 p-5" method="get">
-              {Object.entries(sp).filter(([k, v]) => k !== "komin" && typeof v === "string").map(([k, v]) => <input key={k} type="hidden" name={k} value={v as string} />)}
+              {Object.entries(parametryPubliczne(sp)).filter(([k]) => k !== "komin").map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
               <div className="min-w-56 flex-1">
                 <label htmlFor="komin" className="etykieta">Jaki masz komin?</label>
                 <select id="komin" name="komin" defaultValue={komin} className="pole">

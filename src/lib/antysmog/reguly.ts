@@ -89,14 +89,19 @@ export function obecneWersje(wiersze: WierszRegulyAntysmogowej[]): WierszRegulyA
 const obejmuje = (w: WierszRegulyAntysmogowej, t: number) =>
   (w.obowiazujeOd == null || w.obowiazujeOd.getTime() <= t) && (w.obowiazujeDo == null || t < w.obowiazujeDo.getTime());
 
-/** Reguła obowiązująca w danym dniu dla regionu: najpierw wyjątek gminny, potem województwo. */
+/** Reguła obowiązująca w danym dniu dla regionu: najpierw (uzupełniony) wyjątek gminny, potem województwo. */
 export function regulaDlaRegionu(wiersze: WierszRegulyAntysmogowej[], woj: string, gmina: string | null | undefined, data: Date): WierszRegulyAntysmogowej | null {
   const t = data.getTime();
   const g = normalizujGmine(gmina);
   const wWoj = obecneWersje(wiersze).filter((w) => w.woj === woj && obejmuje(w, t));
+  const odT = (w: WierszRegulyAntysmogowej) => w.obowiazujeOd?.getTime() ?? -Infinity;
+  const utwT = (w: WierszRegulyAntysmogowej) => w.utworzono?.getTime() ?? -Infinity;
+  // Najpóźniejsza data „od”; remis – reguła zapisana później (utworzono malejąco). Wersje różnych grup są nieporównywalne.
   const najnowsza = (lista: WierszRegulyAntysmogowej[]) =>
-    lista.sort((a, b) => (b.obowiazujeOd?.getTime() ?? -Infinity) - (a.obowiazujeOd?.getTime() ?? -Infinity) || b.wersja - a.wersja)[0] ?? null;
-  return (g ? najnowsza(wWoj.filter((w) => normalizujGmine(w.gmina) === g)) : null) ?? najnowsza(wWoj.filter((w) => w.gmina == null));
+    [...lista].sort((a, b) => odT(b) - odT(a) || utwT(b) - utwT(a) || b.wersja - a.wersja)[0] ?? null;
+  // Wyjątek gminny z pustą (nieuzupełnioną) treścią pomijamy – obowiązuje wtedy reguła wojewódzka.
+  const gminne = g ? wWoj.filter((w) => normalizujGmine(w.gmina) === g && !trescPusta(w.tresc)) : [];
+  return najnowsza(gminne) ?? najnowsza(wWoj.filter((w) => w.gmina == null));
 }
 
 export interface UrzadzenieDoSprawdzenia {

@@ -27,7 +27,8 @@ export function dataZPola(tekst: string | undefined, etykieta: string): Wynik<Da
   if (t === "") return { ok: true, wartosc: null };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return { ok: false, blad: `${etykieta}: niepoprawna data.` };
   const utc = new Date(`${t}T00:00:00Z`);
-  if (Number.isNaN(utc.getTime())) return { ok: false, blad: `${etykieta}: niepoprawna data.` };
+  // Odrzucamy nieistniejące dni (np. 2027-02-31), które Date przesunąłby na następny miesiąc.
+  if (Number.isNaN(utc.getTime()) || utc.toISOString().slice(0, 10) !== t) return { ok: false, blad: `${etykieta}: niepoprawna data.` };
   const naStrefe = (tz: string) => new Date(utc.toLocaleString("en-US", { timeZone: tz })).getTime();
   return { ok: true, wartosc: new Date(utc.getTime() - (naStrefe("Europe/Warsaw") - naStrefe("UTC"))) };
 }
@@ -78,7 +79,11 @@ export function daneRegulyZFormularza(p: Pola, kategorie: { slug: string; nazwa:
     inneWymagania: tekstLubNull(p.inneWymagania),
     zrodloUrl: tekstLubNull(p.zrodloUrl),
   });
-  if (!w.success) return { ok: false, blad: w.error.issues.some((i) => i.path.includes("zrodloUrl")) ? "Źródło: podaj pełny adres http(s)://… albo zostaw puste." : "Niepoprawne dane reguły – sprawdź pola." };
+  if (!w.success) {
+    const progi = w.error.issues.find((i) => i.path[0] === "progi" && i.code === "custom");
+    if (progi) return { ok: false, blad: progi.message };
+    return { ok: false, blad: w.error.issues.some((i) => i.path.includes("zrodloUrl")) ? "Źródło: podaj pełny adres http(s)://… albo zostaw puste." : "Niepoprawne dane reguły – sprawdź pola." };
+  }
   return { ok: true, wartosc: w.data };
 }
 

@@ -23,6 +23,9 @@ const sciezki: Record<string, string> = {
   menu: "M4 7h16M4 12h16M4 17h16",
   zdjecie: "M4 6h16v12H4zM8 13l3-3 5 5M15 10h.01",
   ostrzezenie: "M12 3 2 20h20zM12 10v4M12 17h.01",
+  tarcza: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+  komin: "M7 21V10h10v11M5 10h14M9 10V6h6v4M4 21h16",
+  klodka: "M6 11h12v10H6zM9 11V7a3 3 0 0 1 5.8-1M12 15v2",
   info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 8h.01",
 };
 

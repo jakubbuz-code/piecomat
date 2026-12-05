@@ -106,6 +106,8 @@ export interface ParametryFinansowania {
   partner: string; okresyMies: number[]; kwotaMinGrosze: number | null; kwotaMaxGrosze: number | null;
   /** Rata z przykładu reprezentatywnego partnera (sformatowana) – Piecomat sam nie liczy rat. */
   rataPrzykladu: string; kwotaPrzykladu: string; okresPrzykladu: number | null;
+  /** Obowiązująca treść zgody (z panelu, {partner} = nazwa partnera). */
+  trescZgody: string;
 }
 
 /** Zapytanie o finansowanie. Bez własnego wyliczenia raty: ratę dla wybranej kwoty i okresu podaje partner. */
@@ -128,7 +130,7 @@ export function Finansowanie({ token, p }: { token: string; p: ParametryFinansow
         Rata dla wybranej kwoty i okresu: <strong>{RATA_DO_WERYFIKACJI}</strong>
         <span className="block text-xs text-pomocniczy">Przykład reprezentatywny partnera ({p.partner}): rata {p.rataPrzykladu}{p.okresPrzykladu != null ? ` przy kwocie ${p.kwotaPrzykladu} na ${p.okresPrzykladu} mies.` : ""}. Nie jest to oferta – decyzję i warunki podaje partner.</span>
       </p>
-      <Zgoda nazwa="zgodaFinansowanie">Zgadzam się na przekazanie moich danych (imię, telefon, e-mail, numer zapytania, kwota i okres) partnerowi finansowemu {p.partner} w celu przygotowania oferty finansowania.</Zgoda>
+      <Zgoda nazwa="zgodaFinansowanie">{p.trescZgody.replaceAll("{partner}", p.partner)}</Zgoda>
       <button className="przycisk" disabled={trwa}>{trwa ? "Wysyłam…" : "Wyślij zapytanie do partnera"}</button>
       <Komunikat s={s} />
     </form>

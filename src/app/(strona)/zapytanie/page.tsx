@@ -8,6 +8,8 @@ import { zMontazemOd, etykietaKlasy } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { kwota } from "@/lib/format";
 import { FormularzZapytania } from "./Formularz";
+import { aktualneTresci } from "@/lib/zgody/serwer";
+import { ZGODY_ZAPYTANIA } from "./zgody";
 import { schematyDoDoboru } from "@/lib/silnik/serwer";
 
 export const metadata: Metadata = { title: "Zapytanie o wycenę", robots: { index: false } };
@@ -24,13 +26,14 @@ export default async function Zapytanie({ searchParams }: { searchParams: Promis
   const katalog = await pobierzKatalog();
   const p = katalog.produkt(pierwszy(sp.produkt));
   const lok = await lokalizacja(kod);
+  const tresci = await aktualneTresci([...ZGODY_ZAPYTANIA]);
   const odKwoty = p && lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru(), katalog) : null;
 
   return (
     <>
       <NaglowekStrony nadtytul="Zapytanie" tytul="Zamów wycenę od instalatora" opis="Pięć pól i zgody. Instalator z Twojego regionu sprawdzi konfigurację i przygotuje wiążącą ofertę." />
       <Kontener className="grid gap-6 pb-10 lg:grid-cols-[1fr_380px]">
-        <FormularzZapytania ukryte={ukryte} kod={kod} />
+        <FormularzZapytania ukryte={ukryte} kod={kod} tresci={Object.fromEntries(Object.entries(tresci).map(([k, v]) => [k, { wersja: v.wersja, tresc: v.tresc }]))} />
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           {p ? (
             <div className="karta p-5">

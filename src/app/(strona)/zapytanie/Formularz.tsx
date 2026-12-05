@@ -4,7 +4,9 @@ import { useActionState, useState } from "react";
 import { Zgoda } from "@/components/formularze/Zgoda";
 import { wyslijZapytanie } from "./akcje";
 
-export function FormularzZapytania({ ukryte, kod }: { ukryte: Record<string, string>; kod: string }) {
+export type TresciZgod = Record<string, { wersja: number; tresc: string | null }>;
+
+export function FormularzZapytania({ ukryte, kod, tresci }: { ukryte: Record<string, string>; kod: string; tresci: TresciZgod }) {
   const [stan, akcja, trwa] = useActionState(wyslijZapytanie, undefined);
   // Znacznik czasu otwarcia formularza (sygnał antyspamowy: boty wysyłają w ułamku sekundy).
   const [t0] = useState(() => Date.now());
@@ -55,10 +57,11 @@ export function FormularzZapytania({ ukryte, kod }: { ukryte: Record<string, str
       </div>
       <fieldset className="space-y-3 border-t border-ramka pt-4">
         <legend className="mb-1 text-sm font-semibold">Zgody (domyślnie niezaznaczone)</legend>
-        <Zgoda nazwa="zgodaTelefon" wymagana blad={b.zgodaTelefon}>Zgadzam się na kontakt telefoniczny w sprawie mojego zapytania.</Zgoda>
-        <Zgoda nazwa="zgodaInstalatorzy" wymagana blad={b.zgodaInstalatorzy}>Zgadzam się na przekazanie mojego zapytania instalatorom zarejestrowanym na platformie z mojego regionu.</Zgoda>
-        <Zgoda nazwa="zgodaMarketing">Chcę otrzymywać informacje handlowe e-mailem.</Zgoda>
-        <Zgoda nazwa="zgodaPrzeglady">Chcę dostawać przypomnienia o przeglądach urządzenia.</Zgoda>
+        {Object.entries(tresci).map(([r, t]) => <input key={r} type="hidden" name={`wersja_${r}`} value={t.wersja} />)}
+        <Zgoda nazwa="zgodaTelefon" wymagana blad={b.zgodaTelefon}>{tresci.kontakt_telefoniczny?.tresc}</Zgoda>
+        <Zgoda nazwa="zgodaInstalatorzy" wymagana blad={b.zgodaInstalatorzy}>{tresci.przekazanie_instalatorom?.tresc}</Zgoda>
+        <Zgoda nazwa="zgodaMarketing">{tresci.marketing_email?.tresc}</Zgoda>
+        <Zgoda nazwa="zgodaPrzeglady">{tresci.przypomnienia_przeglady?.tresc}</Zgoda>
       </fieldset>
       <button className="przycisk w-full" disabled={trwa}>{trwa ? "Wysyłanie…" : "Wyślij zapytanie"}</button>
       <p className="text-xs text-pomocniczy">Administratorem danych jest Piecomat. Szczegóły w polityce prywatności. Wersja pokazowa: zapytanie nie jest zapisywane ani przekazywane.</p>

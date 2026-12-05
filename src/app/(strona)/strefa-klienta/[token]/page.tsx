@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { aktualneTresci } from "@/lib/zgody/serwer";
 import Link from "next/link";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
 import { DoWeryfikacji, Odznaka } from "@/components/ui/Odznaka";
@@ -41,6 +42,7 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
   if (token === "demo") return <StrefaDemo />;
   const id = bazaDostepna() ? await zapytanieStrefy(token) : null;
   const d = id ? await daneStrefy(id) : null;
+  const zgodaFin = (await aktualneTresci(["przekazanie_partnerowi_finansowemu"])).przekazanie_partnerowi_finansowemu?.tresc ?? "";
   if (!d) {
     return (
       <>
@@ -174,7 +176,7 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
           {d.finansowanie && (
             <section className="karta p-5 md:p-6" id="finansowanie">
               <h2 className="text-lg">Finansowanie części niepokrytej dotacją</h2>
-              <Finansowanie token={token} p={{ partner: fin.partner, okresyMies: fin.okresyMies, kwotaMinGrosze: fin.kwotaMinGrosze, kwotaMaxGrosze: fin.kwotaMaxGrosze, rataPrzykladu: rataZPrzykladu(przyk), kwotaPrzykladu: zlote(przyk.kwotaKredytuGrosze), okresPrzykladu: przyk.okresMies }} />
+              <Finansowanie token={token} p={{ partner: fin.partner, okresyMies: fin.okresyMies, kwotaMinGrosze: fin.kwotaMinGrosze, kwotaMaxGrosze: fin.kwotaMaxGrosze, rataPrzykladu: rataZPrzykladu(przyk), kwotaPrzykladu: zlote(przyk.kwotaKredytuGrosze), okresPrzykladu: przyk.okresMies, trescZgody: zgodaFin }} />
               <p className="mt-4 rounded-xl border border-ramka p-3 text-xs text-pomocniczy">
                 <strong>Przykład reprezentatywny</strong> (dane partnera {fin.partner}, stan na {przyk.dataWyliczenia}): RRSO {przyk.rrsoProc}%, całkowita kwota kredytu {zlote(przyk.kwotaKredytuGrosze)},
                 {" "}oprocentowanie {przyk.oprocentowanieProc}%, prowizja {zlote(przyk.prowizjaGrosze)}, całkowity koszt kredytu {zlote(przyk.calkowityKosztGrosze)},

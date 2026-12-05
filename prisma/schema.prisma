@@ -648,6 +648,7 @@ model Instalator {
   instalacje          Instalacja[]
   opinie              Opinia[]
   zapytaniaSerwisowe  ZapytanieSerwisowe[]
+  akceptacjeUmowy     AkceptacjaUmowy[]
 }
 
 model ObszarDzialania {
@@ -1392,4 +1393,40 @@ model ZdarzenieSciezki {
   kiedy       DateTime    @default(now())
 
   @@index([etap, kiedy])
+}
+
+// ───────── Treści prawne: zgody i umowa instalatora (sekcja 17) ─────────
+
+/**
+ * Wersjonowana treść prawna: zgoda (rodzaj = klucz zgody, np. „kontakt_telefoniczny”) albo umowa instalatora
+ * („umowa_instalatora”). Nowa treść = nowa wersja (bez nadpisywania). Obowiązuje najwyższa wersja z obowiazujeOd ≤ teraz.
+ * Log zgód (Zgoda.wersjaTresci) wskazuje wersję widzianą przez klienta.
+ */
+model TrescPrawna {
+  id           String             @id @default(cuid())
+  rodzaj       String
+  wersja       Int
+  tytul        String
+  tresc        String
+  obowiazujeOd DateTime           @default(now())
+  autor        String?
+  utworzono    DateTime           @default(now())
+  akceptacje   AkceptacjaUmowy[]
+
+  @@unique([rodzaj, wersja])
+}
+
+/** Log akceptacji umowy z Piecomatem przez instalatora: wersja, kto, kiedy, IP. */
+model AkceptacjaUmowy {
+  id           String      @id @default(cuid())
+  trescId      String
+  tresc        TrescPrawna @relation(fields: [trescId], references: [id])
+  instalatorId String
+  instalator   Instalator  @relation(fields: [instalatorId], references: [id])
+  uzytkownik   String? // e-mail konta, które zaakceptowało
+  ip           String?
+  kiedy        DateTime    @default(now())
+
+  @@unique([trescId, instalatorId])
+  @@index([instalatorId])
 }

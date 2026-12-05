@@ -1,4 +1,5 @@
 import "server-only";
+import { aktualneTresci } from "@/lib/zgody/serwer";
 import { db } from "@/lib/db";
 import { wczytajModul } from "@/lib/moduly/serwer";
 import { naGrosze } from "@/lib/portfel/ustawienia";
@@ -33,7 +34,7 @@ export async function zlozWniosekFinansowania(zapytanieId: string, d: { kwota: s
   }
   const ostatni = await db().wniosekFinansowania.count({ where: { zapytanieId, utworzono: { gte: new Date(Date.now() - 86_400_000) } } });
   if (ostatni >= 3) return { ok: false, blad: "Wysłano już wnioski – poczekaj na kontakt partnera." };
-  await db().zgoda.create({ data: { zapytanieId, rodzaj: ZGODA_FINANSOWANIE, wersjaTresci: 1, udzielona: true, ip, formularz: "strefa-klienta" } });
+  await db().zgoda.create({ data: { zapytanieId, rodzaj: ZGODA_FINANSOWANIE, wersjaTresci: (await aktualneTresci([ZGODA_FINANSOWANIE]))[ZGODA_FINANSOWANIE]?.wersja ?? 1, udzielona: true, ip, formularz: "strefa-klienta" } });
   let odp: Awaited<ReturnType<PartnerFinansowy["przekaz"]>>;
   try {
     odp = await partner.przekaz({ numerZapytania: z0.numer, imie: z0.imie, telefon: z0.telefon, email: z0.email, kwotaGrosze: kwota, okresMies: okres });

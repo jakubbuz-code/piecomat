@@ -1,4 +1,5 @@
 import "server-only";
+import { aktualneTresci } from "@/lib/zgody/serwer";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import type { StatusSerwisu } from "@/generated/prisma/enums";
@@ -147,8 +148,9 @@ export async function potwierdzPrzeglad(zapytanieId: string): Promise<Wynik> {
 export async function ustawPrzypomnienia(zapytanieId: string, wlacz: boolean, ip: string | null): Promise<Wynik> {
   const z0 = await db().zapytanie.findUnique({ where: { id: zapytanieId }, include: { instalacja: true } });
   if (!z0 || z0.zanonimizowano) return { ok: false, blad: "Nie znaleziono zapytania." };
+  const wersjaTresci = (await aktualneTresci([ZGODA_PRZEGLADY]))[ZGODA_PRZEGLADY]?.wersja ?? 1;
   await db().$transaction(async (tx) => {
-    await tx.zgoda.create({ data: { zapytanieId, rodzaj: ZGODA_PRZEGLADY, wersjaTresci: 1, udzielona: wlacz, ip, formularz: "strefa-klienta" } });
+    await tx.zgoda.create({ data: { zapytanieId, rodzaj: ZGODA_PRZEGLADY, wersjaTresci, udzielona: wlacz, ip, formularz: "strefa-klienta" } });
     if (z0.instalacja) await tx.instalacja.update({ where: { id: z0.instalacja.id }, data: { przypomnieniaWylaczone: wlacz ? null : new Date() } });
     await tx.logAudytu.create({ data: { akcja: wlacz ? "przeglady.przypomnienia.wlaczone" : "przeglady.przypomnienia.wylaczone", obiekt: "Zapytanie", obiektId: zapytanieId, zmiany: { kto: "klient" } } });
   });

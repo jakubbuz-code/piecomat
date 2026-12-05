@@ -39,6 +39,7 @@ export default async function UkladNadzoru({ children }: { children: React.React
     { href: "/panel/opinie", etykieta: "Opinie (moderacja)" },
     { href: "/panel/finansowanie", etykieta: "Finansowanie" },
     { href: "/panel/rodo", etykieta: "RODO" },
+    { href: "/panel/tresci-prawne", etykieta: "Treści zgód i umowa" },
     { href: "/panel/centralka", etykieta: "Centralka (połączenia)" },
     { href: "/panel/kampanie", etykieta: "Kampanie reklamowe" },
     { href: "/panel/oferty", etykieta: "Oferty dodatkowe" },

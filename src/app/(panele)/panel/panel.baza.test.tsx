@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("@/lib/sesja", () => ({ pobierzSesje: async () => null }));
 
 const wlaczone = !!process.env.DATABASE_URL && process.env.POMIN_TESTY_BAZY !== "1";
 
@@ -28,5 +29,11 @@ describe.runIf(wlaczone)("panel nadzoru – ekrany z bazy", () => {
   it("kody pocztowe i regiony", async () => {
     const { default: Strona } = await import("./regiony/page");
     expect(renderToStaticMarkup(await Strona())).toContain("Import pliku kodów");
+  });
+  it("treści zgód i umowa (podgląd bez roli admina)", async () => {
+    const { default: Strona } = await import("./tresci-prawne/page");
+    const html = renderToStaticMarkup(await Strona());
+    expect(html).toContain("Treści zgód i umowa instalatora");
+    expect(html).toContain("Nowe wersje publikuje administrator");
   });
 });

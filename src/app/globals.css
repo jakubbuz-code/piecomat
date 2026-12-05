@@ -1,0 +1,66 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+/* Tokeny marki (sekcja 1a). Wartości muszą być zgodne z src/config/marka.ts */
+@theme {
+  --color-granat: #172033;
+  --color-plomien: #f97316;
+  --color-zar: #c2410c;
+  --color-zar-ciemny: #9a3412;
+  --color-biel: #fff8f2;
+  --color-dotacja: #15803d;
+  --color-popiol: #e2e8f0;
+  --color-pomocniczy: #475569;
+  --color-ramka: #f1e4d8;
+
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --font-naglowek: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+
+  --radius-karta: 20px;
+  --radius-przycisk: 12px;
+}
+
+html {
+  color: var(--color-granat);
+  background: var(--color-biel);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-naglowek);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-granat);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-plomien);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .karta {
+    @apply rounded-karta border border-ramka bg-white;
+  }
+  .przycisk {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-przycisk bg-zar px-5 font-semibold text-white transition-colors hover:bg-zar-ciemny;
+  }
+  .przycisk-drugi {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-przycisk border border-granat/20 bg-white px-5 font-semibold text-granat transition-colors hover:border-granat/40;
+  }
+  .pole {
+    @apply min-h-12 w-full rounded-przycisk border border-popiol bg-white px-4 text-granat placeholder:text-pomocniczy/70 focus:border-zar focus:outline-none;
+  }
+  .etykieta {
+    @apply mb-1.5 block text-sm font-semibold text-granat;
+  }
+  .link {
+    @apply font-semibold text-zar underline-offset-4 hover:underline;
+  }
+}

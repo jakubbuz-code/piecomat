@@ -1,0 +1,397 @@
+// Model danych Piecomat – wersja podstawowa (faza A).
+// Zasada nadrzędna: brak danych = null + status DO_WERYFIKACJI. Żadnych wartości z pamięci.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Rola {
+  ADMIN
+  NADZOR
+  INSTALATOR
+}
+
+enum StatusWeryfikacji {
+  DO_WERYFIKACJI
+  ZWERYFIKOWANE
+  ODRZUCONE
+}
+
+enum PoziomKategorii {
+  A // pełny dobór i wycena
+  B // ankieta i wycena po kontakcie
+}
+
+enum KlasaSprzetu {
+  PREMIUM
+  SREDNIA
+  BUDZET
+}
+
+enum TakNieNieznane {
+  TAK
+  NIE
+  NIEZNANE
+}
+
+enum StatusLicencji {
+  ZIELONY
+  ZOLTY
+  CZERWONY
+}
+
+enum PoziomWymogu {
+  MUSI
+  POWINNO
+  NIE_DOTYCZY
+  DO_WERYFIKACJI
+}
+
+enum StatusZapytania {
+  NOWE
+  DO_RECZNEGO_PRZYDZIALU
+  PRZYDZIELONE
+  PRZYJETE
+  ODRZUCONE
+  KONTAKT
+  OGLEDZINY
+  OFERTA
+  MONTAZ
+  WYGRANA
+  PRZEGRANA
+  WYGASLE
+}
+
+enum StatusDostarczenia {
+  W_KOLEJCE
+  DOSTARCZONE
+  BLAD
+  PONAWIANE
+  MAIL_AWARYJNY
+}
+
+// ───────── Użytkownicy i role ─────────
+
+model Uzytkownik {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  imie         String?
+  rola         Rola
+  hasloHash    String?
+  totpSekret   String? // 2FA dla nadzoru i admina (zaszyfrowany)
+  instalatorId String?
+  instalator   Instalator? @relation(fields: [instalatorId], references: [id])
+  utworzono    DateTime    @default(now())
+  logAudytu    LogAudytu[]
+}
+
+model LogAudytu {
+  id           String      @id @default(cuid())
+  uzytkownikId String?
+  uzytkownik   Uzytkownik? @relation(fields: [uzytkownikId], references: [id])
+  akcja        String
+  obiekt       String
+  obiektId     String?
+  zmiany       Json?
+  kiedy        DateTime    @default(now())
+}
+
+// ───────── Regiony (TERYT) ─────────
+
+model Wojewodztwo {
+  id      String  @id // kod TERYT
+  nazwa   String
+  powiaty Powiat[]
+}
+
+model Powiat {
+  id            String      @id // kod TERYT
+  nazwa         String
+  wojewodztwoId String
+  wojewodztwo   Wojewodztwo @relation(fields: [wojewodztwoId], references: [id])
+  gminy         Gmina[]
+}
+
+model Gmina {
+  id             String  @id // kod TERYT
+  nazwa          String
+  powiatId       String
+  powiat         Powiat  @relation(fields: [powiatId], references: [id])
+  strefaKlimatyczna Int? // do uzupełnienia z normy – null = do weryfikacji
+}
+
+model KodPocztowy {
+  kod     String @id // np. 00-001
+  gminaId String
+}
+
+// ───────── Katalog ─────────
+
+model Kategoria {
+  id                 String               @id @default(cuid())
+  slug               String               @unique
+  nazwa              String
+  rodzicId           String?
+  rodzic             Kategoria?           @relation("Drzewo", fields: [rodzicId], references: [id])
+  dzieci             Kategoria[]          @relation("Drzewo")
+  poziom             PoziomKategorii      @default(B)
+  sprzedazBezMontazu Boolean              @default(false)
+  kolejnosc          Int                  @default(0)
+  atrybuty           DefinicjaAtrybutu[]
+  produkty           Produkt[]
+}
+
+model DefinicjaAtrybutu {
+  id          String    @id @default(cuid())
+  kategoriaId String
+  kategoria   Kategoria @relation(fields: [kategoriaId], references: [id])
+  klucz       String
+  etykieta    String
+  jednostka   String?
+  typ         String // liczba | tekst | tak_nie | lista
+  opcje       Json?
+  porownywalny Boolean  @default(true)
+  kierunek    String? // "wiecej_lepiej" | "mniej_lepiej" – do wyróżniania różnic
+
+  @@unique([kategoriaId, klucz])
+}
+
+model Producent {
+  id              String         @id @default(cuid())
+  nazwa           String         @unique
+  strona          String?
+  licencjaZdjec   StatusLicencji @default(CZERWONY)
+  licencjaSchematow StatusLicencji @default(CZERWONY)
+  notatkaZgody    String?
+  produkty        Produkt[]
+}
+
+model Produkt {
+  id               String            @id @default(cuid())
+  producentId      String
+  producent        Producent         @relation(fields: [producentId], references: [id])
+  kategoriaId      String
+  kategoria        Kategoria         @relation(fields: [kategoriaId], references: [id])
+  model            String
+  slug             String            @unique
+  jestOsprzetem    Boolean           @default(false)
+  klasa            KlasaSprzetu?
+  mocNominalnaKw   Decimal?
+  mocMinKw         Decimal?
+  mocMaxKw         Decimal?
+  gwarancjaLata    Int?
+  wymaganiaGwarancji String?
+  wymiary          String?
+  wagaKg           Decimal?
+  zasilanie        String?
+  wymaga3Faz       TakNieNieznane    @default(NIEZNANE)
+  klasaEnergetyczna String?
+  ekoprojekt       TakNieNieznane    @default(NIEZNANE)
+  listaZum         TakNieNieznane    @default(NIEZNANE)
+  listaZumSprawdzono DateTime?
+  atrybuty         Json? // wartości wg DefinicjaAtrybutu, walidowane w aplikacji
+  opis             String?
+  zalety           String[]
+  wady             String[]
+  sourceUrl        String?
+  status           StatusWeryfikacji @default(DO_WERYFIKACJI)
+  zweryfikowano    DateTime?
+  zweryfikowal     String?
+  demo             Boolean           @default(false)
+  dokumenty        Dokument[]
+  ceny             Cena[]
+  grafiki          Grafika[]
+  wymaganiaKominowe WymaganieKominowe[]
+}
+
+model Dokument {
+  id        String   @id @default(cuid())
+  produktId String
+  produkt   Produkt  @relation(fields: [produktId], references: [id])
+  rodzaj    String // karta_techniczna | dtr | schemat | deklaracja
+  nazwa     String
+  url       String
+  data      DateTime?
+  pobrano   DateTime?
+}
+
+model WymaganieKominowe {
+  id         String       @id @default(cuid())
+  produktId  String
+  produkt    Produkt      @relation(fields: [produktId], references: [id])
+  klucz      String // np. ciag_min_pa, wklad_kominowy, srednica_czopucha_mm
+  wartosc    String?
+  jednostka  String?
+  poziom     PoziomWymogu @default(DO_WERYFIKACJI)
+  sourceUrl  String?
+  stronaDokumentu Int?
+  dataZrodla DateTime?
+  status     StatusWeryfikacji @default(DO_WERYFIKACJI)
+}
+
+model Grafika {
+  id          String         @id @default(cuid())
+  produktId   String?
+  produkt     Produkt?       @relation(fields: [produktId], references: [id])
+  url         String
+  wlasciciel  String?
+  licencja    StatusLicencji @default(CZERWONY)
+  notatka     String?
+  data        DateTime       @default(now())
+}
+
+model Cena {
+  id         String   @id @default(cuid())
+  produktId  String
+  produkt    Produkt  @relation(fields: [produktId], references: [id])
+  zakupNetto Decimal?
+  sprzedazBrutto Decimal?
+  zrodlo     String // hurtownia:Hydro-Term | rynkowa+5% | reczna
+  obowiazujeOd DateTime @default(now())
+}
+
+// ───────── Cenniki prac ─────────
+
+model PozycjaPrac {
+  id       String @id @default(cuid())
+  klucz    String @unique
+  nazwa    String
+  jednostka String // szt | mb | kpl
+}
+
+model StawkaPrac {
+  id            String   @id @default(cuid())
+  pozycjaId     String
+  instalatorId  String? // null = cennik regionalny
+  wojewodztwoId String?
+  powiatId      String?
+  kwotaNetto    Decimal?
+  obowiazujeOd  DateTime @default(now())
+  zmienil       String?
+}
+
+// ───────── Reguły: dotacje, antysmog, współczynniki ─────────
+
+model RegulaDotacji {
+  id          String    @id @default(cuid())
+  wersja      Int
+  program     String    @default("Czyste Powietrze")
+  dane        Json // progi, poziomy, kwoty – puste do uzupełnienia z dokumentów NFOŚiGW
+  obowiazujeOd DateTime?
+  obowiazujeDo DateTime?
+  zatwierdzil String?
+}
+
+model RegulaAntysmogowa {
+  id            String    @id @default(cuid())
+  wojewodztwoId String
+  gminaId       String?
+  tresc         Json
+  obowiazujeOd  DateTime?
+  obowiazujeDo  DateTime?
+}
+
+model Konfiguracja {
+  klucz       String   @id // np. dobor.wskazniki_w_m2, dobor.prog_rozbieznosci
+  wartosc     Json
+  zatwierdzil String?
+  zmieniono   DateTime @updatedAt
+}
+
+// ───────── Instalatorzy i zapytania ─────────
+
+model Instalator {
+  id            String   @id @default(cuid())
+  nazwa         String
+  nip           String   @unique
+  aktywny       Boolean  @default(false)
+  wstrzymany    Boolean  @default(false)
+  kategorie     String[]
+  osobaKontaktowa String?
+  telefon       String?
+  email         String?
+  demo          Boolean  @default(false)
+  uzytkownicy   Uzytkownik[]
+  obszary       ObszarDzialania[]
+  przydzialy    Przydzial[]
+  polaczenia    PolaczenieCrm[]
+  zapytania     Zapytanie[]
+}
+
+model ObszarDzialania {
+  id            String     @id @default(cuid())
+  instalatorId  String
+  instalator    Instalator @relation(fields: [instalatorId], references: [id])
+  wojewodztwoId String
+  powiatId      String?
+}
+
+model Przydzial {
+  id            String     @id @default(cuid())
+  instalatorId  String
+  instalator    Instalator @relation(fields: [instalatorId], references: [id])
+  wojewodztwoId String
+  powiatId      String? // powiat nadpisuje województwo
+  kolejnosc     Int        @default(0)
+}
+
+model PolaczenieCrm {
+  id           String     @id @default(cuid())
+  instalatorId String?
+  instalator   Instalator? @relation(fields: [instalatorId], references: [id])
+  rodzaj       String // webhook | email | crm:<nazwa>
+  konfiguracja Json // URL, mapowanie pól; sekrety szyfrowane osobno
+  aktywne      Boolean    @default(true)
+}
+
+model Zapytanie {
+  id            String          @id @default(cuid())
+  numer         String          @unique
+  status        StatusZapytania @default(NOWE)
+  imie          String
+  telefon       String
+  email         String?
+  kodPocztowy   String
+  gminaId       String?
+  daneDomu      Json
+  wynikDoboru   Json?
+  zestaw        Json?
+  bom           Json?
+  wycena        Json?
+  zrodlo        Json? // UTM, gclid, strona wejścia
+  instalatorId  String?
+  instalator    Instalator?     @relation(fields: [instalatorId], references: [id])
+  demo          Boolean         @default(false)
+  utworzono     DateTime        @default(now())
+  zgody         Zgoda[]
+  dostarczenia  Dostarczenie[]
+}
+
+model Dostarczenie {
+  id          String             @id @default(cuid())
+  zapytanieId String
+  zapytanie   Zapytanie          @relation(fields: [zapytanieId], references: [id])
+  kanal       String
+  status      StatusDostarczenia @default(W_KOLEJCE)
+  proby       Int                @default(0)
+  kluczIdempotencji String       @unique
+  odpowiedz   String?
+  kiedy       DateTime           @default(now())
+}
+
+model Zgoda {
+  id          String    @id @default(cuid())
+  zapytanieId String
+  zapytanie   Zapytanie @relation(fields: [zapytanieId], references: [id])
+  rodzaj      String
+  wersjaTresci Int
+  udzielona   Boolean
+  ip          String?
+  formularz   String
+  kiedy       DateTime  @default(now())
+}

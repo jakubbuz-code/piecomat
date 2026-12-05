@@ -23,7 +23,7 @@ export async function przygotujPlik(plik: File, o: { dozwolone: TypPliku[]; maks
 
 /** Zapis sprawdzonego pliku na dysku poza public/ i wpis Plik ze statusem żółtym. */
 export async function zapiszSprawdzony(p: {
-  plik: PlikSprawdzony; rodzaj: "zdjecie" | "certyfikat" | "polisa_oc" | "kreacja"; zapytanieId?: string; instalatorId?: string; tx?: Prisma.TransactionClient;
+  plik: PlikSprawdzony; rodzaj: "zdjecie" | "certyfikat" | "polisa_oc" | "kreacja" | "dokument_wniosku"; zapytanieId?: string; instalatorId?: string; tx?: Prisma.TransactionClient;
 }): Promise<{ id: string }> {
   const { bajty } = p.plik;
   const klucz = await zapiszNaDysku(bajty);
@@ -53,6 +53,8 @@ export async function zapiszPlik(p: {
 
 /** Status Plik zapytania liczony do limitu: bez plików usuniętych (RODO). */
 export const PLIKI_LICZONE = { usunieto: null } as const;
+/** Zdjęcia zapytania (sekcja 11) – bez dokumentów wniosku o dotację, które mają własny limit. */
+export const ZDJECIA_LICZONE = { ...PLIKI_LICZONE, rodzaj: "zdjecie" } as const;
 
 const ktoZSesji = (s: Sesja) => ({ rola: s.rola, instalatorId: s.instalatorId });
 const zZapytaniem = { zapytanie: { select: { instalatorId: true, status: true } } } as const;

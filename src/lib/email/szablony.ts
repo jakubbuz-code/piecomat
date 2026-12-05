@@ -11,7 +11,7 @@ const stopka = `\n\n--\n${marka.nazwa} (${marka.domena})\n${marka.zastrzezenie}`
 export const bezpiecznyTemat = (t: string) => t.replace(/[\r\n\t\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 200);
 const linia = (v: string | null | undefined) => (v ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").slice(0, 500);
 
-export function potwierdzenieZapytania(d: { numer: string; imie: string; linkZdjec: string | null; godziny: { od: string; do: string; dni: string } }): TrescEmaila {
+export function potwierdzenieZapytania(d: { numer: string; imie: string; linkZdjec: string | null; linkStrefy?: string | null; godziny: { od: string; do: string; dni: string } }): TrescEmaila {
   return {
     szablon: "potwierdzenie_zapytania",
     temat: bezpiecznyTemat(`Mamy Twoje zapytanie ${d.numer}`),
@@ -22,7 +22,7 @@ dziękujemy za zapytanie w serwisie ${marka.nazwa}. Numer zapytania: ${d.numer}.
 Co dalej:
 - W godzinach pracy call center (${d.godziny.od}–${d.godziny.do}, ${d.godziny.dni}) zadzwonimy możliwie od razu. Poza godzinami oddzwonimy w najbliższym dniu roboczym.
 - Instalator z Twojego regionu sprawdzi konfigurację i przygotuje wiążącą ofertę. Pokazane kwoty są szacunkiem – wiążąca cena jest po weryfikacji instalatora.
-${d.linkZdjec ? `- Zdjęcia kotłowni, komina i tabliczki starego kotła przyspieszą weryfikację. Możesz je dosłać tutaj (link ważny 30 dni, nie przekazuj go innym):\n  ${d.linkZdjec}\n` : ""}
+${d.linkStrefy ? `- Status zapytania, dokumenty i dalsze kroki sprawdzisz w strefie klienta (bez hasła; link ważny 90 dni, nie przekazuj go innym):\n  ${d.linkStrefy}\n` : ""}${d.linkZdjec ? `- Zdjęcia kotłowni, komina i tabliczki starego kotła przyspieszą weryfikację. Możesz je dosłać tutaj (link ważny 30 dni, nie przekazuj go innym):\n  ${d.linkZdjec}\n` : ""}
 Jeśli to nie Ty wysłałeś zapytanie, zignoruj tę wiadomość albo odpisz – usuniemy dane.${stopka}`,
   };
 }
@@ -88,7 +88,8 @@ export const ZAMASKOWANY_TOKEN = "[ukryto]";
 export function maskujTokeny(tekst: string): string {
   return tekst
     .replace(/(\/konto\/aktywuj\/)[A-Za-z0-9_-]+/g, `$1${ZAMASKOWANY_TOKEN}`)
-    .replace(/(\/zdjecia\?(?:[^\s]*&)?t=)[A-Za-z0-9_.-]+/g, `$1${ZAMASKOWANY_TOKEN}`);
+    .replace(/(\/zdjecia\?(?:[^\s]*&)?t=)[A-Za-z0-9_.-]+/g, `$1${ZAMASKOWANY_TOKEN}`)
+    .replace(/(\/strefa-klienta\/)[A-Za-z0-9_.-]+/g, `$1${ZAMASKOWANY_TOKEN}`);
 }
 
 export function zgloszenieInstalatoraPrzyjete(d: { firma: string }): TrescEmaila {
@@ -126,5 +127,62 @@ ${d.dataAktualizacji ? `Data aktualizacji poradnika: ${d.dataAktualizacji}.` : "
 Poradnik ma charakter informacyjny. Decyzję o dofinansowaniu podejmuje fundusz.
 
 Adres e-mail wykorzystaliśmy tylko do wysłania poradnika. Jeśli wyraziłeś zgodę na wiadomości marketingowe, możesz ją w każdej chwili wycofać, odpisując na tę wiadomość.${stopka}`,
+  };
+}
+
+// ───────── Faza D: strefa klienta, przeglądy, opinie, wnioski ─────────
+
+const linkStrefyTekst = (link: string) => `${link}\n(link do strefy klienta – działa bez hasła, nie przekazuj go innym)`;
+
+export function nowyLinkStrefy(d: { numer: string; link: string; waznyDni: number }): TrescEmaila {
+  return {
+    szablon: "link_strefy",
+    temat: bezpiecznyTemat(`Link do strefy klienta – zapytanie ${d.numer}`),
+    tekst: `Dzień dobry,\n\nna prośbę wysłaną ze strony przesyłamy nowy link do strefy klienta dla zapytania ${d.numer} (ważny ${d.waznyDni} dni):\n${linkStrefyTekst(d.link)}\n\nJeśli to nie Ty prosiłeś o link, zignoruj tę wiadomość.${stopka}`,
+  };
+}
+
+export function montazZakonczony(d: { numer: string; imie: string; urzadzenie: string; link: string; prosbaOOpinie: boolean }): TrescEmaila {
+  return {
+    szablon: "montaz_zakonczony",
+    temat: bezpiecznyTemat(`Montaż zakończony – zapytanie ${d.numer}`),
+    tekst: `Dzień dobry ${linia(d.imie)},\n\ninstalator oznaczył montaż urządzenia (${linia(d.urzadzenie)}) jako zakończony.
+W strefie klienta znajdziesz dane urządzenia, termin przeglądu (jeśli producent go określa) i ustawienia przypomnień.
+${d.prosbaOOpinie ? "Będzie nam miło, jeśli ocenisz pracę instalatora (gwiazdki i krótki komentarz) – zajmie to minutę.\n" : ""}
+${linkStrefyTekst(d.link)}${stopka}`,
+  };
+}
+
+export function przypomnieniePrzegladu(d: { imie: string; urzadzenie: string; termin: string; link: string; numer: number }): TrescEmaila {
+  return {
+    szablon: "przypomnienie_przegladu",
+    temat: bezpiecznyTemat(`${d.numer > 1 ? "Ponowne przypomnienie" : "Przypomnienie"}: przegląd urządzenia do ${d.termin}`),
+    tekst: `Dzień dobry ${linia(d.imie)},\n\nzbliża się termin przeglądu urządzenia ${linia(d.urzadzenie)}: ${d.termin}.
+Regularny przegląd jest zwykle warunkiem gwarancji producenta.
+
+Jeśli chcesz umówić przegląd, kliknij „Potwierdzam, chcę umówić przegląd” w strefie klienta – dopiero wtedy przekażemy prośbę instalatorowi.
+Bez potwierdzenia nie dzwonimy. W tym samym miejscu wyłączysz przypomnienia jednym kliknięciem.
+${linkStrefyTekst(d.link)}${stopka}`,
+  };
+}
+
+export function przypomnienieWniosku(d: { numerZapytania: string; termin: string; braki: string[]; link: string }): TrescEmaila {
+  return {
+    szablon: "przypomnienie_wniosku",
+    temat: bezpiecznyTemat(`Wniosek o dotację: brakujące dokumenty (termin ${d.termin})`),
+    tekst: `Dzień dobry,\n\nwe wniosku o dotację (zapytanie ${d.numerZapytania}) brakuje jeszcze dokumentów przed terminem ${d.termin}:
+${d.braki.map((b) => `- ${linia(b)}`).join("\n")}
+
+Dokumenty dodasz w strefie klienta. Pomagamy uporządkować wniosek, ale nie składamy go za Ciebie – decyzję podejmuje fundusz.
+${linkStrefyTekst(d.link)}${stopka}`,
+  };
+}
+
+export function noweZapytanieSerwisowe(d: { urzadzenie: string; termin: string; linkPanelu: string }): TrescEmaila {
+  return {
+    szablon: "zapytanie_serwisowe",
+    temat: bezpiecznyTemat("Klient potwierdził przegląd – umów termin"),
+    tekst: `Dzień dobry,\n\nklient potwierdził chęć umówienia przeglądu urządzenia ${linia(d.urzadzenie)} (termin wg interwału: ${d.termin}).
+Szczegóły i dane kontaktowe w panelu instalatora:\n${d.linkPanelu}${stopka}`,
   };
 }

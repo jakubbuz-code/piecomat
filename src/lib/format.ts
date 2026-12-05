@@ -1,4 +1,5 @@
-/** Formatowanie kwot i wartości. Brak wartości nigdy nie staje się liczbą. */
+/** Formatowanie kwot i wartości. Brak wartości nigdy nie staje się liczbą. Daty zawsze w czasie polskim. */
+import { STREFA_CZASU } from "./czas";
 
 export const WYCENA_PO_KONTAKCIE = "wycena po kontakcie";
 export const DO_WERYFIKACJI = "do weryfikacji";
@@ -23,11 +24,11 @@ export function kw(v: number | null | undefined): string {
 }
 
 export function data(d: string | Date): string {
-  return new Date(d).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(d).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric", timeZone: STREFA_CZASU });
 }
 
 export function dataGodzina(d: string | Date): string {
-  return new Date(d).toLocaleString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(d).toLocaleString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: STREFA_CZASU });
 }
 
 /** Zaokrąglenie w górę do 10 zł (cena rynkowa + 5%, sekcja 6). */

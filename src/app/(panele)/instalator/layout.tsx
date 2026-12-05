@@ -12,6 +12,7 @@ export default async function UkladInstalatora({ children }: { children: React.R
   const id = sesja.instalatorId ?? "i1";
   const menu = [
     { href: "/instalator", etykieta: "Skrzynka zapytań", licznik: zapytania.filter((z) => z.instalatorId === id && z.status === "przydzielone").length },
+    { href: "/instalator/serwis", etykieta: "Przeglądy i serwis" },
     { href: "/instalator/portfel", etykieta: "Portfel i faktury" },
     { href: "/instalator/cennik", etykieta: "Mój cennik prac" },
     { href: "/instalator/obszar", etykieta: "Obszar i kategorie" },

@@ -15,7 +15,7 @@ export default async function Zdjecia({ searchParams }: { searchParams: Promise<
 
   if (bazaDostepna()) {
     const id = await zapytanieZTokenu(t);
-    const z = id ? await db().zapytanie.findUnique({ where: { id }, select: { numer: true, zanonimizowano: true, pliki: { where: { usunieto: null }, orderBy: { utworzono: "asc" }, select: { nazwa: true, status: true } } } }) : null;
+    const z = id ? await db().zapytanie.findUnique({ where: { id }, select: { numer: true, zanonimizowano: true, pliki: { where: { usunieto: null, rodzaj: "zdjecie" }, orderBy: { utworzono: "asc" }, select: { nazwa: true, status: true } } } }) : null;
     if (!z || z.zanonimizowano) {
       return (
         <>

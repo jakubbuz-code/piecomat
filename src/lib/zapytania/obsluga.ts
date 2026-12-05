@@ -9,6 +9,7 @@ import { wczytajPortfel } from "@/lib/portfel/serwer";
 import { cenaZapytania } from "@/lib/portfel/ustawienia";
 import { trybDemo } from "@/lib/portfel/tryb";
 import { operatorVoip } from "@/lib/centralka/operator";
+import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 import { decyzjaKonfiguracji, mozeZglosic, przejscie, sprawdzPowod, type DecyzjaKonfiguracji, type Wynik } from "./przejscia";
 
 /**
@@ -77,6 +78,8 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   }
   // Zwolnienie numeru u operatora po zapisie w bazie; błąd operatora nie cofa zmiany statusu (webhook i tak ignoruje zwolnione numery).
   if (doZwolnienia) await operatorVoip().zwolnijNumer(doZwolnienia).catch((e) => console.error("Centralka: nie udało się zwolnić numeru pośredniczącego u operatora.", (e as Error).message));
+  // Statystyka ścieżki po zatwierdzeniu transakcji – jej błąd nie cofa przyjęcia (zapiszZdarzenie ma własny try/catch).
+  if (przyjecie) await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo });
   return { ok: true, poprzedni: z.status };
 }
 

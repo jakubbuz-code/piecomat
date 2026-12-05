@@ -28,10 +28,10 @@ fi
 mkdir -p kopie
 
 krok "2. Budowa i uruchomienie kontenerów (kilka minut)"
-sudo docker compose up -d --build || blad "docker compose up nie powiódł się – sprawdź: sudo docker compose logs"
+sudo docker compose up -d --build < /dev/null || blad "docker compose up nie powiódł się – sprawdź: sudo docker compose logs"
 
 krok "3. Dane startowe (demo)"
-sudo docker compose run --rm migracje npm run db:seed || blad "seed nie powiódł się"
+sudo docker compose run --rm -T migracje npm run db:seed < /dev/null || blad "seed nie powiódł się"
 
 krok "4. Czy Piecomat odpowiada na 127.0.0.1:3100"
 ok=0

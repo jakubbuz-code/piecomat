@@ -65,6 +65,11 @@ export async function dodajWersjeRegulaminu(tresc: string, szkic: boolean, s: Se
   return { ok: true, wersja };
 }
 
+/** Działania po zatwierdzeniu transakcji (e-mail do klienta): błąd nie cofa ani nie psuje zapisanej operacji. */
+async function poZapisie(f: () => Promise<unknown>) {
+  try { await f(); } catch (e) { console.error("Sprzedaż: powiadomienie po zapisie nie powiodło się.", (e as Error).message); }
+}
+
 // ───────── Ceny pozycji ─────────
 
 function bomZapytania(bom: unknown): PozycjaBomSprzedazy[] {
@@ -212,12 +217,13 @@ export async function przyjmijPowiadomienie(zd: ZdarzenieOperatora, kto: string)
     }, OPCJE_TX);
     if (w.nowy) {
       await dostarczCrm();
-      const zam = await db().zamowienieKlienta.findUnique({ where: { id: w.zamowienieId }, select: { numer: true, email: true, zapytanieId: true, status: true } });
-      const p = await db().platnoscKlienta.findUnique({ where: { id: zd.platnoscId }, select: { testowa: true } });
-      if (zam?.email) {
+      await poZapisie(async () => {
+        const zam = await db().zamowienieKlienta.findUnique({ where: { id: w.zamowienieId }, select: { numer: true, email: true, zapytanieId: true, status: true } });
+        const p = await db().platnoscKlienta.findUnique({ where: { id: zd.platnoscId }, select: { testowa: true } });
+        if (!zam?.email) return;
         const t = platnoscPrzyjeta({ numer: zam.numer, kwota: zlote(zd.kwotaGrosze), status: ETYKIETY_ZAMOWIENIA_KLIENTA[zam.status], link: await linkStrefy(zam.zapytanieId), testowa: !!p?.testowa });
-        await wyslijEmail({ ...t, do: zam.email, zapytanieId: zam.zapytanieId }).catch(() => null);
-      }
+        await wyslijEmail({ ...t, do: zam.email, zapytanieId: zam.zapytanieId });
+      });
     }
     return { ok: true, nowy: w.nowy };
   } catch (e) {
@@ -267,8 +273,10 @@ export async function odstapOdUmowy(zapytanieId: string, ip: string | null): Pro
   if (!r) return { ok: false, blad: "Status zamówienia zmienił się – odśwież stronę." };
   await dostarczCrm();
   if (zam.email) {
-    const t = potwierdzenieOdstapienia({ numer: zam.numer, kiedy: dataGodzina(teraz), link: await linkStrefy(zapytanieId) });
-    await wyslijEmail({ ...t, do: zam.email, zapytanieId }).catch(() => null);
+    await poZapisie(async () => {
+      const t = potwierdzenieOdstapienia({ numer: zam.numer, kiedy: dataGodzina(teraz), link: await linkStrefy(zapytanieId) });
+      await wyslijEmail({ ...t, do: zam.email!, zapytanieId });
+    });
   }
   return { ok: true };
 }
@@ -295,8 +303,10 @@ export async function zmienStatusPanel(id: string, na: StatusZamowieniaKlienta, 
   }
   await dostarczCrm();
   if (zam.email) {
-    const t = zmianaStatusuZamowienia({ numer: zam.numer, status: ETYKIETY_ZAMOWIENIA_KLIENTA[na], link: await linkStrefy(zam.zapytanieId) });
-    await wyslijEmail({ ...t, do: zam.email, zapytanieId: zam.zapytanieId }).catch(() => null);
+    await poZapisie(async () => {
+      const t = zmianaStatusuZamowienia({ numer: zam.numer, status: ETYKIETY_ZAMOWIENIA_KLIENTA[na], link: await linkStrefy(zam.zapytanieId) });
+      await wyslijEmail({ ...t, do: zam.email!, zapytanieId: zam.zapytanieId });
+    });
   }
   return { ok: true };
 }

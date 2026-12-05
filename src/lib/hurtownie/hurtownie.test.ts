@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { dekoduj, normalizujKod, parsujCsv, parsujLiczbe, poprawnyEan, wykryjSeparator } from "./csv";
+import { NIEJEDNOZNACZNA_LICZBA, dekoduj, niejednoznacznaLiczba, normalizujEan, normalizujKod, parsujCsv, parsujLiczbe, poprawnyEan, wariantyEan, wykryjSeparator } from "./csv";
 import { schematProfilu, zastosujProfil } from "./mapowanie";
-import { budujRaport, dopasujWiersz, zbudujIndeks } from "./dopasowanie";
-import { cenaSprzedazy, vatZKonfiguracji, wybierzMarze, type WierszCeny, type WierszMarzy } from "./ceny";
+import { budujRaport, dopasujWiersz, skrotRaportu, zbudujIndeks } from "./dopasowanie";
+import { aktualneZakupy, cenaSprzedazy, doGrosza, vatZKonfiguracji, wybierzMarze, type WierszCeny, type WierszMarzy } from "./ceny";
 import { csvZamowienia, pozycjeZBom, sprawdzPrzejscie, sumaNetto } from "./zamowienia";
 import { WYCENA_PO_KONTAKCIE, kwota } from "@/lib/format";
+import { dzienWarszawa, polnocWarszawy } from "@/lib/strefa";
 
 // Kwoty, marże i stawki VAT w testach to wartości umowne (fikstury), nie dane rynkowe ani decyzje właściciela.
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -28,6 +29,12 @@ describe("dekodowanie pliku", () => {
   });
   it("wymuszone kodowanie z profilu", () => {
     expect(dekoduj(new Uint8Array([0x9c]), "windows-1250").tekst).toBe("ś");
+  });
+  it("BOM UTF-16 LE i BE (Excel „Tekst Unicode”) – ma pierwszeństwo przed profilem", () => {
+    const le = new Uint8Array([0xff, 0xfe, ...[..."Zawór;1"].flatMap((c) => [c.charCodeAt(0) & 0xff, c.charCodeAt(0) >> 8])]);
+    const be = new Uint8Array([0xfe, 0xff, ...[..."Zawór;1"].flatMap((c) => [c.charCodeAt(0) >> 8, c.charCodeAt(0) & 0xff])]);
+    expect(dekoduj(le)).toEqual({ tekst: "Zawór;1", kodowanie: "utf-16le", bom: true });
+    expect(dekoduj(be, "windows-1250")).toEqual({ tekst: "Zawór;1", kodowanie: "utf-16be", bom: true });
   });
 });
 
@@ -62,12 +69,21 @@ describe("parser CSV (RFC 4180)", () => {
 describe("liczby w polskim formacie", () => {
   it.each([
     ["1 234,56", 1234.56], ["1.234,56", 1234.56], ["1234.56", 1234.56], ["1 234,5 zł", 1234.5], ["99,9 PLN", 99.9],
-    ["1,234.56", 1234.56], ["1.234.567", 1234567], ["12", 12], ["0,0451", 0.0451],
+    ["1,234.56", 1234.56], ["1.234.567", 1234567], ["12", 12], ["0,0451", 0.0451], ["0,045", 0.045], ["1234,567", 1234.567],
   ])("%s → %d", (s, n) => expect(parsujLiczbe(s)).toBe(n));
   it.each(["", "abc", "12,3,4,5x", "1e5", "--1"])("%s → null", (s) => expect(parsujLiczbe(s)).toBeNull());
-  it("wymuszony przecinek dziesiętny: kropka to tysiące", () => {
+  it("„auto”: jeden separator i dokładnie 3 cyfry po nim = niejednoznaczne (nie zgadujemy)", () => {
+    for (const s of ["1.234", "1,234", "12,500", "-999.000", "1,567 zł"]) {
+      expect(niejednoznacznaLiczba(s)).toBe(true);
+      expect(parsujLiczbe(s)).toBeNull();
+    }
+    expect(niejednoznacznaLiczba("1.234,5")).toBe(false);
+    expect(niejednoznacznaLiczba("1,23")).toBe(false);
+  });
+  it("wymuszony znak dziesiętny z profilu rozstrzyga zapis „1.234”", () => {
     expect(parsujLiczbe("1.234", ",")).toBe(1234);
     expect(parsujLiczbe("1.234", ".")).toBe(1.234);
+    expect(niejednoznacznaLiczba("1.234", ",")).toBe(false);
   });
 });
 
@@ -79,6 +95,14 @@ describe("EAN i kody", () => {
     expect(poprawnyEan("123")).toBe(false);
   });
   it("normalizacja kodu producenta", () => expect(normalizujKod(" ab-12/3.x ")).toBe("AB123X"));
+  it("GTIN-14: zera z lewej, zła długość bez dopełnienia; warianty zapisu", () => {
+    expect(normalizujEan(" 5901234123457 ")).toBe("05901234123457");
+    expect(normalizujEan("96385074")).toBe("00000096385074");
+    expect(poprawnyEan(normalizujEan(EAN1))).toBe(true);
+    expect(normalizujEan("123456789")).toBe("123456789");
+    expect(wariantyEan("05901234123457")).toEqual(["5901234123457", "05901234123457"]);
+    expect(wariantyEan("00000096385074")).toEqual(["96385074", "000096385074", "0000096385074", "00000096385074"]);
+  });
 });
 
 const profil = (k: Record<string, string>, o: Partial<{ naglowek: boolean; pominWierszy: number }> = {}) =>
@@ -89,11 +113,19 @@ describe("mapowanie kolumn", () => {
   it("błędy z numerem linii i powodem", () => {
     const m = zastosujProfil(rek, profil({ ean: "ean", kodProducenta: "Kod", nazwa: "Nazwa", cenaZakupuNetto: "cena netto", dostepnosc: "#5" }));
     expect(m.brakKolumn).toEqual([]);
-    expect(m.wiersze).toEqual([{ l: 2, ean: EAN1, kodProducenta: "K-1", nazwa: "Pompa", cenaZakupuNetto: 1000, dostepnosc: "dostępny", jednostka: null, klucz: EAN1 }]);
+    expect(m.wiersze).toEqual([{ l: 2, ean: `0${EAN1}`, kodProducenta: "K-1", nazwa: "Pompa", cenaZakupuNetto: 1000, dostepnosc: "dostępny", jednostka: null, klucz: `0${EAN1}` }]);
     expect(m.bledy.map((b) => [b.l, b.powod.split(" ")[0]])).toEqual([[3, "Brak"], [4, "Brak"], [5, "Niepoprawny"], [6, "Powtórzony"], [7, "Cena"]]);
   });
   it("brak kolumny z profilu w pliku = błąd całego pliku", () => {
     expect(zastosujProfil(rek, profil({ cenaZakupuNetto: "Cena brutto", kodProducenta: "Kod" })).brakKolumn).toEqual(["Cena zakupu netto: „Cena brutto”"]);
+  });
+  it("niejednoznaczna cena przy „auto” = błąd wiersza z podpowiedzią", () => {
+    const r = parsujCsv("Kod;Cena\nA1;1.234\nA2;1.234,00\n", ";").rekordy;
+    const auto = zastosujProfil(r, profil({ kodProducenta: "Kod", cenaZakupuNetto: "Cena" }));
+    expect(auto.wiersze.map((w) => [w.l, w.cenaZakupuNetto])).toEqual([[3, 1234]]);
+    expect(auto.bledy).toEqual([{ l: 2, powod: `${NIEJEDNOZNACZNA_LICZBA} („1.234”).` }]);
+    const przecinek = zastosujProfil(r, { ...profil({ kodProducenta: "Kod", cenaZakupuNetto: "Cena" }), dziesietny: "," });
+    expect(przecinek.wiersze.map((w) => w.cenaZakupuNetto)).toEqual([1234, 1234]);
   });
   it("bez nagłówka: numery kolumn, pominięte wiersze", () => {
     const r = parsujCsv("Cennik hurtowni X\nA1;12,50\n", ";").rekordy;
@@ -119,6 +151,19 @@ describe("dopasowanie do produktów: EAN → kod producenta → ręczne", () => 
   it("niejednoznaczny kod → ręczne albo nowe z uwagą", () => {
     expect(dopasujWiersz({ ean: null, kodProducenta: "Dup", klucz: "DUP" }, ind)).toEqual({ produktId: "p4", sposob: "reczne" });
     expect(dopasujWiersz({ ean: null, kodProducenta: "Dup", klucz: "INNY" }, ind)).toMatchObject({ produktId: null, uwaga: expect.stringContaining("2 produktów") });
+  });
+  it("GTIN: EAN-13 w bazie pasuje do GTIN-14 / zapisu z zerami w cenniku i odwrotnie", () => {
+    const i2 = zbudujIndeks([{ id: "a", ean: `0${EAN2}`, kodProducenta: null }, { id: "b", ean: "96385074", kodProducenta: null }], [{ klucz: EAN3, produktId: "c" }]);
+    expect(dopasujWiersz({ ean: EAN2, kodProducenta: null, klucz: EAN2 }, i2)).toEqual({ produktId: "a", sposob: "ean" });
+    expect(dopasujWiersz({ ean: "000096385074", kodProducenta: null, klucz: "x" }, i2)).toEqual({ produktId: "b", sposob: "ean" });
+    // powiązanie ręczne zapisane z kluczem EAN-13 (sprzed normalizacji) nadal działa dla klucza GTIN-14
+    expect(dopasujWiersz({ ean: `0${EAN3}`, kodProducenta: null, klucz: `0${EAN3}` }, i2)).toEqual({ produktId: "c", sposob: "reczne" });
+  });
+  it("skrót raportu zmienia się, gdy zmieni się dopasowanie albo cena", () => {
+    const baza = { brakKolumn: [], nowe: [], bledy: [], dopasowane: [{ l: 2, klucz: "K", produktId: "p1", sposob: "kod" as const, cena: 10, nazwa: null, dostepnosc: null, jednostka: null }] };
+    expect(skrotRaportu(baza)).toBe(skrotRaportu(structuredClone(baza)));
+    expect(skrotRaportu({ ...baza, dopasowane: [{ ...baza.dopasowane[0], cena: 11 }] })).not.toBe(skrotRaportu(baza));
+    expect(skrotRaportu({ ...baza, dopasowane: [{ ...baza.dopasowane[0], produktId: "p2" }] })).not.toBe(skrotRaportu(baza));
   });
   it("raport: dopasowane / nowe / błędy; ten sam produkt dwa razy = błąd", () => {
     const csv = `EAN;Kod;Cena\n${EAN1};;10\n;AB1;11\n${EAN2};XYZ;12\n;;13\n`;
@@ -156,6 +201,12 @@ describe("marże", () => {
     expect(wybierzMarze([m("PRODUKT", "p1", 5, "2027-01-01")], produkt, TERAZ)).toBeNull();
   });
   it("reguła innego produktu nie działa", () => expect(wybierzMarze([m("PRODUKT", "p2", 5)], produkt, TERAZ)).toBeNull());
+  it("remis obowiazujeOd: wygrywa nowszy wpis (utworzono), niezależnie od kolejności", () => {
+    const stara = { ...m("PRODUKT", "p1", 5, "2026-06-01"), utworzono: d("2026-06-01T08:00:00Z") };
+    const nowa = { ...m("PRODUKT", "p1", 7, "2026-06-01"), utworzono: d("2026-06-01T09:00:00Z") };
+    expect(wybierzMarze([stara, nowa], produkt, TERAZ)?.proc).toBe(7);
+    expect(wybierzMarze([nowa, stara], produkt, TERAZ)?.proc).toBe(7);
+  });
 });
 
 describe("cena sprzedaży – kolejność źródeł (sekcja 6) i brak danych", () => {
@@ -187,11 +238,42 @@ describe("cena sprzedaży – kolejność źródeł (sekcja 6) i brak danych", (
   it("cena hurtowni z przyszłą datą jeszcze nie obowiązuje", () => {
     expect(cenaSprzedazy({ ceny: [zakup(1000, "h1", "2027-01-01")], reguly, produkt, vatProc: 23, teraz: TERAZ }).brutto).toBeNull();
   });
+  it("kwoty dokładnie, ROUND_HALF_UP, bez podwójnego zaokrąglenia", () => {
+    expect(doGrosza(1.005)).toBe(1.01);
+    expect(doGrosza(2.675)).toBe(2.68);
+    // 1,15 zł + 30% = 1,495 → 1,50 netto (Math.round(1.15*1.3*100) dałby 1,49)
+    const c = cenaSprzedazy({ ceny: [zakup(1.15)], reguly: [m("GLOBALNA", null, 30)], produkt, vatProc: 23, teraz: TERAZ });
+    // brutto z niezaokrąglonego netto: 1,495 × 1,23 = 1,83885 → 1,84 (z zaokrąglonego 1,50 wyszłoby 1,85)
+    expect(c).toMatchObject({ netto: 1.5, brutto: 1.84 });
+  });
+  it("remis obowiazujeOd ceny hurtowni: nowszy wpis wygrywa", () => {
+    const a = { ...zakup(100, "h1", "2026-11-01"), utworzono: d("2026-11-01T10:00:00Z") };
+    const b = { ...zakup(120, "h1", "2026-11-01"), utworzono: d("2026-11-02T10:00:00Z") };
+    expect(aktualneZakupy([b, a], TERAZ)[0].zakupNetto).toBe(120);
+    expect(aktualneZakupy([a, b], TERAZ)[0].zakupNetto).toBe(120);
+  });
+  it("nieaktywna hurtownia pomijana; demo z wybranego wiersza w wyniku", () => {
+    const c = cenaSprzedazy({ ceny: [{ ...zakup(500, "h1"), hurtowniaAktywna: false }, { ...zakup(900, "h2"), demo: true }], reguly, produkt, vatProc: 8, teraz: TERAZ });
+    expect(c).toMatchObject({ zakupNetto: 900, zrodlo: "hurtownia:h2", demo: true });
+    const tylkoNieaktywna = cenaSprzedazy({ ceny: [{ ...zakup(500, "h1"), hurtowniaAktywna: false }], reguly, produkt, vatProc: 8, teraz: TERAZ });
+    expect(tylkoNieaktywna).toMatchObject({ brutto: null, zakupNetto: null, demo: false });
+  });
   it("VAT z konfiguracji: brak / zła wartość = null", () => {
     expect(vatZKonfiguracji(null)).toBeNull();
     expect(vatZKonfiguracji({ proc: null })).toBeNull();
     expect(vatZKonfiguracji({ proc: "23" })).toBeNull();
     expect(vatZKonfiguracji({ proc: 8 })).toBe(8);
+  });
+});
+
+describe("daty obowiązywania w strefie Europe/Warsaw", () => {
+  it("RRRR-MM-DD → północ w Polsce (zima +1 h, lato +2 h); zły dzień = null", () => {
+    expect(polnocWarszawy("2026-12-01")?.toISOString()).toBe("2026-11-30T23:00:00.000Z");
+    expect(polnocWarszawy("2026-07-01")?.toISOString()).toBe("2026-06-30T22:00:00.000Z");
+    expect(polnocWarszawy("2027-02-31")).toBeNull();
+  });
+  it("„dziś” według kalendarza w Polsce, nie UTC", () => {
+    expect(dzienWarszawa(new Date("2026-12-04T23:30:00Z"))).toBe("2026-12-05");
   });
 });
 
@@ -210,12 +292,19 @@ describe("zamówienia do hurtowni (szkielet)", () => {
     expect(r.pozycje[2].uwaga).toContain("produkt do wskazania");
     expect(sumaNetto(r.pozycje)).toBeNull();
     expect(sumaNetto([{ ilosc: 2, cenaZakupuNetto: 10.05 }, { ilosc: 1, cenaZakupuNetto: 1 }])).toBe(21.1);
+    // dokładnie i raz zaokrąglone: 3 × 0,335 = 1,005 → 1,01; 1,5 × 0,0451 = 0,06765 → 0,07
+    expect(sumaNetto([{ ilosc: 3, cenaZakupuNetto: 0.335 }])).toBe(1.01);
+    expect(sumaNetto([{ ilosc: 1.5, cenaZakupuNetto: 0.0451 }])).toBe(0.07);
   });
   it("brak BOM → błąd", () => expect(pozycjeZBom(null, produkty, new Map()).bledy).toHaveLength(1));
   it("przejścia statusów", () => {
     expect(sprawdzPrzejscie("SZKIC", "DO_WYSLANIA", { pozycji: 1, bezCeny: 0 }).ok).toBe(true);
     expect(sprawdzPrzejscie("SZKIC", "DOSTARCZONE", { pozycji: 1, bezCeny: 0 }).ok).toBe(false);
     expect(sprawdzPrzejscie("SZKIC", "DO_WYSLANIA", { pozycji: 0, bezCeny: 0 }).ok).toBe(false);
+    const bezCeny = sprawdzPrzejscie("SZKIC", "DO_WYSLANIA", { pozycji: 3, bezCeny: 1 });
+    expect(bezCeny.ok).toBe(false);
+    expect(!bezCeny.ok && bezCeny.blad).toContain("bez ceny zakupu");
+    expect(sprawdzPrzejscie("SZKIC", "ANULOWANE", { pozycji: 3, bezCeny: 1 }).ok).toBe(true);
     expect(sprawdzPrzejscie("ANULOWANE", "SZKIC", { pozycji: 1, bezCeny: 0 }).ok).toBe(false);
   });
   it("CSV: BOM, średnik, przecinek dziesiętny, ochrona przed formułami", () => {

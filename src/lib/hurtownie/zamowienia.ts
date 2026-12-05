@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { doCsv } from "@/lib/raporty/csv";
+import { sumaIloczynow } from "./ceny";
 
 export type StatusZamowienia = "SZKIC" | "DO_WYSLANIA" | "WYSLANE" | "POTWIERDZONE" | "DOSTARCZONE" | "ANULOWANE" | "ZWROT" | "REKLAMACJA";
 
@@ -26,6 +27,7 @@ export const PRZEJSCIA_ZAMOWIENIA: Record<StatusZamowienia, StatusZamowienia[]> 
 export function sprawdzPrzejscie(z: StatusZamowienia, na: StatusZamowienia, o: { pozycji: number; bezCeny: number }): { ok: true } | { ok: false; blad: string } {
   if (!PRZEJSCIA_ZAMOWIENIA[z].includes(na)) return { ok: false, blad: `Nie można zmienić statusu z „${ETYKIETY_STATUSU_ZAMOWIENIA[z]}” na „${ETYKIETY_STATUSU_ZAMOWIENIA[na]}”.` };
   if (na === "DO_WYSLANIA" && o.pozycji === 0) return { ok: false, blad: "Zamówienie nie ma pozycji." };
+  if (na === "DO_WYSLANIA" && o.bezCeny > 0) return { ok: false, blad: `Nie można przekazać zamówienia do wysłania – pozycje bez ceny zakupu (do weryfikacji): ${o.bezCeny}. Wczytaj cennik tej hurtowni z brakującymi pozycjami i utwórz zamówienie ponownie.` };
   return { ok: true };
 }
 
@@ -72,10 +74,10 @@ export function pozycjeZBom(bom: unknown, produkty: ProduktZamowienia[], cenyHur
   return { pozycje, bledy };
 }
 
-/** Suma netto zamówienia albo null, gdy którakolwiek pozycja nie ma ceny (nie pokazujemy zaniżonej kwoty). */
+/** Suma netto zamówienia (dokładnie, do grosza ROUND_HALF_UP) albo null, gdy którakolwiek pozycja nie ma ceny (nie pokazujemy zaniżonej kwoty). */
 export function sumaNetto(pozycje: { ilosc: number; cenaZakupuNetto: number | null }[]): number | null {
   if (!pozycje.length || pozycje.some((p) => p.cenaZakupuNetto == null)) return null;
-  return Math.round(pozycje.reduce((a, p) => a + p.ilosc * p.cenaZakupuNetto! * 100, 0)) / 100;
+  return sumaIloczynow(pozycje.map((p) => ({ ilosc: p.ilosc, cena: p.cenaZakupuNetto! })));
 }
 
 const liczbaPl = (v: number | null) => (v == null ? "" : String(v).replace(".", ","));

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { dataGodzina, kwota } from "@/lib/format";
 import { cenaProduktu } from "@/lib/hurtownie/serwer";
-import { kwotaDokladna } from "@/lib/hurtownie/ceny";
+import { kwotaDokladna, roznicaDoGrosza } from "@/lib/hurtownie/ceny";
+import { dzienWarszawa } from "@/lib/strefa";
 import { Tabela } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { Demo } from "@/components/ui/Odznaka";
@@ -24,7 +25,7 @@ export async function CenyProduktu({ produktId, slug, ean, kodProducenta }: { pr
     const wartosc = c.hurtowniaId ? c.zakupNetto?.toNumber() ?? null : c.sprzedazBrutto?.toNumber() ?? null;
     if (wartosc == null) continue;
     serie.set(klucz, c.hurtowniaId ? `${c.zrodlo} – zakup netto` : "cena z panelu – brutto");
-    const d = c.obowiazujeOd.toLocaleDateString("sv-SE"); // RRRR-MM-DD w strefie serwera
+    const d = dzienWarszawa(c.obowiazujeOd); // RRRR-MM-DD w czasie polskim
     poDacie.set(d, { ...(poDacie.get(d) ?? { data: d }), [klucz]: wartosc }); // ta sama data i źródło: ostatni wpis
   }
   const punkty = [...poDacie.values()];
@@ -45,16 +46,16 @@ export async function CenyProduktu({ produktId, slug, ean, kodProducenta }: { pr
         <div className="karta p-5 text-sm">
           {!wynik || wynik.brutto == null ? (
             <>
-              <p className="font-naglowek text-2xl font-extrabold">{kwota(null)}</p>
+              <p className="font-naglowek text-2xl font-extrabold">{kwota(null)} {wynik?.demo && <Demo />}</p>
               <p className="mt-1 text-pomocniczy">{wynik && "powod" in wynik ? wynik.powod : ""}</p>
               {wynik?.zakupNetto != null && <p className="mt-1">Najniższa aktualna cena zakupu netto: {kwotaDokladna(wynik.zakupNetto)} ({wynik.zrodlo}). <Link className="link" href="/panel/ceny/marze">Ustaw marżę i VAT</Link></p>}
             </>
           ) : (
             <>
-              <p className="font-naglowek text-2xl font-extrabold">{kwotaDokladna(wynik.brutto)} <span className="text-sm font-normal text-pomocniczy">brutto (szacunek)</span></p>
+              <p className="font-naglowek text-2xl font-extrabold">{kwotaDokladna(wynik.brutto)} <span className="text-sm font-normal text-pomocniczy">brutto (szacunek)</span> {wynik.demo && <Demo />}</p>
               <p className="mt-1 text-pomocniczy">{wynik.opis}</p>
               {wynik.zakupNetto != null && wynik.netto != null && (
-                <p className="mt-1">Zakup netto {kwotaDokladna(wynik.zakupNetto)} · sprzedaż netto {kwotaDokladna(wynik.netto)} · marża kwotowo {kwotaDokladna(Math.round((wynik.netto - wynik.zakupNetto) * 100) / 100)}</p>
+                <p className="mt-1">Zakup netto {kwotaDokladna(wynik.zakupNetto)} · sprzedaż netto {kwotaDokladna(wynik.netto)} · marża kwotowo {kwotaDokladna(roznicaDoGrosza(wynik.netto, wynik.zakupNetto))}</p>
               )}
             </>
           )}

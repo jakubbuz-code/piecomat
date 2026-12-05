@@ -3,6 +3,7 @@ import { z } from "zod";
 import { bazaDostepna } from "@/lib/db";
 import { pobierzSesje, sesjaWazna } from "@/lib/sesja";
 import { LIMIT_CENNIKA, wczytajCennik } from "@/lib/hurtownie/serwer";
+import { polnocWarszawy } from "@/lib/strefa";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +34,8 @@ export async function POST(req: Request) {
   if (!p.success) return blad(p.error.issues[0]?.message ?? "Niepoprawne dane.");
   const plik = f.get("plik");
   if (!(plik instanceof File) || plik.size === 0) return blad("Wybierz plik CSV.");
-  const od = new Date(`${p.data.obowiazujeOd}T00:00:00`);
-  if (Number.isNaN(od.getTime())) return blad("Niepoprawna data.");
+  const od = polnocWarszawy(p.data.obowiazujeOd); // północ w czasie polskim, niezależnie od strefy serwera
+  if (!od) return blad("Niepoprawna data.");
   const w = await wczytajCennik({ plik, hurtowniaId: p.data.hurtowniaId, profilId: p.data.profilId, obowiazujeOd: od, sesja: s });
   if (!w.ok) return blad(w.blad, 422);
   return NextResponse.json({ ok: true, id: w.id });

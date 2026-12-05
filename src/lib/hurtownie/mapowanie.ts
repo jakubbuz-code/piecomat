@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizujEan, normalizujKod, parsujLiczbe, poprawnyEan, type Dziesietny, type Rekord } from "./csv";
+import { NIEJEDNOZNACZNA_LICZBA, niejednoznacznaLiczba, normalizujEan, normalizujKod, parsujLiczbe, poprawnyEan, type Dziesietny, type Rekord } from "./csv";
 
 /** Pola Piecomatu, na które mapujemy kolumny pliku hurtowni. */
 export const POLA_MAPOWANIA = [
@@ -41,7 +41,7 @@ export interface WierszCennika {
   cenaZakupuNetto: number;
   dostepnosc: string | null;
   jednostka: string | null;
-  /** Klucz do dopasowań ręcznych: EAN, a bez niego znormalizowany kod producenta. */
+  /** Klucz do dopasowań ręcznych: EAN jako GTIN-14, a bez niego znormalizowany kod producenta. */
   klucz: string;
 }
 
@@ -95,6 +95,7 @@ export function zastosujProfil(rekordy: Rekord[], p: Pick<Profil, "naglowek" | "
     const ean = eanSurowy ? normalizujEan(eanSurowy) : null;
     const kod = tekst(kom(r, "kodProducenta"));
     if (!surowaCena) { bledy.push({ l: r.l, powod: "Brak ceny zakupu netto." }); continue; }
+    if (niejednoznacznaLiczba(surowaCena, p.dziesietny)) { bledy.push({ l: r.l, powod: `${NIEJEDNOZNACZNA_LICZBA} („${surowaCena.slice(0, 40)}”).` }); continue; }
     const cena = parsujLiczbe(surowaCena, p.dziesietny);
     if (cena == null) { bledy.push({ l: r.l, powod: `Nieczytelna cena zakupu netto „${surowaCena.slice(0, 40)}”.` }); continue; }
     if (cena <= 0) { bledy.push({ l: r.l, powod: "Cena zakupu netto musi być większa od zera." }); continue; }

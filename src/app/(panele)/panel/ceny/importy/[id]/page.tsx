@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { bazaDostepna, db } from "@/lib/db";
 import { data, dataGodzina } from "@/lib/format";
 import { kwotaDokladna as zl } from "@/lib/hurtownie/ceny";
-import type { RaportImportu } from "@/lib/hurtownie/dopasowanie";
+import { skrotRaportu, type RaportImportu } from "@/lib/hurtownie/dopasowanie";
 import { Tabela, TytulPanelu, Kafel } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { Demo } from "@/components/ui/Odznaka";
@@ -46,7 +46,10 @@ export default async function ImportCennika({ params }: { params: Promise<{ id: 
 
       {podglad && (
         <div className="mt-6 flex flex-wrap gap-3">
-          <FormularzAkcji akcja={zatwierdz.bind(null, im.id)} przycisk={`Zatwierdź i zapisz ${r.dopasowane.length} cen`} potwierdz="Zapisać ceny z tego pliku w historii cen?" />
+          <FormularzAkcji akcja={zatwierdz.bind(null, im.id)} przycisk={`Zatwierdź i zapisz ${r.dopasowane.length} cen`} potwierdz="Zapisać ceny z tego pliku w historii cen?">
+            {/* Skrót oglądanego raportu – serwer odmówi, jeśli po przeliczeniu dane są inne. */}
+            <input type="hidden" name="skrot" value={skrotRaportu(r)} />
+          </FormularzAkcji>
           <FormularzAkcji akcja={przelicz.bind(null, im.id)} przycisk="Przelicz z bieżącym profilem" drugi />
           <FormularzAkcji akcja={odrzuc.bind(null, im.id)} przycisk="Odrzuć import" drugi potwierdz="Odrzucić import? Ceny nie zostaną zapisane." />
         </div>

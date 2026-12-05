@@ -1,8 +1,10 @@
-import { normalizujKod, type Dziesietny, type Rekord } from "./csv";
+import { createHash } from "node:crypto";
+import { normalizujEan, normalizujKod, wariantyEan, type Dziesietny, type Rekord } from "./csv";
 import { zastosujProfil, type BladWiersza, type Profil, type WierszCennika } from "./mapowanie";
 
 /** Produkty z bazy przygotowane do dopasowania. */
 export interface IndeksProduktow {
+  /** GTIN-14 (zera z lewej) → id produktu */
   poEan: Map<string, string>;
   /** znormalizowany kod producenta → id produktów (kilka = niejednoznaczne) */
   poKodzie: Map<string, string[]>;
@@ -14,7 +16,7 @@ export function zbudujIndeks(produkty: { id: string; ean: string | null; kodProd
   const poEan = new Map<string, string>();
   const poKodzie = new Map<string, string[]>();
   for (const p of produkty) {
-    if (p.ean) poEan.set(p.ean, p.id);
+    if (p.ean) poEan.set(normalizujEan(p.ean), p.id);
     if (p.kodProducenta) {
       const k = normalizujKod(p.kodProducenta);
       if (k) poKodzie.set(k, [...(poKodzie.get(k) ?? []), p.id]);
@@ -28,8 +30,9 @@ export type WynikDopasowania = { produktId: string; sposob: SposobDopasowania } 
 
 /** Kolejność: EAN → kod producenta (tylko jednoznaczny) → ręczne powiązanie zapisane w panelu. */
 export function dopasujWiersz(w: Pick<WierszCennika, "ean" | "kodProducenta" | "klucz">, ind: IndeksProduktow): WynikDopasowania {
-  if (w.ean) {
-    const id = ind.poEan.get(w.ean);
+  const ean = w.ean ? normalizujEan(w.ean) : null;
+  if (ean) {
+    const id = ind.poEan.get(ean);
     if (id) return { produktId: id, sposob: "ean" };
   }
   let uwaga: string | undefined;
@@ -38,7 +41,9 @@ export function dopasujWiersz(w: Pick<WierszCennika, "ean" | "kodProducenta" | "
     if (ids.length === 1) return { produktId: ids[0], sposob: "kod" };
     if (ids.length > 1) uwaga = `Kod producenta pasuje do ${ids.length} produktów – wybierz ręcznie.`;
   }
-  const r = ind.reczne.get(w.klucz);
+  // Powiązania zapisane przed normalizacją GTIN mogą mieć klucz EAN-13 / EAN-8 – szukamy też tych zapisów.
+  const klucze = ean ? [...new Set([w.klucz, ...wariantyEan(ean)])] : [w.klucz];
+  const r = klucze.map((k) => ind.reczne.get(k)).find(Boolean);
   if (r) return { produktId: r, sposob: "reczne" };
   return { produktId: null, uwaga };
 }
@@ -81,4 +86,18 @@ export function budujRaport(rekordy: Rekord[], bledyParsowania: BladWiersza[], p
   }
   bledy.sort((a, b) => a.l - b.l);
   return { naglowki: m.naglowki, brakKolumn: m.brakKolumn, podglad, dopasowane: unikalne, nowe, bledy };
+}
+
+/**
+ * Skrót raportu, który użytkownik oglądał przed zatwierdzeniem. Zatwierdzenie przelicza raport ponownie –
+ * inny skrót = zmieniły się dane (profil, powiązania, produkty) i podgląd jest nieaktualny.
+ */
+export function skrotRaportu(r: Pick<RaportImportu, "brakKolumn" | "dopasowane" | "nowe" | "bledy">): string {
+  const tresc = JSON.stringify([
+    r.brakKolumn,
+    r.dopasowane.map((d) => [d.l, d.klucz, d.produktId, d.cena, d.dostepnosc, d.jednostka]),
+    r.nowe.map((n) => [n.l, n.klucz, n.cena]),
+    r.bledy.map((b) => [b.l, b.powod]),
+  ]);
+  return createHash("sha256").update(tresc).digest("hex");
 }

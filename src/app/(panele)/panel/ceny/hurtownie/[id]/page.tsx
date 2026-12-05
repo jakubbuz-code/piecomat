@@ -4,6 +4,7 @@ import { bazaDostepna, db } from "@/lib/db";
 import { data, dataGodzina } from "@/lib/format";
 import { POLA_MAPOWANIA, type ProfilKolumn } from "@/lib/hurtownie/mapowanie";
 import { LIMIT_CENNIKA } from "@/lib/hurtownie/serwer";
+import { dzienWarszawa } from "@/lib/strefa";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { Demo } from "@/components/ui/Odznaka";
@@ -51,7 +52,7 @@ export default async function Hurtownia({ params }: { params: Promise<{ id: stri
     include: { profile: { orderBy: { nazwa: "asc" } }, importy: { orderBy: { utworzono: "desc" }, take: 20 }, _count: { select: { powiazania: true, ceny: true } } },
   });
   if (!h) notFound();
-  const dzis = new Date().toISOString().slice(0, 10);
+  const dzis = dzienWarszawa();
   return (
     <>
       <Link href="/panel/ceny" className="link text-sm">← Ceny i import</Link>

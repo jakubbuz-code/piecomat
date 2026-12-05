@@ -7,13 +7,24 @@
 export type Kodowanie = "utf-8" | "windows-1250";
 export type Separator = ";" | "," | "\t";
 
-export interface WynikDekodowania { tekst: string; kodowanie: Kodowanie; bom: boolean }
+export interface WynikDekodowania { tekst: string; kodowanie: Kodowanie | "utf-16le" | "utf-16be"; bom: boolean }
+
+/** BOM UTF-16 (Excel: „Tekst Unicode”): FF FE = little endian, FE FF = big endian. */
+export function bomUtf16(bajty: Uint8Array): "utf-16le" | "utf-16be" | null {
+  if (bajty.length < 2) return null;
+  if (bajty[0] === 0xff && bajty[1] === 0xfe) return "utf-16le";
+  if (bajty[0] === 0xfe && bajty[1] === 0xff) return "utf-16be";
+  return null;
+}
 
 /**
- * Bajty pliku → tekst. „auto”: BOM UTF-8 albo poprawny UTF-8 → UTF-8; w przeciwnym razie Windows-1250
+ * Bajty pliku → tekst. BOM UTF-16 (LE/BE) ma pierwszeństwo – inaczej plik byłby nieczytelny niezależnie od profilu.
+ * „auto”: BOM UTF-8 albo poprawny UTF-8 → UTF-8; w przeciwnym razie Windows-1250
  * (domyślne kodowanie eksportów z polskiego Excela i wielu systemów ERP).
  */
 export function dekoduj(bajty: Uint8Array, kodowanie: "auto" | Kodowanie = "auto"): WynikDekodowania {
+  const u16 = bomUtf16(bajty);
+  if (u16) return { tekst: new TextDecoder(u16).decode(bajty.subarray(2)), kodowanie: u16, bom: true };
   const bom = bajty.length >= 3 && bajty[0] === 0xef && bajty[1] === 0xbb && bajty[2] === 0xbf;
   const tresc = bom ? bajty.subarray(3) : bajty;
   if (kodowanie === "windows-1250") return { tekst: new TextDecoder("windows-1250").decode(tresc), kodowanie, bom };
@@ -99,14 +110,31 @@ export function parsujCsv(tekst: string, separator: Separator): WynikParsowania 
 
 export type Dziesietny = "auto" | "," | ".";
 
+export const NIEJEDNOZNACZNA_LICZBA = "Niejednoznaczny zapis liczby – ustaw znak dziesiętny w profilu importu";
+
+const oczyscLiczbe = (wejscie: string) => wejscie.replace(/[\s\u00a0\u202f]/g, "").replace(/(zł|zl|pln)/gi, "");
+
+/**
+ * „auto” nie rozstrzyga zapisu z jednym separatorem i dokładnie trzema cyframi po nim, np. „1.234” albo „12,500”
+ * (tysiące czy część dziesiętna?). Nie zgadujemy – trzeba ustawić znak dziesiętny w profilu.
+ * Wyjątek: część całkowita „0” albo dłuższa niż 3 cyfry – to nie może być grupa tysięcy.
+ */
+export function niejednoznacznaLiczba(wejscie: string, dziesietny: Dziesietny = "auto"): boolean {
+  if (dziesietny !== "auto") return false;
+  const m = /^-?(\d+)[.,](\d{3})$/.exec(oczyscLiczbe(wejscie));
+  return !!m && m[1].length <= 3 && !/^0+$/.test(m[1]);
+}
+
 /**
  * Kwota z cennika: „1 234,56”, „1.234,56”, „1234.56”, „1 234,56 zł”, „PLN 99,9”. null = nie da się odczytać.
- * Przy „auto”: gdy są oba znaki, dziesiętny jest ostatni; jeden przecinek = dziesiętny; kilka kropek = tysiące.
+ * Przy „auto”: gdy są oba znaki, dziesiętny jest ostatni; jeden przecinek = dziesiętny; kilka kropek = tysiące;
+ * jeden separator i dokładnie 3 cyfry po nim = niejednoznaczne (null, zob. niejednoznacznaLiczba).
  */
 export function parsujLiczbe(wejscie: string, dziesietny: Dziesietny = "auto"): number | null {
-  let s = wejscie.replace(/[\s  ]/g, "").replace(/(zł|zl|pln)/gi, "");
+  let s = oczyscLiczbe(wejscie);
   if (!s) return null;
   if (!/^-?[\d.,]+$/.test(s)) return null;
+  if (niejednoznacznaLiczba(s, dziesietny)) return null;
   let dz: "," | "." | null = null;
   if (dziesietny !== "auto") dz = dziesietny;
   else {
@@ -135,8 +163,23 @@ export function poprawnyEan(ean: string): boolean {
   return (10 - (suma % 10)) % 10 === kontrolna;
 }
 
-/** EAN z cennika: bez spacji; Excel potrafi zapisać go jako „5,90123E+12” – takiego nie zgadujemy (null). */
-export const normalizujEan = (v: string): string => v.replace(/[\s ]/g, "");
+/** EAN bez spacji – tak, jak wpisano (do walidacji i wyświetlania). */
+export const oczyscEan = (v: string): string => v.replace(/[\s\u00a0]/g, "");
+
+/**
+ * EAN z cennika → GTIN-14 (zera z lewej), żeby EAN-8/UPC-12/EAN-13/GTIN-14 tego samego towaru się zgadzały.
+ * Wartość o złej długości zostaje bez dopełnienia (walidacja ją odrzuci). „5,90123E+12” z Excela nie zgadujemy.
+ */
+export const normalizujEan = (v: string): string => {
+  const s = oczyscEan(v);
+  return /^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(s) ? s.padStart(14, "0") : s;
+};
+
+/** Zapisy tego samego GTIN-14 o długościach 8/12/13/14 (do wyszukania w bazie wpisów sprzed normalizacji). */
+export function wariantyEan(gtin14: string): string[] {
+  if (!/^\d{14}$/.test(gtin14)) return [gtin14];
+  return [8, 12, 13, 14].filter((n) => /^0*$/.test(gtin14.slice(0, 14 - n))).map((n) => gtin14.slice(14 - n));
+}
 
 /** Kod producenta do porównań: wielkie litery, bez spacji, myślników, kropek i ukośników. */
 export const normalizujKod = (v: string): string => v.normalize("NFC").toUpperCase().replace(/[\s \-./_]/g, "");

@@ -9,7 +9,8 @@ import { wymagajRoli } from "@/lib/sesja";
 import { schematProfilu } from "@/lib/hurtownie/mapowanie";
 import { odrzucImport, powiazRecznie, przeliczImport, zatwierdzImport } from "@/lib/hurtownie/serwer";
 import { KLUCZ_VAT } from "@/lib/hurtownie/ceny";
-import { normalizujEan, normalizujKod, parsujLiczbe, poprawnyEan } from "@/lib/hurtownie/csv";
+import { normalizujEan, normalizujKod, oczyscEan, parsujLiczbe, poprawnyEan, wariantyEan } from "@/lib/hurtownie/csv";
+import { polnocWarszawy } from "@/lib/strefa";
 import type { StanCennika } from "@/components/panel/cenniki/FormularzStawek";
 
 const t = (f: FormData, k: string) => { const v = f.get(k); return typeof v === "string" ? v : ""; };
@@ -62,7 +63,12 @@ export async function zapiszProfil(hurtowniaId: string, _: StanCennika, f: FormD
   return { ok: przed ? "Zapisano profil. Otwarte podglądy importów przelicz ponownie." : "Dodano profil." };
 }
 
-const dataOd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Podaj datę obowiązywania cen.").transform((v) => new Date(`${v}T00:00:00`)).refine((d) => !Number.isNaN(d.getTime()), "Niepoprawna data.");
+// Północ wskazanego dnia w czasie polskim (nie w strefie serwera).
+const dataOd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Podaj datę obowiązywania cen.").transform((v, ctx) => {
+  const d = polnocWarszawy(v);
+  if (!d) { ctx.addIssue({ code: "custom", message: "Niepoprawna data." }); return z.NEVER; }
+  return d;
+});
 
 export async function przelicz(id: string, _: StanCennika): Promise<StanCennika> {
   await wymagajRoli("nadzor", "admin");
@@ -72,10 +78,10 @@ export async function przelicz(id: string, _: StanCennika): Promise<StanCennika>
   return w.ok ? { ok: "Przeliczono z bieżącym profilem i powiązaniami." } : { blad: w.blad };
 }
 
-export async function zatwierdz(id: string, _: StanCennika): Promise<StanCennika> {
+export async function zatwierdz(id: string, _: StanCennika, f: FormData): Promise<StanCennika> {
   const s = await wymagajRoli("nadzor", "admin");
   if (!bazaDostepna()) return BRAK_BAZY;
-  const w = await zatwierdzImport(id, s);
+  const w = await zatwierdzImport(id, s, t(f, "skrot"));
   revalidatePath(`/panel/ceny/importy/${id}`);
   return w.ok ? { ok: `Zapisano ${w.zapisane} nowych cen w historii (poprzednie zostają).` } : { blad: w.blad };
 }
@@ -160,18 +166,24 @@ export async function zapiszIdentyfikatory(slug: string, _: StanCennika, f: Form
   if (!bazaDostepna()) return BRAK_BAZY;
   const p = await db().produkt.findUnique({ where: { slug } });
   if (!p) return { blad: "Nie znaleziono produktu." };
-  const ean = normalizujEan(t(f, "ean")) || null;
+  const ean = oczyscEan(t(f, "ean")) || null; // zapis tak, jak wpisano; porównania po GTIN-14
   const kod = t(f, "kodProducenta").trim().slice(0, 80) || null;
   if (ean && !poprawnyEan(ean)) return { blad: "Niepoprawny EAN (8, 12, 13 albo 14 cyfr z poprawną cyfrą kontrolną)." };
   if (kod && !normalizujKod(kod)) return { blad: "Kod producenta nie może składać się z samych separatorów." };
   if (ean) {
-    const inny = await db().produkt.findFirst({ where: { ean, NOT: { id: p.id } }, select: { slug: true } });
+    const inny = await db().produkt.findFirst({ where: { ean: { in: wariantyEan(normalizujEan(ean)) }, NOT: { id: p.id } }, select: { slug: true } });
     if (inny) return { blad: `Ten EAN ma już produkt ${inny.slug}.` };
   }
-  await db().$transaction([
-    db().produkt.update({ where: { id: p.id }, data: { ean, kodProducenta: kod } }),
-    db().logAudytu.create({ data: { akcja: "produkt.identyfikatory", obiekt: "Produkt", obiektId: p.id, uzytkownikId: s.uid, zmiany: { kto: s.email, przed: { ean: p.ean, kodProducenta: p.kodProducenta }, po: { ean, kodProducenta: kod } } } }),
-  ]);
+  try {
+    await db().$transaction([
+      db().produkt.update({ where: { id: p.id }, data: { ean, kodProducenta: kod } }),
+      db().logAudytu.create({ data: { akcja: "produkt.identyfikatory", obiekt: "Produkt", obiektId: p.id, uzytkownikId: s.uid, zmiany: { kto: s.email, przed: { ean: p.ean, kodProducenta: p.kodProducenta }, po: { ean, kodProducenta: kod } } } }),
+    ]);
+  } catch (e) {
+    // Wyścig: ktoś w międzyczasie zapisał ten EAN innemu produktowi (unikalny indeks).
+    if ((e as { code?: string } | null)?.code === "P2002") return { blad: "Ten EAN ma już inny produkt." };
+    throw e;
+  }
   revalidatePath(`/panel/produkty/${slug}`);
   return { ok: "Zapisano identyfikatory." };
 }

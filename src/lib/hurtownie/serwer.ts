@@ -4,8 +4,8 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { MB, oczyscNazwe } from "@/lib/pliki/sygnatury";
 import type { Sesja } from "@/lib/sesja";
-import { dekoduj, parsujCsv, wykryjSeparator, type Kodowanie, type Rekord, type Separator } from "./csv";
-import { budujRaport, zbudujIndeks, type RaportImportu } from "./dopasowanie";
+import { bomUtf16, dekoduj, parsujCsv, wykryjSeparator, type Kodowanie, type Rekord, type Separator } from "./csv";
+import { budujRaport, skrotRaportu, zbudujIndeks, type RaportImportu } from "./dopasowanie";
 import { schematProfilu, type Profil } from "./mapowanie";
 import { KLUCZ_VAT, cenaSprzedazy, vatZKonfiguracji, type CenaSprzedazy, type WierszMarzy } from "./ceny";
 
@@ -22,13 +22,16 @@ export function profilZBazy(p: { nazwa: string; kodowanie: string; separator: st
   return r.success ? r.data : null;
 }
 
-/** Sprawdzenie pliku cennika: rozszerzenie, rozmiar, brak bajtów zerowych (plik binarny, np. XLSX zapisany jako .csv). */
+/**
+ * Sprawdzenie pliku cennika: rozszerzenie, rozmiar, brak bajtów zerowych (plik binarny, np. XLSX zapisany jako .csv).
+ * Plik z BOM UTF-16 ma bajty zerowe z natury (znaki ASCII) – wtedy tego testu nie robimy.
+ */
 export function sprawdzPlikCennika(nazwa: string, bajty: Uint8Array): string | null {
   const n = oczyscNazwe(nazwa);
   if (!ROZSZERZENIA.test(n)) return `${n}: dozwolone pliki .csv albo .txt (eksport z arkusza jako CSV).`;
   if (bajty.length === 0) return `${n}: plik jest pusty.`;
   if (bajty.length > LIMIT_CENNIKA) return `${n}: plik większy niż ${LIMIT_CENNIKA / MB} MB.`;
-  if (bajty.subarray(0, 64 * 1024).includes(0)) return `${n}: to nie jest plik tekstowy CSV (np. XLSX) – zapisz arkusz jako CSV.`;
+  if (!bomUtf16(bajty) && bajty.subarray(0, 64 * 1024).includes(0)) return `${n}: to nie jest plik tekstowy CSV (np. XLSX) – zapisz arkusz jako CSV.`;
   return null;
 }
 
@@ -72,7 +75,7 @@ export async function wczytajCennik(a: { plik: File; hurtowniaId: string; profil
     });
     await tx.logAudytu.create({ data: { akcja: "cennikHurtowni.wczytanie", obiekt: "ImportCennika", obiektId: r.id, uzytkownikId: a.sesja.uid, zmiany: { kto: kto(a.sesja), hurtownia: h.nazwa, plik: r.plikNazwa, sha256: r.plikSha256, ...liczniki(raport) } } });
     return r;
-  });
+  }, { timeout: 60_000 });
   return { ok: true, id: im.id };
 }
 
@@ -88,18 +91,27 @@ export async function przeliczImport(id: string, tx: Prisma.TransactionClient | 
   // Błędy parsowania (niezamknięty cudzysłów) były zapisane przy wczytaniu – przenosimy je.
   const stare = ((im.raport as unknown as RaportImportu | null)?.bledy ?? []).filter((b) => b.powod.startsWith("Niezamknięty"));
   raport.bledy = [...stare, ...raport.bledy].sort((a, b) => a.l - b.l);
-  await k.importCennika.update({ where: { id }, data: { raport: raport as unknown as Prisma.InputJsonValue, ...liczniki(raport) } });
+  // Tylko import nadal w podglądzie – równoległe zatwierdzenie / odrzucenie nie zostanie nadpisane starym raportem.
+  const z = await k.importCennika.updateMany({ where: { id, status: "PODGLAD" }, data: { raport: raport as unknown as Prisma.InputJsonValue, ...liczniki(raport) } });
+  if (!z.count) return { ok: false, blad: "Import jest już zamknięty." };
   return { ok: true, raport };
 }
 
-/** Zatwierdzenie: NOWE wiersze Cena (historia – nic nie jest nadpisywane) dla dopasowanych pozycji. */
-export async function zatwierdzImport(id: string, s: Sesja): Promise<Wynik<{ zapisane: number }>> {
+export const PODGLAD_NIEAKTUALNY = "Podgląd jest nieaktualny – odśwież i sprawdź ponownie";
+
+/**
+ * Zatwierdzenie: NOWE wiersze Cena (historia – nic nie jest nadpisywane) dla dopasowanych pozycji.
+ * skrot = skrotRaportu() raportu oglądanego przez użytkownika; po przeliczeniu musi się zgadzać.
+ */
+export async function zatwierdzImport(id: string, s: Sesja, skrot: string): Promise<Wynik<{ zapisane: number }>> {
   return db().$transaction(async (tx) => {
     // Blokada wiersza: dwa równoległe zatwierdzenia nie zapiszą cen dwa razy.
     const zablokowane = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "ImportCennika" WHERE id = ${id} AND status = 'PODGLAD' FOR UPDATE`;
     if (!zablokowane.length) return { ok: false as const, blad: "Import nie czeka na zatwierdzenie (mógł zostać już zatwierdzony lub odrzucony)." };
     const p = await przeliczImport(id, tx);
     if (!p.ok) return p;
+    // Przeliczony raport zostaje zapisany (commit), więc po odświeżeniu użytkownik widzi aktualny stan.
+    if (!skrot || skrot !== skrotRaportu(p.raport)) return { ok: false as const, blad: PODGLAD_NIEAKTUALNY };
     if (p.raport.brakKolumn.length) return { ok: false as const, blad: "Profil nie pasuje do pliku (brak kolumn). Popraw profil i przelicz." };
     if (!p.raport.dopasowane.length) return { ok: false as const, blad: "Brak dopasowanych pozycji – nie ma czego zapisać." };
     const im = await tx.importCennika.findUniqueOrThrow({ where: { id }, include: { hurtownia: true } });
@@ -112,7 +124,7 @@ export async function zatwierdzImport(id: string, s: Sesja): Promise<Wynik<{ zap
     await tx.importCennika.update({ where: { id }, data: { status: "ZATWIERDZONY", zdecydowal: kto(s), zdecydowano: new Date() } });
     await tx.logAudytu.create({ data: { akcja: "cennikHurtowni.zatwierdzenie", obiekt: "ImportCennika", obiektId: id, uzytkownikId: s.uid, zmiany: { kto: kto(s), hurtownia: im.hurtownia.nazwa, zapisaneCeny: p.raport.dopasowane.length, nowe: p.raport.nowe.length, bledy: p.raport.bledy.length, obowiazujeOd: im.obowiazujeOd.toISOString() } } });
     return { ok: true as const, zapisane: p.raport.dopasowane.length };
-  });
+  }, { timeout: 60_000 });
 }
 
 export async function odrzucImport(id: string, s: Sesja): Promise<Wynik> {
@@ -145,20 +157,23 @@ export async function stawkaVat(): Promise<number | null> {
 
 const dec = (v: { toNumber(): number } | null) => (v == null ? null : v.toNumber());
 
-export const naWierszMarzy = (r: { zakres: WierszMarzy["zakres"]; kategoriaId: string | null; producentId: string | null; produktId: string | null; marzaProc: { toNumber(): number } | null; obowiazujeOd: Date }): WierszMarzy => ({
-  zakres: r.zakres, kategoriaId: r.kategoriaId, producentId: r.producentId, produktId: r.produktId, marzaProc: dec(r.marzaProc), obowiazujeOd: r.obowiazujeOd,
+export const naWierszMarzy = (r: { zakres: WierszMarzy["zakres"]; kategoriaId: string | null; producentId: string | null; produktId: string | null; marzaProc: { toNumber(): number } | null; obowiazujeOd: Date; utworzono: Date }): WierszMarzy => ({
+  zakres: r.zakres, kategoriaId: r.kategoriaId, producentId: r.producentId, produktId: r.produktId, marzaProc: dec(r.marzaProc), obowiazujeOd: r.obowiazujeOd, utworzono: r.utworzono,
 });
 
 /** Cena sprzedaży produktu według sekcji 6 (hurtownia + marża + VAT → cena z panelu → wycena po kontakcie). */
 export async function cenaProduktu(produktId: string): Promise<CenaSprzedazy | null> {
-  const p = await db().produkt.findUnique({ where: { id: produktId }, include: { kategoria: { select: { rodzicId: true } }, ceny: true } });
+  const p = await db().produkt.findUnique({ where: { id: produktId }, include: { kategoria: { select: { rodzicId: true } }, ceny: { include: { hurtownia: { select: { aktywna: true } } } } } });
   if (!p) return null;
   const [reguly, vat] = await Promise.all([
     db().regulaMarzy.findMany({ where: { OR: [{ zakres: "GLOBALNA" }, { produktId: p.id }, { producentId: p.producentId }, { kategoriaId: { in: [p.kategoriaId, p.kategoria.rodzicId].filter((x): x is string => !!x) } }] } }),
     stawkaVat(),
   ]);
   return cenaSprzedazy({
-    ceny: p.ceny.map((c) => ({ zakupNetto: dec(c.zakupNetto), sprzedazBrutto: dec(c.sprzedazBrutto), zrodlo: c.zrodlo, hurtowniaId: c.hurtowniaId, obowiazujeOd: c.obowiazujeOd })),
+    ceny: p.ceny.map((c) => ({
+      zakupNetto: dec(c.zakupNetto), sprzedazBrutto: dec(c.sprzedazBrutto), zrodlo: c.zrodlo, hurtowniaId: c.hurtowniaId, obowiazujeOd: c.obowiazujeOd,
+      utworzono: c.utworzono, hurtowniaAktywna: c.hurtownia ? c.hurtownia.aktywna : undefined, demo: c.demo,
+    })),
     reguly: reguly.map(naWierszMarzy),
     produkt: { id: p.id, kategoriaId: p.kategoriaId, kategoriaRodzicId: p.kategoria.rodzicId, producentId: p.producentId },
     vatProc: vat,

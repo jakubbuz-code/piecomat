@@ -2,7 +2,8 @@
 // Test ręczny fazy E na porcie 3106. Dane oznaczone demo, sprzątane na końcu (nie trafiają do seeda).
 import { SignJWT } from "jose";
 import { db } from "@/lib/db";
-import { zatwierdzImport } from "@/lib/hurtownie/serwer";
+import { zatwierdzImport, PODGLAD_NIEAKTUALNY } from "@/lib/hurtownie/serwer";
+import { skrotRaportu, type RaportImportu } from "@/lib/hurtownie/dopasowanie";
 import { utworzZamowienie, zmienStatusZamowienia } from "@/lib/hurtownie/zamowieniaSerwer";
 import { schematProfilu } from "@/lib/hurtownie/mapowanie";
 import { KLUCZ_VAT } from "@/lib/hurtownie/ceny";
@@ -25,6 +26,9 @@ async function main() {
   const przed = p.map((x) => ({ id: x.id, ean: x.ean, kod: x.kodProducenta }));
   const EAN = "5901234123457";
   const ids: Record<string, string> = {};
+  // Stawka VAT sprzed testu – przywracana w finally (także gdy test przerwie wyjątek).
+  const vatPrzed = await db().konfiguracja.findUnique({ where: { klucz: KLUCZ_VAT } });
+  let vatZmieniony = false;
   try {
     await db().produkt.update({ where: { id: p1.id }, data: { ean: EAN } });
     await db().produkt.update({ where: { id: p2.id }, data: { kodProducenta: "TEST-KOD-1" } });
@@ -61,9 +65,12 @@ async function main() {
     ok(html.includes("Kocioł &quot;testowy&quot;; wersja A") || html.includes('Kocioł "testowy"; wersja A'), "podgląd pokazuje polskie znaki i pole z cudzysłowami");
     ok(html.includes("Niepoprawny EAN") && html.includes("Brak ceny zakupu netto") && html.includes("Brak EAN i kodu producenta"), "błędy z powodami na stronie podglądu");
     const cenyPrzed = await db().cena.count({ where: { produktId: { in: [p1.id, p2.id] } } });
-    const z = await zatwierdzImport(j.id, sesja);
+    const zNieaktualny = await zatwierdzImport(j.id, sesja, "inny-skrot");
+    ok(!zNieaktualny.ok && zNieaktualny.blad === PODGLAD_NIEAKTUALNY, "zatwierdzenie z nieaktualnym skrótem podglądu odrzucone");
+    const skrot = skrotRaportu((await db().importCennika.findUniqueOrThrow({ where: { id: j.id } })).raport as unknown as RaportImportu);
+    const z = await zatwierdzImport(j.id, sesja, skrot);
     ok(z.ok && z.ok && (z as { zapisane: number }).zapisane === 2, "zatwierdzenie zapisuje 2 ceny");
-    const z2 = await zatwierdzImport(j.id, sesja);
+    const z2 = await zatwierdzImport(j.id, sesja, skrot);
     ok(!z2.ok, "ponowne zatwierdzenie odrzucone");
     const cenyPo = await db().cena.findMany({ where: { produktId: { in: [p1.id, p2.id] }, importId: j.id } });
     ok(cenyPo.length === 2 && (await db().cena.count({ where: { produktId: { in: [p1.id, p2.id] } } })) === cenyPrzed + 2, "historia: nowe wiersze, nic nie nadpisane");
@@ -73,16 +80,15 @@ async function main() {
     let karta = await (await fetch(`${URL0}/panel/produkty/${p1.slug}`, { headers: { cookie } })).text();
     ok(karta.includes("Historia cen") && karta.includes("hurtownia:Hurtownia testowa (demo)"), "karta produktu: historia cen z importu");
     ok(karta.includes("Brak reguły marży"), "bez marży: wycena po kontakcie");
-    const vatPrzed = await db().konfiguracja.findUnique({ where: { klucz: KLUCZ_VAT } });
     const reg = await db().regulaMarzy.create({ data: { zakres: "PRODUKT", produktId: p1.id, marzaProc: 10, autor: "test ręczny (demo)", notatka: "demo – test", obowiazujeOd: new Date("2026-01-01") } });
     ids.reg = reg.id;
     karta = await (await fetch(`${URL0}/panel/produkty/${p1.slug}`, { headers: { cookie } })).text();
     ok(karta.includes("Brak stawki VAT"), "marża bez VAT: nadal wycena po kontakcie");
+    vatZmieniony = true;
     await db().konfiguracja.upsert({ where: { klucz: KLUCZ_VAT }, update: { wartosc: { proc: 8 } }, create: { klucz: KLUCZ_VAT, wartosc: { proc: 8 } } });
     karta = await (await fetch(`${URL0}/panel/produkty/${p1.slug}`, { headers: { cookie } })).text();
     // 12 345,67 × 1,10 = 13 580,24 netto; × 1,08 = 14 666,66 brutto (wartości umowne testu)
     ok(/14\s666,66/.test(karta), "marża 10% (demo) + VAT 8% (demo) → 14 666,66 zł brutto");
-    if (vatPrzed) await db().konfiguracja.update({ where: { klucz: KLUCZ_VAT }, data: { wartosc: vatPrzed.wartosc ?? {} } }); else await db().konfiguracja.delete({ where: { klucz: KLUCZ_VAT } });
 
     const marze = await fetch(`${URL0}/panel/ceny/marze`, { headers: { cookie } });
     ok(marze.ok && (await marze.text()).includes("demo – test"), "strona marż renderuje regułę");
@@ -124,6 +130,10 @@ async function main() {
     ok(audyt >= 2, `LogAudytu: ${audyt} wpisy importu`);
   } finally {
     // Sprzątanie danych testowych (demo) – nic nie zostaje w bazie.
+    if (vatZmieniony) {
+      if (vatPrzed) await db().konfiguracja.update({ where: { klucz: KLUCZ_VAT }, data: { wartosc: vatPrzed.wartosc ?? {} } });
+      else await db().konfiguracja.deleteMany({ where: { klucz: KLUCZ_VAT } });
+    }
     if (ids.zam) await db().zamowienieHurtowni.delete({ where: { id: ids.zam } });
     if (ids.q) await db().zapytanie.delete({ where: { id: ids.q } });
     if (ids.reg) await db().regulaMarzy.delete({ where: { id: ids.reg } });

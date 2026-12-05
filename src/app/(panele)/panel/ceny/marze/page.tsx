@@ -4,6 +4,7 @@ import { bazaDostepna, db } from "@/lib/db";
 import { data, dataGodzina } from "@/lib/format";
 import { ETYKIETY_ZAKRESU } from "@/lib/hurtownie/ceny";
 import { stawkaVat } from "@/lib/hurtownie/serwer";
+import { dzienWarszawa } from "@/lib/strefa";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { DoWeryfikacji } from "@/components/ui/Odznaka";
@@ -19,7 +20,8 @@ export default async function Marze() {
     db().producent.findMany({ orderBy: { nazwa: "asc" }, select: { nazwa: true } }),
   ]);
   const teraz = new Date();
-  // Obowiązujący wiersz dla każdego celu: najnowszy z datą ≤ dziś (lista jest posortowana malejąco po dacie).
+  // Obowiązujący wiersz dla każdego celu: najnowszy z datą ≤ teraz; remis dat → nowszy wpis (utworzono) –
+  // ta sama reguła co w wybierzMarze (lista posortowana malejąco po obowiazujeOd, potem po utworzono).
   const aktualne = new Set<string>();
   const widziane = new Set<string>();
   for (const r of reguly) {
@@ -53,7 +55,7 @@ export default async function Marze() {
               <div className="md:col-span-2"><label className="etykieta" htmlFor="m-cel">Kategoria (slug) / producent / produkt (slug)</label>
                 <input id="m-cel" name="cel" className="pole" list="m-cele" placeholder="puste dla globalnej" /></div>
               <div><label className="etykieta" htmlFor="m-marza">Marża (%)</label><input id="m-marza" name="marza" inputMode="decimal" className="pole" placeholder="puste = wyłącz" /></div>
-              <div><label className="etykieta" htmlFor="m-od">Obowiązuje od</label><input id="m-od" name="obowiazujeOd" type="date" className="pole" defaultValue={teraz.toISOString().slice(0, 10)} required /></div>
+              <div><label className="etykieta" htmlFor="m-od">Obowiązuje od</label><input id="m-od" name="obowiazujeOd" type="date" className="pole" defaultValue={dzienWarszawa(teraz)} required /></div>
             </div>
             <div><label className="etykieta" htmlFor="m-notatka">Notatka (np. decyzja właściciela)</label><input id="m-notatka" name="notatka" className="pole" maxLength={300} /></div>
             <datalist id="m-cele">

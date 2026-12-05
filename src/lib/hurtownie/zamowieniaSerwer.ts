@@ -11,11 +11,11 @@ const ZWERYFIKOWANE = ["ZATWIERDZONA", "POPRAWIONA"] as const;
 
 const wpisHistorii = (status: StatusZamowienia, s: Sesja, uwaga?: string) => ({ status, kto: s.email, kiedy: new Date().toISOString(), ...(uwaga ? { uwaga } : {}) });
 
-/** Ostatnia cena zakupu netto produktów w danej hurtowni (obowiazujeOd ≤ teraz). */
+/** Ostatnia cena zakupu netto produktów w danej hurtowni (obowiazujeOd ≤ teraz; remis dat → nowszy wpis). */
 async function cenyHurtowni(hurtowniaId: string, produktIds: string[]): Promise<Map<string, number>> {
   const ceny = await db().cena.findMany({
     where: { hurtowniaId, produktId: { in: produktIds }, zakupNetto: { not: null }, obowiazujeOd: { lte: new Date() } },
-    orderBy: { obowiazujeOd: "desc" }, select: { produktId: true, zakupNetto: true },
+    orderBy: [{ obowiazujeOd: "desc" }, { utworzono: "desc" }], select: { produktId: true, zakupNetto: true },
   });
   const m = new Map<string, number>();
   for (const c of ceny) if (!m.has(c.produktId)) m.set(c.produktId, c.zakupNetto!.toNumber());

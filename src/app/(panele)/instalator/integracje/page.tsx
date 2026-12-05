@@ -4,6 +4,8 @@ import { FormularzDemo, PrzyciskDemo } from "@/components/panel/instalator/Formu
 import { pobierzSesje } from "@/lib/sesja";
 import { instalator, zapytania } from "@/lib/demo/operacje";
 import { dataGodzina } from "@/lib/format";
+import { bazaDostepna, db } from "@/lib/db";
+import { IntegracjeZBazy } from "./IntegracjeZBazy";
 
 const payload = `{
   "numer": "PCM-2026-00118",
@@ -29,7 +31,12 @@ export default async function Integracje() {
   const logi = zapytania.filter((z) => z.instalatorId === id).flatMap((z) => z.dostarczenia.map((d) => ({ ...d, numer: z.numer }))).sort((a, b) => b.kiedy.localeCompare(a.kiedy));
   return (
     <>
-      <TytulPanelu tytul="Integracje" opis={`Sposób odbioru zapytań. Obecnie: ${f?.odbior ?? "brak"}.`} akcje={<Demo />} />
+      <TytulPanelu tytul="Integracje" opis={`Sposób odbioru zapytań. Obecnie: ${f?.odbior ?? "brak"}.`} akcje={bazaDostepna() ? undefined : <Demo />} />
+      {bazaDostepna() ? await (async () => {
+        const pol = await db().polaczenieCrm.findFirst({ where: { instalatorId: id, rodzaj: "webhook" } });
+        const klucze = await db().kluczApi.findMany({ where: { instalatorId: id, uniewazniony: null }, orderBy: { utworzono: "desc" } });
+        return <IntegracjeZBazy url={(pol?.konfiguracja as { url?: string } | null)?.url ?? ""} maSekret={!!pol?.sekret} klucze={klucze.map((k) => ({ id: k.id, prefiks: k.prefiks, utworzono: dataGodzina(k.utworzono), ostatnieUzycie: k.ostatnieUzycie ? dataGodzina(k.ostatnieUzycie) : null }))} />;
+      })() : (
       <div className="grid gap-6 lg:grid-cols-3">
         <FormularzDemo przycisk="Zapisz webhook" className="karta p-5">
           <h2 className="mb-3 text-lg">Webhook</h2>
@@ -51,6 +58,7 @@ export default async function Integracje() {
           </ul>
         </section>
       </div>
+      )}
 
       <section className="karta mt-6 p-5">
         <h2 className="mb-3 text-lg">Dokumentacja API (skrót)</h2>

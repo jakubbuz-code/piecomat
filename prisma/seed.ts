@@ -1,6 +1,7 @@
 /**
  * Seed bazy: taksonomia, definicje atrybutów, producenci i produkty z sekcji 5c (tylko nazwy, „do weryfikacji”),
- * województwa, pozycje prac oraz dane pokazowe (demo = true): DemoTherm, instalatorzy demo, przydziały.
+ * województwa, pozycje prac oraz dane pokazowe (demo = true): DemoTherm, instalatorzy demo, przydziały, obszary działania,
+ * stawki prac (cennik regionalny i instalatorów – przeniesione 1:1 z dawnego src/lib/demo/cenniki.ts).
  */
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -8,11 +9,35 @@ import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { atrybutyKategorii, kategorie, produkty } from "../src/lib/demo/katalog";
 import { wojewodztwa } from "../src/lib/demo/regiony";
 import { instalatorzy, przydzialy } from "../src/lib/demo/operacje";
-import { pozycjePrac } from "../src/lib/demo/cenniki";
+import { pozycjePrac } from "../src/lib/cenniki/pozycje";
 
 const p = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 const TN = { tak: "TAK", nie: "NIE", nieznane: "NIEZNANE" } as const;
 const KL = { budzet: "BUDZET", srednia: "SREDNIA", premium: "PREMIUM" } as const;
+/**
+ * Stawki pokazowe (demo = true) – te same wartości, które były w src/lib/demo/cenniki.ts w fazie A.
+ * NIE są to stawki rynkowe; prawdziwe stawki wpisuje nadzór (cennik regionalny) i instalatorzy.
+ */
+const stawkiDemo: { pozycja: string; kwota: number; woj?: string; powiat?: string; instalatorId?: string }[] = [
+  { pozycja: "demontaz", kwota: 900, woj: "małopolskie" },
+  { pozycja: "montaz_kociol", kwota: 2800, woj: "małopolskie" },
+  { pozycja: "montaz_pc", kwota: 5500, woj: "małopolskie" },
+  { pozycja: "montaz_gaz", kwota: 2400, woj: "małopolskie" },
+  { pozycja: "przylaczenie", kwota: 1200, woj: "małopolskie" },
+  { pozycja: "uruchomienie", kwota: 600, woj: "małopolskie" },
+  { pozycja: "rury_mb", kwota: 85, woj: "małopolskie" },
+  { pozycja: "przebicie", kwota: 150, woj: "małopolskie" },
+  { pozycja: "grzejnik", kwota: 350, woj: "małopolskie" },
+  { pozycja: "wklad", kwota: 1800, woj: "małopolskie" },
+  { pozycja: "zasobnik", kwota: 500, woj: "małopolskie" },
+  { pozycja: "montaz_kociol", kwota: 3000, woj: "małopolskie", powiat: "nowotarski" },
+  // Stawki instalatorów (demo)
+  { pozycja: "montaz_kociol", kwota: 2600, woj: "małopolskie", powiat: "wielicki", instalatorId: "i1" },
+  { pozycja: "montaz_pc", kwota: 5200, woj: "małopolskie", instalatorId: "i1" },
+  { pozycja: "rury_mb", kwota: 95, instalatorId: "i1" },
+  { pozycja: "montaz_pc", kwota: 7400, woj: "małopolskie", instalatorId: "i2" },
+];
+
 const POZ = { musi: "MUSI", powinno: "POWINNO", nie_dotyczy: "NIE_DOTYCZY", do_weryfikacji: "DO_WERYFIKACJI" } as const;
 
 async function main() {
@@ -63,6 +88,25 @@ async function main() {
   for (const pr of przydzialy) {
     await p.przydzial.upsert({ where: { id: pr.id }, update: {}, create: { id: pr.id, instalatorId: pr.instalatorId, wojewodztwoId: wojId(pr.woj), powiatId: pr.powiat, kolejnosc: pr.kolejnosc } });
   }
+  // Obszary działania instalatorów demo (z danych pokazowych src/lib/demo/operacje.ts).
+  for (const i of instalatorzy) {
+    if (await p.obszarDzialania.findFirst({ where: { instalatorId: i.id } })) continue;
+    const obszary = i.wojewodztwa.flatMap((w) => (i.powiaty.length ? i.powiaty.map((pw) => ({ woj: w, powiat: pw.toLocaleLowerCase("pl") as string | null })) : [{ woj: w, powiat: null }]));
+    await p.obszarDzialania.createMany({ data: obszary.map((o) => ({ instalatorId: i.id, wojewodztwoId: wojId(o.woj), powiatId: o.powiat })) });
+  }
+
+  // Stawki prac (demo) – tylko gdy tabela StawkaPrac jest pusta, żeby ponowny seed nie nadpisał prawdziwych stawek.
+  if ((await p.stawkaPrac.count()) === 0) {
+    const pozycje = await p.pozycjaPrac.findMany();
+    const pozId = (k: string) => pozycje.find((x) => x.klucz === k)!.id;
+    await p.stawkaPrac.createMany({
+      data: stawkiDemo.map((s) => ({
+        pozycjaId: pozId(s.pozycja), instalatorId: s.instalatorId ?? null, wojewodztwoId: s.woj ? wojId(s.woj) : null,
+        powiatId: s.powiat ?? null, kwotaNetto: s.kwota, zmienil: "seed (demo)", demo: true,
+      })),
+    });
+  }
+
   console.log("Seed zakończony:", await p.produkt.count(), "produktów,", await p.instalator.count(), "instalatorów");
 }
 

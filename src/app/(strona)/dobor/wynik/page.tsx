@@ -22,7 +22,7 @@ const ofertyDodatkowe = [
 
 export default async function Wynik({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const { dane, wynik, lok, wybrana, klasa, komin, inst, zestaw } = wycenaZParametrow(sp);
+  const { dane, wynik, lok, wybrana, klasa, komin, inst, zestaw } = await wycenaZParametrow(sp);
   const kategorieA = kategorie.filter((k) => k.poziom === "A" && ["pompa-ciepla-powietrze-woda", "kociol-pellet", "kociol-zgazowujacy-drewno"].includes(k.slug));
   const paliwoStale = !wybrana.startsWith("pompa");
   const rok = przedzialyRokuBudowy.find((p) => p.klucz === dane.rokBudowy)?.etykieta ?? "nie wiem";

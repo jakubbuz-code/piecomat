@@ -1,6 +1,6 @@
 import { osprzet, produktyKategorii, regulySchematow, type RegulaSchematu } from "@/lib/demo/katalog";
-import { stawka, nazwaPracy } from "@/lib/wycena";
-import type { KluczPracy } from "@/lib/demo/cenniki";
+import { wybierzStawke, type WierszStawki } from "@/lib/cenniki/wybor";
+import { nazwaPracy, type KluczPracy } from "@/lib/cenniki/pozycje";
 import type { Klasa, Produkt } from "@/lib/typy";
 
 export type StanKomina = "brak" | "bez_wkladu" | "z_wkladem" | "nie_wiem";
@@ -38,7 +38,11 @@ export function wybierzUrzadzenie(kat: string, mocKw: number, klasa: Klasa): Pro
 export function zbudujZestaw(args: {
   kategoria: string; mocKw: number; klasa: Klasa; woj: string; powiat: string; komin: StanKomina;
   instalatorId?: string | null; nazwaInstalatora?: string;
+  /** Wiersze cenników prac (z bazy: stawkiDoWyceny); pusta lista = „wycena po kontakcie”. */
+  stawki: WierszStawki[];
 }): Zestaw | null {
+  const stawka = (pozycja: KluczPracy) =>
+    wybierzStawke(args.stawki, { pozycja, woj: args.woj, powiat: args.powiat, instalatorId: args.instalatorId, nazwaInstalatora: args.nazwaInstalatora });
   const produkt = wybierzUrzadzenie(args.kategoria, args.mocKw, args.klasa);
   if (!produkt) return null;
   const schemat = regulaDla(produkt);
@@ -62,8 +66,8 @@ export function zbudujZestaw(args: {
     if (w.poziom === "musi" && w.klucz === "wklad" && args.komin !== "z_wkladem") {
       const wk = osprzet.find((x) => x.slug === "wklad-kominowy")!;
       bom.push({ nazwa: wk.nazwa, ilosc: 1, jednostka: wk.jednostka, cena: wk.cenaBrutto, rodzaj: "komin", uwaga: "wymagany przez producenta", demo: true });
-      const m = stawka("wklad", args.woj, args.powiat, args.instalatorId, args.nazwaInstalatora);
-      bom.push({ nazwa: nazwaPracy("wklad"), ilosc: 1, jednostka: "kpl.", cena: m.kwota, rodzaj: "montaz", demo: true });
+      const m = stawka("wklad");
+      bom.push({ nazwa: nazwaPracy("wklad"), ilosc: 1, jednostka: "kpl.", cena: m.kwota, rodzaj: "montaz", demo: m.demo });
     }
     if (w.poziom === "powinno" && w.klucz === "miarkownik") {
       const mk = osprzet.find((x) => x.slug === "miarkownik")!;
@@ -79,9 +83,9 @@ export function zbudujZestaw(args: {
 
   const zrodlaCen = new Set<string>();
   for (const k of ["demontaz", pracaMontazu(args.kategoria), "przylaczenie", "uruchomienie"] as KluczPracy[]) {
-    const s = stawka(k, args.woj, args.powiat, args.instalatorId, args.nazwaInstalatora);
+    const s = stawka(k);
     zrodlaCen.add(s.czyj);
-    bom.push({ nazwa: nazwaPracy(k), ilosc: 1, jednostka: "kpl.", cena: s.kwota, rodzaj: "montaz", demo: true });
+    bom.push({ nazwa: nazwaPracy(k), ilosc: 1, jednostka: "kpl.", cena: s.kwota, rodzaj: "montaz", demo: s.demo });
   }
 
   const cennikMontazu = [...zrodlaCen].join("; ");
@@ -94,9 +98,9 @@ export function trzyWersje(args: Omit<Parameters<typeof zbudujZestaw>[0], "klasa
 }
 
 /** „Od X zł” – najniższa osiągalna cena zestawu dla regionu (null, gdy brak cennika). */
-export function zMontazemOd(p: Produkt, woj: string, powiat: string): number | null {
+export function zMontazemOd(p: Produkt, woj: string, powiat: string, stawki: WierszStawki[]): number | null {
   if (p.cenaBrutto == null || p.mocKw == null || p.klasa == null) return null;
-  const z = zbudujZestaw({ kategoria: p.kategoria, mocKw: p.mocKw, klasa: p.klasa, woj, powiat, komin: "z_wkladem" });
+  const z = zbudujZestaw({ kategoria: p.kategoria, mocKw: p.mocKw, klasa: p.klasa, woj, powiat, komin: "z_wkladem", stawki });
   return z && z.produkt.slug === p.slug ? z.suma : null;
 }
 

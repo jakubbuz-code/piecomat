@@ -9,6 +9,7 @@ import { pobierzSesje } from "@/lib/sesja";
 import { zapytanie, etykietaStatusu, instalator } from "@/lib/demo/operacje";
 import { kategoria } from "@/lib/demo/katalog";
 import { zbudujZestaw, etykietaKlasy } from "@/lib/zestawy";
+import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { kwota, kw, dataGodzina, wartosc } from "@/lib/format";
 import { bazaDostepna } from "@/lib/db";
 import { SzczegolyZBazy } from "@/components/panel/instalator/ZBazy";
@@ -28,7 +29,7 @@ export default async function SzczegolyZapytania({ params }: { params: Promise<{
   const firma = instalator(instId);
   const doPrzyjecia = z.status === "przydzielone";
   const zestaw = z.zapotrzebowanieKw != null && z.wersja
-    ? zbudujZestaw({ kategoria: z.kategoria, mocKw: z.zapotrzebowanieKw, klasa: z.wersja, woj: z.wojewodztwo, powiat: z.powiat, komin: "nie_wiem", instalatorId: instId, nazwaInstalatora: firma?.nazwa })
+    ? zbudujZestaw({ kategoria: z.kategoria, mocKw: z.zapotrzebowanieKw, klasa: z.wersja, woj: z.wojewodztwo, powiat: z.powiat, komin: "nie_wiem", instalatorId: instId, nazwaInstalatora: firma?.nazwa, stawki: await stawkiDoWyceny(z.wojewodztwo, instId) })
     : null;
   const historia = [
     { kto: "System Piecomat", kiedy: z.utworzono, co: "Utworzono zapytanie z kalkulatora" },

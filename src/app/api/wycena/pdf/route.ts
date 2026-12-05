@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 /** PDF z wyceną orientacyjną dla parametrów z wyniku doboru (te same parametry co /dobor/wynik). */
 export async function GET(req: Request) {
   const sp = Object.fromEntries(new URL(req.url).searchParams);
-  const pdf = await pdfWyceny(wycenaZParametrow(sp));
+  const pdf = await pdfWyceny(await wycenaZParametrow(sp));
   return new NextResponse(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",

@@ -339,6 +339,44 @@ model Konfiguracja {
   zmieniono   DateTime @updatedAt
 }
 
+// ───────── Schematy producentów → reguły doboru (sekcja 8) ─────────
+
+enum StatusSchematu {
+  SZKIC // przygotowany (np. przez agenta), nieużywany w doborze
+  ZATWIERDZONY // zatwierdzony przez nadzór techniczny – jedyny używany w doborze
+  WYCOFANY // wycofany przez nadzór – nieużywany
+}
+
+/**
+ * Reguła doboru osprzętu na podstawie schematu hydraulicznego / montażowego producenta.
+ * Każda zmiana treści wraca do SZKIC – schemat trzeba zatwierdzić ponownie.
+ */
+model SchematProducenta {
+  id            String         @id @default(cuid())
+  nazwa         String
+  producent     String // nazwa producenta (jak Producent.nazwa)
+  kategorie     String[] // slugi kategorii, dla których obowiązuje
+  produkty      String[] // slugi produktów; puste = wszystkie urządzenia producenta w kategoriach
+  warunki       Json // WarunkiSchematu (src/lib/silnik/schematy.ts)
+  elementy      Json // ElementSchematu[] (src/lib/silnik/schematy.ts)
+  zrodloDokument String? // nazwa dokumentu producenta (DTR, katalog schematów)
+  zrodloUrl     String?
+  zrodloStrona  Int?
+  zrodloData    DateTime?
+  dokumentId    String? // Dokument.id, gdy dokument jest w bazie
+  licencja      StatusLicencji @default(CZERWONY) // grafika schematu publicznie tylko przy ZIELONY
+  status        StatusSchematu @default(SZKIC)
+  przygotowal   String?
+  zatwierdzil   String?
+  zatwierdzono  DateTime?
+  notatka       String?
+  demo          Boolean        @default(false)
+  utworzono     DateTime       @default(now())
+  zmieniono     DateTime       @updatedAt
+
+  @@index([status, producent])
+}
+
 // ───────── Instalatorzy i zapytania ─────────
 
 model Instalator {

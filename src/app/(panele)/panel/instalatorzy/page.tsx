@@ -4,10 +4,15 @@ import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, OdznakaInstalatora, dniDo, wygasa30 } from "@/components/panel/nadzor/Wspolne";
 import { instalatorzy } from "@/lib/demo/operacje";
 import { data } from "@/lib/format";
+import { bazaDostepna } from "@/lib/db";
+import { InstalatorzyZBazy } from "@/components/panel/nadzor/InstalatorzyZBazy";
+
+export const dynamic = "force-dynamic";
 
 const odbior = { webhook: "webhook", crm: "CRM", email: "e-mail" } as const;
 
-export default function Instalatorzy() {
+export default async function Instalatorzy() {
+  if (bazaDostepna()) return <InstalatorzyZBazy />;
   return (
     <>
       <TytulPanelu tytul="Instalatorzy" opis={`${instalatorzy.length} firm. Ostrzeżenie o certyfikacie: ważny krócej niż 30 dni od 5 grudnia 2026.`} akcje={<Demo />} />

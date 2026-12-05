@@ -35,6 +35,8 @@ export function Retencja({ u, zatwierdzil }: { u: UstawieniaRetencji; zatwierdzi
         <Pole id="zapytaniaMies" et="Dane klienta w zapytaniach" v={u.zapytaniaMies} jedn="miesiące" />
         <Pole id="dostarczeniaMies" et="Logi dostarczeń" v={u.dostarczeniaMies} jedn="miesiące" />
         <Pole id="kodySmsDni" et="Kody SMS po wygaśnięciu" v={u.kodySmsDni} jedn="dni" />
+        <Pole id="emaileMies" et="Skrzynka nadawcza e-mail" v={u.emaileMies ?? null} jedn="miesiące" />
+        <Pole id="poradnikMies" et="Zapisy na poradnik PDF" v={u.poradnikMies ?? null} jedn="miesiące" />
       </div>
       <p className="text-xs text-pomocniczy">Puste pole = dane nie są usuwane automatycznie. Okresy ustal z inspektorem ochrony danych.{zatwierdzil ? ` Ostatnio zmienił: ${zatwierdzil}.` : ""} Zdjęcia domu i nagrania rozmów dojdą z tymi modułami.</p>
       <button className="przycisk" disabled={trwa}>Zapisz okresy</button>

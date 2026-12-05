@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { wymagajRoli } from "@/lib/sesja";
 import { losowySekret, nowyKluczApi, odszyfruj, zaszyfruj } from "@/lib/sekrety";
-import { sprawdzUrlWebhooka } from "@/lib/leady/bezpiecznyUrl";
+import { rozwiazAdresWebhooka, sprawdzUrlWebhooka } from "@/lib/leady/bezpiecznyUrl";
 import { kanalWebhook } from "@/lib/leady/kanaly";
 import type { LeadV1 } from "@/lib/leady/typy";
 
@@ -31,7 +31,7 @@ export async function zapiszWebhook(_: StanIntegracji | undefined, f: FormData):
 }
 
 export async function testujWebhook(_: StanIntegracji | undefined): Promise<StanIntegracji> {
-  const { id } = await instalatorZSesji();
+  const { s, id } = await instalatorZSesji();
   const pol = await db().polaczenieCrm.findFirst({ where: { instalatorId: id, rodzaj: "webhook" } });
   const url = (pol?.konfiguracja as { url?: string } | null)?.url;
   if (!pol?.sekret || !url) return { blad: "Najpierw zapisz adres webhooka." };
@@ -42,7 +42,8 @@ export async function testujWebhook(_: StanIntegracji | undefined): Promise<Stan
     lokalizacja: { kodPocztowy: "00-000", wojewodztwo: null, powiat: null, gmina: null }, dom: {}, wynikDoboru: null, zestaw: null, bom: null,
     wycena: null, termin: null, zgody: [], zrodlo: { test: "tak" },
   };
-  const w = await kanalWebhook({ url, sekret: odszyfruj(pol.sekret) }).wyslij(lead, { kluczIdempotencji: `test:${Date.now()}`, cel: id });
+  const w = await kanalWebhook({ url, sekret: odszyfruj(pol.sekret), rozwiazAdres: rozwiazAdresWebhooka, test: true }).wyslij(lead, { kluczIdempotencji: `PCM-TEST-00000:webhook:${id}:${Date.now()}`, cel: id });
+  await db().logAudytu.create({ data: { akcja: "integracja.webhook.test", obiekt: "Instalator", obiektId: id, zmiany: { kto: s.email, ok: w.ok, odpowiedz: w.odpowiedz.slice(0, 200), czasMs: w.czasMs } } });
   return w.ok ? { ok: `Połączenie działa: ${w.odpowiedz}, ${w.czasMs} ms.` } : { blad: `Test nieudany: ${w.odpowiedz} (${w.czasMs} ms).` };
 }
 

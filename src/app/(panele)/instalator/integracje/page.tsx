@@ -6,6 +6,9 @@ import { instalator, zapytania } from "@/lib/demo/operacje";
 import { dataGodzina } from "@/lib/format";
 import { bazaDostepna, db } from "@/lib/db";
 import { IntegracjeZBazy } from "./IntegracjeZBazy";
+import Link from "next/link";
+
+const STATUS_BAZY: Record<string, keyof typeof statusy> = { DOSTARCZONE: "dostarczone", BLAD: "blad", PONAWIANE: "ponawiane", W_KOLEJCE: "w_kolejce", MAIL_AWARYJNY: "mail_awaryjny" };
 
 const payload = `{
   "numer": "PCM-2026-00118",
@@ -28,10 +31,14 @@ export default async function Integracje() {
   const sesja = await pobierzSesje();
   const id = sesja?.instalatorId ?? "i1";
   const f = instalator(id);
-  const logi = zapytania.filter((z) => z.instalatorId === id).flatMap((z) => z.dostarczenia.map((d) => ({ ...d, numer: z.numer }))).sort((a, b) => b.kiedy.localeCompare(a.kiedy));
+  const logi = bazaDostepna()
+    ? (await db().dostarczenie.findMany({ where: { cel: id }, orderBy: { kiedy: "desc" }, take: 50, include: { zapytanie: { select: { numer: true } } } }))
+        .map((d) => ({ numer: d.zapytanie.numer, kanal: d.kanal, kiedy: d.kiedy.toISOString(), status: STATUS_BAZY[d.status], ms: d.czasMs, proba: d.proby, odpowiedz: d.odpowiedz }))
+    : zapytania.filter((z) => z.instalatorId === id).flatMap((z) => z.dostarczenia.map((d) => ({ ...d, numer: z.numer, odpowiedz: null as string | null }))).sort((a, b) => b.kiedy.localeCompare(a.kiedy));
   return (
     <>
       <TytulPanelu tytul="Integracje" opis={`Sposób odbioru zapytań. Obecnie: ${f?.odbior ?? "brak"}.`} akcje={bazaDostepna() ? undefined : <Demo />} />
+      {bazaDostepna() && <p className="mb-4 text-sm"><Link className="link font-semibold" href="/instalator/integracje/dokumentacja">Dokumentacja API i webhooka →</Link></p>}
       {bazaDostepna() ? await (async () => {
         const pol = await db().polaczenieCrm.findFirst({ where: { instalatorId: id, rodzaj: "webhook" } });
         const klucze = await db().kluczApi.findMany({ where: { instalatorId: id, uniewazniony: null }, orderBy: { utworzono: "desc" } });
@@ -60,7 +67,7 @@ export default async function Integracje() {
       </div>
       )}
 
-      <section className="karta mt-6 p-5">
+      {!bazaDostepna() && <section className="karta mt-6 p-5">
         <h2 className="mb-3 text-lg">Dokumentacja API (skrót)</h2>
         <p className="mb-2 text-sm">Każde zapytanie wysyłamy metodą POST z nagłówkami:</p>
         <ul className="mb-4 list-disc space-y-1 pl-5 text-sm">
@@ -72,18 +79,19 @@ export default async function Integracje() {
         <p className="mt-4 mb-2 text-sm font-semibold">Zwrot statusów</p>
         <pre className="overflow-x-auto rounded-xl bg-granat p-4 text-xs text-biel"><code>{`PATCH /api/v1/zapytania/{numer}/status\n{ "status": "oferta" }`}</code></pre>
         <p className="mt-2 text-sm text-pomocniczy">Przykład pokazowy – dane nie są prawdziwe.</p>
-      </section>
+      </section>}
 
       <section className="mt-6">
         <h2 className="mb-3 text-lg">Log dostarczeń</h2>
         <div className="karta relative overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="border-b border-ramka bg-biel/60 text-xs tracking-wide text-pomocniczy uppercase"><tr><th className="px-4 py-3">Zapytanie</th><th className="px-4 py-3">Kanał</th><th className="px-4 py-3">Kiedy</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Czas</th><th className="px-4 py-3">Próba</th></tr></thead>
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="border-b border-ramka bg-biel/60 text-xs tracking-wide text-pomocniczy uppercase"><tr><th className="px-4 py-3">Zapytanie</th><th className="px-4 py-3">Kanał</th><th className="px-4 py-3">Kiedy</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Czas</th><th className="px-4 py-3">Próba</th><th className="px-4 py-3">Odpowiedź</th></tr></thead>
             <tbody className="divide-y divide-ramka">
+              {logi.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-pomocniczy">Brak dostarczeń.</td></tr>}
               {logi.map((l, i) => (
                 <tr key={i}><td className="px-4 py-3 font-semibold">{l.numer}</td><td className="px-4 py-3">{l.kanal}</td><td className="px-4 py-3">{dataGodzina(l.kiedy)}</td>
                   <td className="px-4 py-3"><Odznaka rodzaj={statusy[l.status][0]}>{statusy[l.status][1]}</Odznaka></td>
-                  <td className="px-4 py-3">{l.ms != null ? `${l.ms} ms` : "—"}</td><td className="px-4 py-3">{l.proba}</td></tr>
+                  <td className="px-4 py-3">{l.ms != null ? `${l.ms} ms` : "—"}</td><td className="px-4 py-3">{l.proba}</td><td className="px-4 py-3 text-xs text-pomocniczy">{l.odpowiedz ?? "—"}</td></tr>
               ))}
             </tbody>
           </table>

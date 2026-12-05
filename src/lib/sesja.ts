@@ -6,6 +6,7 @@ import { bazaDostepna, db } from "@/lib/db";
 import { sprawdzHaslo } from "@/lib/auth/haslo";
 import { sprawdzTotp } from "@/lib/auth/totp";
 import { odszyfruj } from "@/lib/sekrety";
+import { pamiecStatusowFirm } from "@/lib/auth/statusFirmy";
 
 export type RolaPanelu = "admin" | "nadzor" | "instalator";
 export interface Sesja {
@@ -72,9 +73,14 @@ export async function zaloguj(emailWpisany: string, haslo: string): Promise<Wyni
   if (!email || !haslo) return ZLE;
   if (await zaDuzoProb(email)) return ZABLOKOWANE;
 
-  const u = bazaDostepna() ? await db().uzytkownik.findUnique({ where: { email } }) : null;
+  const u = bazaDostepna() ? await db().uzytkownik.findUnique({ where: { email }, include: { instalator: { select: { statusKonta: true } } } }) : null;
   if (u) {
     if (!(await sprawdzHaslo(haslo, u.hasloHash))) { await audyt("logowanie.nieudane", email, u.id); return ZLE; }
+    // Firma zawieszona albo odrzucona przez nadzór: logowanie zablokowane.
+    if (u.rola === "INSTALATOR" && u.instalator && u.instalator.statusKonta !== "AKTYWNY") {
+      await audyt("logowanie.konto.nieaktywne", email, u.id);
+      return { rodzaj: "blad", komunikat: "Konto firmy jest nieaktywne. Skontaktuj się z nami." };
+    }
     const s = sesjaZKonta(u);
     if (s.rola !== "instalator" && u.totpSekret) {
       const t = await new SignJWT({ uid: u.id }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("5m").sign(klucz());
@@ -139,10 +145,26 @@ export async function pobierzSesje(): Promise<Sesja | null> {
   }
 }
 
+const statusyFirm = pamiecStatusowFirm(async (id) => (await db().instalator.findUnique({ where: { id }, select: { statusKonta: true } }))?.statusKonta ?? null);
+
+/** Po zmianie statusu konta firmy przez nadzór – sesje tej firmy sprawdzą status w bazie przy następnym żądaniu. */
+export const uniewaznijStatusFirmy = (instalatorId: string) => statusyFirm.uniewaznij(instalatorId);
+
+/**
+ * Czy sesja jest nadal ważna: konto instalatora z bazy działa tylko, dopóki firma jest aktywna
+ * (zawieszenie lub odrzucenie przez nadzór działa od razu, bez czekania na wygaśnięcie ciasteczka).
+ */
+export async function sesjaWazna(s: Sesja): Promise<boolean> {
+  if (s.rola !== "instalator" || !s.uid) return true; // konta demo nie mają firmy w bazie
+  if (!s.instalatorId || !bazaDostepna()) return false;
+  return statusyFirm.aktywna(s.instalatorId);
+}
+
 export async function wymagajRoli(...role: RolaPanelu[]): Promise<Sesja> {
   const s = await pobierzSesje();
   if (!s) redirect("/logowanie");
   if (!role.includes(s.rola)) redirect(s.rola === "instalator" ? "/instalator" : "/panel");
   if (s.ustaw2fa) redirect("/konto/2fa"); // nadzór i admin muszą mieć 2FA
+  if (!(await sesjaWazna(s))) redirect("/logowanie?nieaktywne=1");
   return s;
 }

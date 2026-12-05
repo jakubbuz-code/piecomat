@@ -7,15 +7,19 @@ export interface UstawieniaRetencji {
   zapytaniaMies: number | null; // anonimizacja danych klienta w zapytaniach
   dostarczeniaMies: number | null; // usuwanie logów dostarczeń (odpowiedzi systemów instalatorów)
   kodySmsDni: number | null; // usuwanie skrótów kodów SMS po wygaśnięciu
+  emaileMies?: number | null; // usuwanie wiadomości ze skrzynki nadawczej (treści z danymi osobowymi)
+  poradnikMies?: number | null; // anonimizacja adresów zapisanych na poradnik
 }
 
-export const domyslnaRetencja: UstawieniaRetencji = { zapytaniaMies: null, dostarczeniaMies: null, kodySmsDni: null };
+export const domyslnaRetencja: UstawieniaRetencji = { zapytaniaMies: null, dostarczeniaMies: null, kodySmsDni: null, emaileMies: null, poradnikMies: null };
 
 export function sprawdzRetencje(u: UstawieniaRetencji): string | null {
   const ok = (v: number | null, max: number) => v == null || (Number.isInteger(v) && v >= 1 && v <= max);
   if (!ok(u.zapytaniaMies, 120)) return "Zapytania: 1–120 miesięcy albo puste.";
   if (!ok(u.dostarczeniaMies, 120)) return "Logi dostarczeń: 1–120 miesięcy albo puste.";
   if (!ok(u.kodySmsDni, 365)) return "Kody SMS: 1–365 dni albo puste.";
+  if (!ok(u.emaileMies ?? null, 120)) return "Skrzynka e-mail: 1–120 miesięcy albo puste.";
+  if (!ok(u.poradnikMies ?? null, 120)) return "Zapisy na poradnik: 1–120 miesięcy albo puste.";
   return null;
 }
 

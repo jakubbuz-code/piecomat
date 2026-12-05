@@ -6,9 +6,16 @@ import { KomunikatDemo, OdznakaInstalatora, PrzyciskDemo, dniDo } from "@/compon
 import { instalator, zapytania } from "@/lib/demo/operacje";
 import { kategoria } from "@/lib/demo/katalog";
 import { data } from "@/lib/format";
+import { bazaDostepna } from "@/lib/db";
+import { InstalatorZBazy } from "@/components/panel/nadzor/InstalatorzyZBazy";
 
 export default async function SzczegolyInstalatora({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (bazaDostepna()) {
+    const widok = await InstalatorZBazy({ id });
+    if (!widok) notFound();
+    return widok;
+  }
   const i = instalator(id);
   if (!i) notFound();
   const jegoZapytania = zapytania.filter((z) => z.instalatorId === i.id);

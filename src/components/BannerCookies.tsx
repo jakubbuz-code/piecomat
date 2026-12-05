@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BRAK_ZGOD, NAZWA_CIASTKA_ZGOD, ciasteczkoZNaglowka, odczytajZgody, zapiszZgody, type ZgodyCookies } from "@/lib/zgodyCookies";
+import { BRAK_ZGOD, NAZWA_CIASTKA_ZGOD, ZDARZENIE_ZGOD, ciasteczkoZNaglowka, odczytajZgody, zapiszZgody, type ZgodyCookies } from "@/lib/zgodyCookies";
 
 export const ZDARZENIE_USTAWIEN = "pcm:ustawienia-cookies";
 /** Ważność zapisu wyboru (pół roku) – po tym czasie baner pyta ponownie. */
@@ -33,6 +33,7 @@ export function BannerCookies() {
     ustawZgody(z);
     ustawWidoczny(false);
     ustawSzczegoly(false);
+    window.dispatchEvent(new Event(ZDARZENIE_ZGOD));
   };
 
   if (!widoczny) return null;
@@ -45,7 +46,7 @@ export function BannerCookies() {
           <fieldset className="mt-3 space-y-2 text-sm">
             <legend className="sr-only">Rodzaje plików cookies</legend>
             <label className="flex items-start gap-3"><input type="checkbox" checked disabled className="mt-0.5 h-5 w-5" /><span><strong>Niezbędne</strong> – zawsze włączone (sesja, bezpieczeństwo, zapis tego wyboru).</span></label>
-            <label className="flex items-start gap-3"><input type="checkbox" checked={zgody.statystyczne} onChange={(e) => ustawZgody({ ...zgody, statystyczne: e.target.checked })} className="mt-0.5 h-5 w-5" /><span><strong>Statystyczne</strong> – zbiorcze statystyki, w tym pomiar wyświetleń i kliknięć reklam.</span></label>
+            <label className="flex items-start gap-3"><input type="checkbox" checked={zgody.statystyczne} onChange={(e) => ustawZgody({ ...zgody, statystyczne: e.target.checked })} className="mt-0.5 h-5 w-5" /><span><strong>Statystyczne</strong> – zbiorcze statystyki odwiedzin i ścieżki doboru oraz pomiar wyświetleń i kliknięć reklam, bez profilowania.</span></label>
             <label className="flex items-start gap-3"><input type="checkbox" checked={zgody.marketingowe} onChange={(e) => ustawZgody({ ...zgody, marketingowe: e.target.checked })} className="mt-0.5 h-5 w-5" /><span><strong>Marketingowe</strong> – obecnie nieużywane; zapytamy, zanim je włączymy.</span></label>
           </fieldset>
         )}

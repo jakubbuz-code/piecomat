@@ -5,6 +5,8 @@
 
 export const NAZWA_CIASTKA_ZGOD = "pcm_cookies";
 export const WERSJA_ZGOD = 1;
+/** Zdarzenie okna po zapisaniu wyboru w banerze (np. analityka startuje od razu po zgodzie). */
+export const ZDARZENIE_ZGOD = "pcm:zgody-cookies";
 
 export interface ZgodyCookies {
   statystyczne: boolean;

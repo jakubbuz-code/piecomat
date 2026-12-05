@@ -28,5 +28,7 @@ export function lokalizacjaZKodu(kod: string): Lokalizacja | null {
   const k = kod.trim();
   if (!/^\d{2}-\d{3}$/.test(k)) return null;
   const trafienie = [...kody].sort((a, b) => b.kod.length - a.kod.length).find((x) => k.startsWith(x.kod));
-  return trafienie ? { ...trafienie, kod: k } : { kod: k, wojewodztwo: "małopolskie", powiat: "nieznany (demo)", gmina: "nieznana (demo)", strefa: null, demo: true };
+  // Kod spoza tabeli = lokalizacja nieznana (null). Nie zgadujemy województwa: zapytanie trafia do kolejki ręcznej,
+  // a montaż jest wyceniany po kontakcie (wcześniej nieznany kod był traktowany jak małopolskie).
+  return trafienie ? { ...trafienie, kod: k } : null;
 }

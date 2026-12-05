@@ -18,6 +18,7 @@ import { normalizujTelefon } from "@/lib/leady/przyjmij";
 import { wspolczynnikiDoboru } from "@/lib/silnik/serwer";
 import { potwierdzKlientowi } from "@/lib/zapytania/potwierdzenie";
 import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
+import { dolaczPorownanie } from "@/lib/porownanie/zalacznik";
 
 export interface StanZapytania {
   bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
@@ -84,6 +85,8 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
     zaleznosciProdukcyjne(),
     { wstrzymajDoSms: ryzyko.decyzja !== "przyjmij" },
   );
+  // Porównanie źródeł ciepła (8a) jako PDF w plikach zapytania – gdy klient przyszedł z porównania.
+  if (w.rodzaj !== "duplikat" && parametry.porownanie === "1") await dolaczPorownanie(w.zapytanie.id, parametry);
   if (w.rodzaj === "oczekuje_na_sms") {
     await wyslijKodSms(w.zapytanie.id, w.zapytanie.telefon);
     redirect(`/zapytanie/potwierdz?numer=${w.zapytanie.numer}`);

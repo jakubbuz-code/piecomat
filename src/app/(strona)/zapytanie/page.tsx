@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Zapytanie o wycenę", robots: { inde
 
 type SP = Record<string, string | string[] | undefined>;
 const pierwszy = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
-const PRZEKAZYWANE = ["kat", "produkt", "wersja", "metraz", "rok", "ocieplenie", "ogrzewanie", "paliwo", "zuzycie", "osoby", "komin", "mb", "przebicia", "grzejniki", "zrodlo", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid"];
+const PRZEKAZYWANE = ["kat", "produkt", "wersja", "metraz", "rok", "ocieplenie", "ogrzewanie", "paliwo", "zuzycie", "osoby", "komin", "mb", "przebicia", "grzejniki", "zrodlo", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "porownanie", "lata", "cena_prad", "cena_pellet", "cena_drewno", "cena_gaz", "cena_wegiel", "cena_olej"];
 
 export default async function Zapytanie({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
@@ -43,6 +43,7 @@ export default async function Zapytanie({ searchParams }: { searchParams: Promis
           ) : (
             <div className="karta p-5 text-sm text-pomocniczy">Nie wybrano zestawu. Możesz wysłać zapytanie bez niego albo <Link href="/dobor" className="link">dobrać ogrzewanie</Link>.</div>
           )}
+          {ukryte.porownanie === "1" && <div className="karta p-5 text-sm"><p className="font-semibold">Porównanie źródeł ciepła</p><p className="mt-1 text-pomocniczy">Dołączymy je do zapytania jako PDF – instalator zobaczy te same założenia.</p></div>}
           <div className="karta p-5 text-sm text-pomocniczy">
             <p className="font-semibold text-granat">Co dalej?</p>
             <p className="mt-2">Zadzwonimy w godzinach pracy call center (10:00–18:00, pon–pt). Poza nimi wyślemy SMS, że oddzwonimy. Zdjęcia kotłowni dosłać można po wysłaniu zapytania.</p>

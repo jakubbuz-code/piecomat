@@ -43,8 +43,8 @@ describe("współczynniki doboru – źródła wartości", () => {
     expect(parsujZapis("x").wartosc).toBeNull();
     expect(parsujZapis({ wartosc: [1, 2] }).wartosc).toBeNull();
   });
-  it("każda grupa ma etykiety i pola; wartości ze specyfikacji tylko dla W/m² i progu", () => {
-    expect(grupyWspolczynnikow.filter((g) => g.spec).map((g) => g.klucz).sort()).toEqual(["dobor.prog_rozbieznosci", "dobor.wskazniki_w_m2"]);
+  it("każda grupa ma etykiety i pola; wartości ze specyfikacji tylko dla W/m², progu i horyzontu porównania", () => {
+    expect(grupyWspolczynnikow.filter((g) => g.spec).map((g) => g.klucz).sort()).toEqual(["dobor.prog_rozbieznosci", "dobor.wskazniki_w_m2", "porownanie.horyzont"]);
     for (const g of grupyWspolczynnikow) expect(g.pola.length).toBeGreaterThan(0);
   });
 });
@@ -115,5 +115,30 @@ describe("seed – współczynniki pokazowe", () => {
     expect(z.wartosc.wartosc).toBeNull();
     expect(z.wartosc.szkic?.wartosc).toEqual(demo);
     expect(parsujZapis(JSON.parse(JSON.stringify(z.wartosc))).szkic?.wartosc).toEqual(demo);
+  });
+});
+
+describe("założenia porównania źródeł ciepła (8a)", () => {
+  it("bez zapisu w bazie: ceny i sprawności null (do weryfikacji), horyzont ze specyfikacji", () => {
+    const w = zbudujWspolczynniki({}, false);
+    expect(Object.values(w.porownanie.cenyEnergii).every((v) => v === null)).toBe(true);
+    expect(Object.values(w.porownanie.sprawnosci).every((v) => v === null)).toBe(true);
+    expect(w.porownanie.horyzontLat).toBe(15);
+    expect(w.zrodla["porownanie.ceny_energii"]).toBe("brak");
+  });
+  it("tryb demo bez bazy: ceny pokazowe oznaczone demo; zatwierdzona wartość z bazy wygrywa", () => {
+    const d = zbudujWspolczynniki({}, true);
+    expect(d.porownanie.cenyEnergii.pellet).toBe(0.33);
+    expect(d.porownanie.cenyEnergii.olej).toBeNull();
+    expect(d.zrodla["porownanie.ceny_energii"]).toBe("demo");
+    const z = zbudujWspolczynniki({ "porownanie.ceny_energii": { wartosc: { pellet: 0.4 } } }, false);
+    expect(z.porownanie.cenyEnergii.pellet).toBe(0.4);
+    expect(z.porownanie.cenyEnergii.prad).toBeNull();
+    expect(z.zrodla["porownanie.ceny_energii"]).toBe("nadzor");
+  });
+  it("walidacja pól ceny: puste dozwolone, ujemne odrzucone", () => {
+    const def = grupa("porownanie.ceny_energii")!;
+    expect(walidujPola(def, { prad: "" }).ok).toBe(true);
+    expect(walidujPola(def, { prad: "-1" }).ok).toBe(false);
   });
 });

@@ -19,12 +19,6 @@ export const przedzialyRokuBudowy = [
 export type PrzedzialRoku = (typeof przedzialyRokuBudowy)[number]["klucz"];
 
 export const konfiguracja = {
-  /** Ceny energii do porównania źródeł ciepła (zł/kWh energii końcowej) – pokazowe. */
-  cenyEnergii: {
-    wartosc: { prad: 1.0, pellet: 0.33, drewno: 0.2, gaz: 0.35, wegiel: 0.25 },
-    zrodlo: "demo",
-    opis: "Ceny paliw i energii – pokazowe, edytowalne przez klienta i nadzór",
-  } as Wartosc<Record<string, number>>,
-  horyzontLat: { wartosc: 15, zrodlo: "demo", opis: "Horyzont wykresu kosztu łącznego" } as Wartosc<number>,
+  // Ceny energii, sprawności i horyzont porównania źródeł ciepła: grupy „porownanie.*” w /panel/wspolczynniki.
   godzinyCallCenter: { wartosc: { od: "10:00", do: "18:00", dni: "pon–pt" }, zrodlo: "spec", opis: "Godziny pracy call center" } as Wartosc<{ od: string; do: string; dni: string }>,
 } as const;

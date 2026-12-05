@@ -41,6 +41,7 @@ export function zbudujLead(z: ZapisaneZapytanie): LeadV1 {
 
 export type WynikPrzyjecia =
   | { rodzaj: "przyjete"; zapytanie: ZapisaneZapytanie; dostarczenia: Dostarczenie[] }
+  | { rodzaj: "oczekuje_na_sms"; zapytanie: ZapisaneZapytanie }
   | { rodzaj: "duplikat"; numer: string };
 
 async function wyslijJedno(d: Dostarczenie, kanal: Kanal, lead: LeadV1, zal: Zaleznosci): Promise<Dostarczenie> {
@@ -62,7 +63,7 @@ async function wyslijJedno(d: Dostarczenie, kanal: Kanal, lead: LeadV1, zal: Zal
  * Przyjęcie zapytania: deduplikacja po telefonie → zapis → przydział (powiat > województwo) → równoległa wysyłka
  * do CRM i kanału instalatora. Nieudane wysyłki trafiają do kolejki z ponawianiem.
  */
-export async function przyjmijZapytanie(dane: NoweZapytanie, zal: Zaleznosci): Promise<WynikPrzyjecia> {
+export async function przyjmijZapytanie(dane: NoweZapytanie, zal: Zaleznosci, opcje: { wstrzymajDoSms?: boolean } = {}): Promise<WynikPrzyjecia> {
   const ust = zal.ustawienia ?? domyslneUstawienia;
   const teraz = (zal.teraz ?? (() => new Date()))();
   const telefon = normalizujTelefon(dane.telefon);
@@ -72,9 +73,23 @@ export async function przyjmijZapytanie(dane: NoweZapytanie, zal: Zaleznosci): P
 
   const instalatorId = zal.przydziel(dane.wojewodztwo, dane.powiat, dane.kategoria);
   const numer = await zal.magazyn.nastepnyNumer(teraz.getFullYear());
+  const statusDocelowy = instalatorId ? "PRZYDZIELONE" : "DO_RECZNEGO_PRZYDZIALU";
   const zapytanie = await zal.magazyn.utworzZapytanie({
-    ...dane, telefon, numer, instalatorId, status: instalatorId ? "PRZYDZIELONE" : "DO_RECZNEGO_PRZYDZIALU",
+    ...dane, telefon, numer, instalatorId, status: opcje.wstrzymajDoSms ? "OCZEKUJE_NA_SMS" : statusDocelowy,
   });
+  // Podwyższone ryzyko: zapisujemy, ale nie wysyłamy (instalator płaci za zapytanie) do czasu potwierdzenia kodem SMS.
+  if (opcje.wstrzymajDoSms) return { rodzaj: "oczekuje_na_sms", zapytanie };
+  return { rodzaj: "przyjete", zapytanie, dostarczenia: await dostarczZapytanie(zapytanie, zal) };
+}
+
+/** Wysyłka zapisanego zapytania do CRM i instalatora (także po potwierdzeniu kodem SMS). */
+export async function dostarczZapytanie(zapytanie: ZapisaneZapytanie, zal: Zaleznosci): Promise<Dostarczenie[]> {
+  const instalatorId = zapytanie.instalatorId;
+  if (zapytanie.status === "OCZEKUJE_NA_SMS") {
+    const status = instalatorId ? "PRZYDZIELONE" : "DO_RECZNEGO_PRZYDZIALU";
+    await zal.magazyn.ustawStatus(zapytanie.id, status);
+    zapytanie = { ...zapytanie, status };
+  }
   const lead = zbudujLead(zapytanie);
 
   const kanaly = await zal.kanalyDla(instalatorId);
@@ -84,8 +99,7 @@ export async function przyjmijZapytanie(dane: NoweZapytanie, zal: Zaleznosci): P
       d: await zal.magazyn.utworzDostarczenie({ zapytanieId: zapytanie.id, kanal: kanal.nazwa, cel, kluczIdempotencji: `${zapytanie.numer}:${kanal.nazwa}:${cel ?? "-"}` }),
     })),
   );
-  const dostarczenia = await Promise.all(pary.map(({ kanal, d }) => wyslijJedno(d, kanal, lead, zal)));
-  return { rodzaj: "przyjete", zapytanie, dostarczenia };
+  return Promise.all(pary.map(({ kanal, d }) => wyslijJedno(d, kanal, lead, zal)));
 }
 
 /** Przetworzenie kolejki: ponowienie wysyłek, których termin minął. Wywoływane przez cron (np. co minutę). */

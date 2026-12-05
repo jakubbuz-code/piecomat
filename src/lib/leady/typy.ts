@@ -49,6 +49,7 @@ export interface NoweZapytanie {
   zrodlo: Record<string, string>;
   zgody: { rodzaj: string; udzielona: boolean; wersjaTresci: number }[];
   ip: string | null;
+  ryzyko?: { punkty: number; powody: string[]; decyzja: string } | null;
 }
 
 export interface ZapisaneZapytanie extends NoweZapytanie {
@@ -65,6 +66,7 @@ export interface Magazyn {
   nastepnyNumer(rok: number): Promise<string>;
   utworzZapytanie(z: NoweZapytanie & { numer: string; status: string; instalatorId: string | null }): Promise<ZapisaneZapytanie>;
   pobierzZapytanie(id: string): Promise<ZapisaneZapytanie | null>;
+  ustawStatus(id: string, status: string): Promise<void>;
   utworzDostarczenie(d: Omit<Dostarczenie, "id" | "proby" | "odpowiedz" | "czasMs" | "nastepnaProba" | "status">): Promise<Dostarczenie>;
   zaktualizujDostarczenie(id: string, zmiany: Partial<Dostarczenie>): Promise<Dostarczenie>;
   doWyslania(teraz: Date, limit: number): Promise<Dostarczenie[]>;

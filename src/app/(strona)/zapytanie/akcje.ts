@@ -10,6 +10,10 @@ import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { dobierz } from "@/lib/dobor";
 import { daneZParametrow } from "@/lib/parametry";
+import { db } from "@/lib/db";
+import { ocenRyzyko } from "@/lib/antyspam/ryzyko";
+import { wyslijKodSms } from "@/lib/antyspam/sms";
+import { normalizujTelefon } from "@/lib/leady/przyjmij";
 
 export interface StanZapytania {
   bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
@@ -58,15 +62,27 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
     { rodzaj: "marketing_email", udzielona: tekst(f, "zgodaMarketing") === "tak", wersjaTresci: 1 },
     { rodzaj: "przypomnienia_przeglady", udzielona: tekst(f, "zgodaPrzeglady") === "tak", wersjaTresci: 1 },
   ];
+  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const t0 = Number(tekst(f, "t0"));
+  const ryzyko = ocenRyzyko({
+    telefon: normalizujTelefon(wynik.data.telefon), imie: wynik.data.imie, email: wynik.data.email || null,
+    czasWypelnieniaS: Number.isFinite(t0) && t0 > 0 ? (Date.now() - t0) / 1000 : null,
+    zgloszenZIpOstatniaGodz: ip ? await db().zapytanie.count({ where: { ip, utworzono: { gte: new Date(Date.now() - 3600_000) } } }) : 0,
+  });
   const w = await przyjmijZapytanie(
     {
       imie: wynik.data.imie, telefon: wynik.data.telefon, email: wynik.data.email || null, kodPocztowy: wynik.data.kod,
       wojewodztwo: lok?.wojewodztwo ?? null, powiat: lok?.powiat ?? null, gmina: lok?.gmina ?? null,
       kategoria: parametry.kat || null, produktSlug: parametry.produkt || null, wersja: parametry.wersja || null, termin: wynik.data.termin,
       daneDomu: { ...daneDomu }, wynikDoboru: wynikDoboru as unknown as Record<string, unknown> | null, bom: null, wycena: null, zrodlo, zgody,
-      ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      ip, ryzyko,
     },
     zaleznosciProdukcyjne(),
+    { wstrzymajDoSms: ryzyko.decyzja !== "przyjmij" },
   );
+  if (w.rodzaj === "oczekuje_na_sms") {
+    await wyslijKodSms(w.zapytanie.id, w.zapytanie.telefon);
+    redirect(`/zapytanie/potwierdz?numer=${w.zapytanie.numer}`);
+  }
   redirect(`/zapytanie/dziekujemy?numer=${w.rodzaj === "przyjete" ? w.zapytanie.numer : w.numer}${w.rodzaj === "duplikat" ? "&duplikat=1" : ""}`);
 }

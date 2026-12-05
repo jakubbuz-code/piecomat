@@ -17,7 +17,10 @@ import { dozwoloneWRegionie } from "@/lib/antysmog/reguly";
 import type { Klasa } from "@/lib/typy";
 import { Kalkulator, type DaneKalkulatora } from "./Kalkulator";
 
-export const metadata: Metadata = { title: "Policz dokładnie koszt z montażem" };
+export const metadata: Metadata = {
+  title: "Policz dokładnie koszt z montażem",
+  description: "Złóż koszt pozycja po pozycji: montaż, orurowanie, grzejniki, komin i osprzęt według schematu producenta. Wybierz urządzenie i zobacz szacunek.",
+};
 
 type SP = Record<string, string | string[] | undefined>;
 const pierwszy = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";

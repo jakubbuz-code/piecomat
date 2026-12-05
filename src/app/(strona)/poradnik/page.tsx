@@ -4,7 +4,10 @@ import { Odznaka } from "@/components/ui/Odznaka";
 import { marka } from "@/config/marka";
 import { FormularzPoradnika } from "./Formularz";
 
-export const metadata: Metadata = { title: "Darmowy poradnik o Czystym Powietrzu" };
+export const metadata: Metadata = {
+  title: "Darmowy poradnik o Czystym Powietrzu",
+  description: "Podaj adres e-mail, a wyślemy poradnik w PDF o programie Czyste Powietrze i wymianie źródła ciepła. Zapisy programu sprawdź w oficjalnych dokumentach.",
+};
 
 export default function Poradnik() {
   return (

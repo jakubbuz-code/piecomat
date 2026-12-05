@@ -20,7 +20,7 @@ import { liczbaZParametru, type SP } from "@/components/porownaj/pomocnicze";
 
 export const metadata: Metadata = {
   title: "Porównanie źródeł ciepła dla Twojego domu",
-  description: "Pompa ciepła, pellet, drewno czy gaz? Orientacyjny koszt z montażem, koszt roczny i wykres kosztu łącznego w czasie.",
+  description: "Pompa ciepła, pellet, drewno czy gaz? Orientacyjny koszt z montażem, koszt roczny i wykres kosztu łącznego w czasie. Szacunek na danych pokazowych.",
 };
 
 type Technologia = {

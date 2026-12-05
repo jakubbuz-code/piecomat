@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { atrybutyKategorii, kategoria as kat, produkt as znajdz } from "@/lib/demo/katalog";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
-import { etykietaKlasy, zMontazemOd } from "@/lib/zestawy";
+import { etykietaKlasy, zCena, zMontazemOd } from "@/lib/zestawy";
+import { cenyPubliczne } from "@/lib/hurtownie/cenyPubliczne";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, wartosc } from "@/lib/format";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
@@ -29,12 +30,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function KartaProduktu({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<SP> }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const p = znajdz(slug);
-  if (!p) notFound();
+  const zKatalogu = znajdz(slug);
+  if (!zKatalogu) notFound();
+  // Cena z bazy (cenaProduktu – sekcja 6), gdy produkt jest w bazie; inaczej cena z katalogu (dane pokazowe).
+  const ceny = await cenyPubliczne();
+  const p = zCena(zKatalogu, ceny);
+  const zBazy = ceny.has(p.slug);
   const k = kat(p.kategoria);
   const kod = param(sp, "kod");
   const lok = lokalizacjaZKodu(kod);
-  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru()) : null;
+  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru(), ceny) : null;
   const atrybuty = atrybutyKategorii[p.kategoria] ?? [];
   const bezParametrow = p.mocKw == null && p.cenaBrutto == null;
   const doKodu = kod && lok ? `&kod=${encodeURIComponent(kod)}` : "";
@@ -163,14 +168,15 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
           <section className="karta p-5" aria-labelledby="h-status">
             <h2 id="h-status" className="text-lg">Status weryfikacji</h2>
             <p className="mt-2 text-sm">{p.status === "zweryfikowane" ? "Dane zweryfikowane przez nadzór techniczny." : "Dane czekają na weryfikację przez nadzór techniczny. Do tego czasu traktuj je jako orientacyjne."}</p>
-            {p.zrodloCeny && <p className="mt-1 text-xs text-pomocniczy">Źródło ceny: {p.zrodloCeny}{p.demo ? " (dane pokazowe)" : ""}</p>}
+            {zBazy ? <p className="mt-1 text-xs text-pomocniczy">Cena: cennik Piecomatu{p.demo ? " (dane pokazowe)" : ""}.</p>
+              : p.zrodloCeny && <p className="mt-1 text-xs text-pomocniczy">Źródło ceny: {p.zrodloCeny}{p.demo ? " (dane pokazowe)" : ""}</p>}
           </section>
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <div className="karta p-6">
             <p className="text-sm text-pomocniczy">Cena urządzenia</p>
-            <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? <>od {kwota(p.cenaBrutto)}*</> : kwota(null)}</p>
+            <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? <>od {kwota(p.cenaBrutto)}*</> : kwota(null)} {p.cenaBrutto != null && p.demo && <Demo />}</p>
             <p className="mt-1 text-xs text-pomocniczy">* Cena brutto urządzenia{p.demo ? " (pokazowa)" : ""}, bez montażu i osprzętu.</p>
             <div className="mt-4 border-t border-ramka pt-4 text-sm">
               {lok ? (

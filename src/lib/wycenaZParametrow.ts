@@ -10,6 +10,7 @@ import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
 import { dozwoloneWRegionie, niedozwolone, type WynikPrzepisow } from "@/lib/antysmog/reguly";
 import { schematyDoDoboru, wspolczynnikiDoboru } from "@/lib/silnik/serwer";
+import { cenyPubliczne } from "@/lib/hurtownie/cenyPubliczne";
 
 type SP = Record<string, string | string[] | undefined>;
 
@@ -20,7 +21,7 @@ export const KATEGORIE_WYNIKU = ["pompa-ciepla-powietrze-woda", "kociol-pellet",
 export async function wycenaZParametrow(sp: SP) {
   const teraz = new Date();
   const dane = daneZParametrow(sp);
-  const [wsp, schematy] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru()]);
+  const [wsp, schematy, ceny] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru(), cenyPubliczne()]);
   const wynik = dobierz(dane, wsp);
   const lok = lokalizacjaZKodu(dane.kodPocztowy);
   const woj = lok?.wojewodztwo ?? "";
@@ -43,7 +44,7 @@ export async function wycenaZParametrow(sp: SP) {
   // Moc do weryfikacji (brak zatwierdzonych współczynników) → bez automatycznego zestawu.
   const zestaw = wynik.mocKw == null ? null : zbudujZestaw({
     kategoria: wybrana, mocKw: wynik.mocKw, klasa, woj, powiat, komin, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa, stawki,
-    regulaDotacji, data: teraz, schematy, ogrzewanie: dane.ogrzewanie, cwuZasobnikL: wynik.cwu.zasobnikL,
+    regulaDotacji, data: teraz, schematy, ogrzewanie: dane.ogrzewanie, cwuZasobnikL: wynik.cwu.zasobnikL, ceny,
     dozwolony: (p) => !niedozwolone(dozwoloneWRegionie({ kategoria: p.kategoria, ekoprojekt: p.ekoprojekt }, przepisy, lok ? woj : null, lok?.gmina, teraz)),
   });
   // Przepisy dla konkretnego urządzenia (np. wymóg ekoprojektu), a bez zestawu – dla kategorii.

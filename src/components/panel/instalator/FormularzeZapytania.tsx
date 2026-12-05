@@ -62,10 +62,36 @@ export function ZglosNiepoprawne({ numer, powody }: { numer: string; powody: rea
   );
 }
 
-export function WeryfikacjaKonfiguracji({ numer }: { numer: string }) {
+type PozycjaBomFormularza = { nazwa: string; ilosc: number; jednostka: string; rodzaj: string } | null;
+
+/** Weryfikacja konfiguracji (sekcja 11): zatwierdzenie, poprawka (opis i/lub zmiana pozycji zestawu) albo oględziny. */
+export function WeryfikacjaKonfiguracji({ numer, bom, zablokowana }: { numer: string; bom: PozycjaBomFormularza[]; zablokowana: boolean }) {
   const [s, akcja, trwa] = useActionState(akcjaKonfiguracja.bind(null, numer), undefined);
+  if (zablokowana) return <p className="text-sm text-pomocniczy">Klient wpłacił już za zestaw – konfiguracji nie można zmienić. Zmiany uzgodnij z nadzorem Piecomatu.</p>;
   return (
     <form action={akcja} className="space-y-2">
+      {bom.length > 0 && (
+        <details className="rounded-xl border border-ramka p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">Pozycje zestawu (BOM) – poprawka</summary>
+          <p className="mt-2 text-xs text-pomocniczy">Zmień ilość albo wpisz 0, aby usunąć. Zmiany zapisz przyciskiem „Zapisz poprawioną konfigurację”. Ceny policzy cennik Piecomatu.</p>
+          <ul className="mt-2 space-y-2">
+            {bom.map((p, i) => p && (
+              <li key={i} className="flex items-center justify-between gap-2">
+                <label htmlFor={`ilosc-${i}`} className="text-xs">{p.nazwa}{p.rodzaj === "montaz" ? " (montaż)" : ""}</label>
+                <span className="flex shrink-0 items-center gap-1"><input id={`ilosc-${i}`} name={`ilosc-${i}`} className="pole h-9 w-20 py-1 text-xs" inputMode="decimal" defaultValue={String(p.ilosc).replace(".", ",")} /><span className="text-xs">{p.jednostka}</span></span>
+              </li>
+            ))}
+          </ul>
+          <input type="hidden" name="pozycji" value={bom.length} />
+          <div className="mt-3 grid grid-cols-[1fr_70px] gap-2">
+            <input name="dodajSlug" className="pole h-9 py-1 text-xs" placeholder="dodaj produkt: adres (slug) z bazy" aria-label="Slug dodawanego produktu" maxLength={200} />
+            <input name="dodajIlosc" className="pole h-9 py-1 text-xs" placeholder="ilość" aria-label="Ilość dodawanego produktu" inputMode="decimal" />
+          </div>
+          <select name="dodajRodzaj" className="pole mt-2 h-9 py-1 text-xs" aria-label="Rodzaj dodawanej pozycji" defaultValue="osprzet">
+            <option value="osprzet">osprzęt</option><option value="urzadzenie">urządzenie</option><option value="komin">element kominowy</option>
+          </select>
+        </details>
+      )}
       <label className="etykieta" htmlFor="uwagi-konf">Uwagi / opis poprawek</label>
       <textarea id="uwagi-konf" name="uwagi" className="pole min-h-20" maxLength={2000} placeholder="Przy poprawce opisz zmiany (urządzenie, moc, BOM, elementy kominowe)." />
       <div className="grid gap-2">
@@ -73,6 +99,7 @@ export function WeryfikacjaKonfiguracji({ numer }: { numer: string }) {
         <button name="decyzja" value="POPRAWIONA" className="przycisk-drugi" disabled={trwa}>Zapisz poprawioną konfigurację</button>
         <button name="decyzja" value="OGLEDZINY" className="przycisk-drugi" disabled={trwa}>Zleć oględziny</button>
       </div>
+      <p className="text-xs text-pomocniczy">Zmiana konfiguracji przed płatnością anuluje nieopłacone zamówienie klienta (klient przygotuje je ponownie).</p>
       <Komunikat s={s} />
     </form>
   );

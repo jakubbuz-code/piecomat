@@ -7,6 +7,7 @@ import { sprawdzTerminy } from "@/lib/czasReakcji/serwer";
 import { wykonajRetencje } from "@/lib/rodo/serwer";
 import { wyslijPrzypomnieniaPrzegladow } from "@/lib/przeglady/serwer";
 import { przypomnieniaWnioskow } from "@/lib/wnioski/serwer";
+import { dostarczCrm } from "@/lib/sprzedaz/serwer";
 
 export const dynamic = "force-dynamic";
 
@@ -23,5 +24,6 @@ export async function POST(req: Request) {
   const rodo = await wykonajRetencje(); // okresy przechowywania (RODO)
   const przeglady = await wyslijPrzypomnieniaPrzegladow(); // 15c – tylko przy włączonym module i ustawionych parametrach
   const wnioski = await przypomnieniaWnioskow(); // 15d – przypomnienia o brakach przed terminem
-  return NextResponse.json({ przetworzono: wyniki.length, statusy: wyniki.map((w) => w.status), wygasle: przekazane.length, rodo, przeglady, wnioski });
+  const zdarzeniaCrm = await dostarczCrm(); // etap 15 – zdarzenia zamówień (kolejka z ponawianiem)
+  return NextResponse.json({ przetworzono: wyniki.length, statusy: wyniki.map((w) => w.status), wygasle: przekazane.length, rodo, przeglady, wnioski, zdarzeniaCrm: zdarzeniaCrm.length });
 }

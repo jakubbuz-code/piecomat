@@ -78,3 +78,19 @@ export interface Kanal {
   nazwa: string;
   wyslij(lead: LeadV1, kontekst: { kluczIdempotencji: string; cel: string | null }): Promise<WynikKanalu>;
 }
+
+/** Zdarzenie dla CRM (wersja 1): zmiany zamówień i płatności klienta (etap 15). */
+export interface ZdarzenieCrmV1 {
+  wersja: 1;
+  rodzaj: string; // zamowienie.status | zamowienie.platnosc | zamowienie.zwrot
+  kiedy: string;
+  zapytanie: string | null; // numer zapytania
+  zamowienie: { numer: string; status: string; kwotaBruttoGrosze: number; oplaconoGrosze: number } | null;
+  szczegoly: Record<string, unknown>;
+}
+
+/** Łącznik CRM dla zdarzeń (ten sam moduł co leady; prawdziwe łączniki – po weryfikacji API CRM). */
+export interface KanalZdarzen {
+  nazwa: string;
+  wyslij(z: ZdarzenieCrmV1, kontekst: { kluczIdempotencji: string }): Promise<WynikKanalu>;
+}

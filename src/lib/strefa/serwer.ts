@@ -33,6 +33,7 @@ export async function daneStrefy(zapytanieId: string) {
       wniosekDotacji: { include: { dokumenty: { where: { plik: { usunieto: null } }, include: { plik: { select: { nazwa: true, status: true } } } } } },
       opinia: true,
       wnioskiFinansowania: { orderBy: { utworzono: "desc" }, take: 5 },
+      zamowienieKlienta: { select: { numer: true, status: true, kwotaBruttoGrosze: true } },
     },
   });
   if (!z || z.zanonimizowano) return null;

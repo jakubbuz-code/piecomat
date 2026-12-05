@@ -5,6 +5,8 @@ import { SlotReklamowy } from "@/components/reklamy/SlotReklamowy";
 import { atrybutyKategorii, kategoria as kat, produktyKategorii } from "@/lib/demo/katalog";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { zMontazemOd } from "@/lib/zestawy";
+import { cenyPubliczne } from "@/lib/hurtownie/cenyPubliczne";
+
 import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
 import { dozwoloneWRegionie, type StatusPrzepisow } from "@/lib/antysmog/reguly";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
@@ -101,8 +103,8 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
 
   const zMontazem: Record<string, number | null> = {};
   if (lok) {
-    const [stawki, schematy] = await Promise.all([stawkiDoWyceny(lok.wojewodztwo), schematyDoDoboru()]);
-    for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat, stawki, schematy);
+    const [stawki, schematy, ceny] = await Promise.all([stawkiDoWyceny(lok.wojewodztwo), schematyDoDoboru(), cenyPubliczne()]);
+    for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat, stawki, schematy, ceny);
   }
 
   const poczatkowe = param(sp, "porownaj").split(",").filter((s) => lista.some((p) => p.slug === s)).slice(0, 4);

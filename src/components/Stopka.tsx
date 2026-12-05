@@ -28,6 +28,7 @@ export function Stopka() {
             <li><Link href="/logowanie" className="hover:text-biel">Logowanie do panelu</Link></li>
             <li><Link href="/polityka-prywatnosci" className="hover:text-biel">Polityka prywatności</Link></li>
             <li><Link href="/regulamin" className="hover:text-biel">Regulamin</Link></li>
+            <li><Link href="/regulamin-sprzedazy" className="hover:text-biel">Regulamin sprzedaży</Link></li>
             <li><UstawieniaCookies /></li>
           </ul>
         </div>

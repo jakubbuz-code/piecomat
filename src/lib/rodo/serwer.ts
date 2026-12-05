@@ -17,7 +17,7 @@ const ZAKRES_DANYCH = {
   zgody: true, dostarczenia: true, instalator: { select: { nazwa: true } }, zgloszenie: true, przydzialy: true, pliki: { where: { usunieto: null } },
   instalacja: { include: { przypomnienia: true, zapytaniaSerwisowe: true } },
   wniosekDotacji: { include: { dokumenty: { include: { plik: { select: { nazwa: true, usunieto: true } } } } } },
-  opinia: true, wnioskiFinansowania: true,
+  opinia: true, wnioskiFinansowania: true, zamowienieKlienta: true,
 } as const;
 
 /** Wyszukanie zapytań osoby po telefonie albo e-mailu (żądanie dostępu / usunięcia danych). */
@@ -71,6 +71,12 @@ function mapujZapytanie(z: ZapytanieZDanymi) {
     } : null,
     opinia: z.opinia ? { ocena: z.opinia.ocena, komentarz: z.opinia.komentarz, status: z.opinia.status, wystawiono: z.opinia.utworzono, odpowiedzInstalatora: z.opinia.odpowiedz } : null,
     wnioskiFinansowania: z.wnioskiFinansowania.map((w) => ({ partner: w.partner, kwotaGrosze: w.kwotaGrosze, okresMies: w.okresMies, status: w.status, kiedy: w.utworzono })),
+    zamowienie: z.zamowienieKlienta ? {
+      numer: z.zamowienieKlienta.numer, status: z.zamowienieKlienta.status, kwotaBruttoGrosze: z.zamowienieKlienta.kwotaBruttoGrosze, konsument: z.zamowienieKlienta.konsument,
+      dostawa: { odbiorca: z.zamowienieKlienta.odbiorca, ulica: z.zamowienieKlienta.ulica, kodPocztowy: z.zamowienieKlienta.kodPocztowy, miejscowosc: z.zamowienieKlienta.miejscowosc, telefon: z.zamowienieKlienta.telefon, email: z.zamowienieKlienta.email },
+      regulaminWersja: z.zamowienieKlienta.regulaminWersja, regulaminZaakceptowano: z.zamowienieKlienta.regulaminZaakceptowano, adresIp: z.zamowienieKlienta.ip,
+      dostarczono: z.zamowienieKlienta.dostarczono, odstapiono: z.zamowienieKlienta.odstapiono, utworzono: z.zamowienieKlienta.utworzono,
+    } : null,
   };
 }
 
@@ -123,6 +129,10 @@ async function anonimizujWTransakcji(tx: Prisma.TransactionClient, id: string, t
   await tx.instalacja.updateMany({ where: { zapytanieId: id }, data: { numerSeryjny: null, przypomnieniaWylaczone: teraz } });
   await tx.zapytanieSerwisowe.updateMany({ where: { instalacja: { zapytanieId: id } }, data: { notatka: null } });
   await tx.wniosekDotacji.updateMany({ where: { zapytanieId: id }, data: { uwagi: null, odhaczone: Prisma.DbNull } });
+  // Etap 15: dane dostawy i kontaktowe w zamówieniu klienta (kwoty, statusy i księga zostają – rozliczenia;
+  // zakres przechowywania dokumentów sprzedaży do potwierdzenia przez prawnika / księgową).
+  await tx.zamowienieKlienta.updateMany({ where: { zapytanieId: id }, data: { odbiorca: null, ulica: null, kodPocztowy: null, miejscowosc: null, telefon: null, email: null, ip: null } });
+  await tx.zamowienieHurtowni.updateMany({ where: { zapytanieId: id }, data: { adresDostawy: Prisma.DbNull } });
   // Unieważnienie wszystkich wydanych linków do strefy klienta (token niesie wersję).
   await tx.zapytanie.update({ where: { id }, data: { wersjaTokenuStrefy: { increment: 1 } } });
   return true;

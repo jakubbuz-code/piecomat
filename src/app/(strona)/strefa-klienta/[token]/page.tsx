@@ -9,7 +9,8 @@ import { daneStrefy, zapytanieStrefy } from "@/lib/strefa/serwer";
 import { ETAPY_KLIENTA, etapKlienta } from "@/lib/strefa/os";
 import { tokenZdjec } from "@/lib/pliki/token";
 import { ETYKIETY_STATUSU_PLIKU } from "@/lib/pliki/dostep";
-import { ETYKIETY_KONFIGURACJI } from "@/lib/zapytania/przejscia";
+import { ETYKIETY_KONFIGURACJI, mozeOplacic } from "@/lib/zapytania/przejscia";
+import { ETYKIETY_ZAMOWIENIA_KLIENTA } from "@/lib/sprzedaz/reguly";
 import { ETYKIETY_SERWISU } from "@/lib/przeglady/reguly";
 import { ETYKIETY_OPINII } from "@/lib/opinie/reguly";
 import { ZASTRZEZENIE_WNIOSKU, braki, indeksEtapu, nazwaEtapu } from "@/lib/wnioski/reguly";
@@ -82,6 +83,16 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
               </ul>
             )}
             <Link href={linkZdjec} className="przycisk-drugi mt-4">Dosyłam zdjęcia</Link>
+          </section>
+
+          <section className="karta p-5 md:p-6" id="zakup">
+            <h2 className="text-lg">Zakup zestawu</h2>
+            {z.zamowienieKlienta && z.zamowienieKlienta.status !== "ANULOWANE" ? (
+              <p className="mt-2 text-sm">Zamówienie {z.zamowienieKlienta.numer}: <strong>{ETYKIETY_ZAMOWIENIA_KLIENTA[z.zamowienieKlienta.status]}</strong></p>
+            ) : (
+              <p className="mt-2 text-sm text-pomocniczy">{mozeOplacic(z.konfiguracjaStatus) ? "Konfiguracja zatwierdzona – możesz zamówić zestaw z dostawą do domu." : "Zakup będzie możliwy po zatwierdzeniu konfiguracji przez instalatora."}</p>
+            )}
+            <Link href={`/strefa-klienta/${token}/platnosc`} className="przycisk-drugi mt-4">{z.zamowienieKlienta && z.zamowienieKlienta.status !== "ANULOWANE" ? "Szczegóły zamówienia" : "Zamówienie i płatność"}</Link>
           </section>
 
           {moduly.wnioski.wlaczony && (

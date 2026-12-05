@@ -5,6 +5,7 @@ import { Demo } from "@/components/ui/Odznaka";
 import { produkt as produktPoSlugu } from "@/lib/demo/katalog";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { zMontazemOd, etykietaKlasy } from "@/lib/zestawy";
+import { cenyPubliczne } from "@/lib/hurtownie/cenyPubliczne";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { kwota } from "@/lib/format";
 import { FormularzZapytania } from "./Formularz";
@@ -23,7 +24,7 @@ export default async function Zapytanie({ searchParams }: { searchParams: Promis
   const kod = pierwszy(sp.kod).slice(0, 6);
   const p = produktPoSlugu(pierwszy(sp.produkt));
   const lok = lokalizacjaZKodu(kod);
-  const odKwoty = p && lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru()) : null;
+  const odKwoty = p && lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru(), await cenyPubliczne()) : null;
 
   return (
     <>

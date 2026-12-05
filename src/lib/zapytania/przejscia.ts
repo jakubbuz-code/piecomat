@@ -78,10 +78,11 @@ export const ETYKIETY_KONFIGURACJI: Record<"NIEZWERYFIKOWANA" | DecyzjaKonfigura
 };
 
 /** Weryfikuje instalator po przyjęciu zapytania; poprawka wymaga opisu zmian, oględziny – krótkiej informacji. */
-export function decyzjaKonfiguracji(status: StatusZapytania, decyzja: DecyzjaKonfiguracji, uwagi: string): Wynik {
+export function decyzjaKonfiguracji(status: StatusZapytania, decyzja: DecyzjaKonfiguracji, uwagi: string, zmianyBom = false): Wynik {
   if (!widocznyKontakt(status)) return blad("Konfigurację weryfikuje się po przyjęciu zapytania.");
   if (status === "PRZEGRANA") return blad("Zapytanie jest zamknięte (przegrana).");
-  if (decyzja === "POPRAWIONA" && uwagi.trim().length < 10) return blad("Opisz poprawki konfiguracji (min. 10 znaków).");
+  // Przy zmianie BOM opis zmian powstaje automatycznie; sam opis poprawki – min. 10 znaków.
+  if (decyzja === "POPRAWIONA" && !zmianyBom && uwagi.trim().length < 10) return blad("Opisz poprawki konfiguracji (min. 10 znaków) albo zmień pozycje zestawu.");
   if (uwagi.length > 2000) return blad("Za długi opis (maks. 2000 znaków).");
   return { ok: true };
 }

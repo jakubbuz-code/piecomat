@@ -12,6 +12,8 @@ import { dozwoloneWRegionie, niedozwolone } from "@/lib/antysmog/reguly";
 import { zbudujZestaw, etykietaKlasy, type Zestaw } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { schematyDoDoboru, wspolczynnikiDoboru } from "@/lib/silnik/serwer";
+import { cenyPubliczne } from "@/lib/hurtownie/cenyPubliczne";
+
 import { kwota, kw, DO_WERYFIKACJI } from "@/lib/format";
 import type { Klasa, Produkt } from "@/lib/typy";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
@@ -67,7 +69,7 @@ const liczba = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 1 });
 export default async function ZrodlaCiepla({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const dane = daneZParametrow(sp);
-  const [wsp, schematy] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru()]);
+  const [wsp, schematy, cenyZBazy] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru(), cenyPubliczne()]);
   const wynik = dobierz(dane, wsp);
   const lok = lokalizacjaZKodu(dane.kodPocztowy);
   const komin = kominZParametru(sp);
@@ -94,7 +96,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
     let zestaw: Zestaw | null = null;
     for (const klasa of klasy) {
       if (wynik.mocKw == null) break;
-      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki, regulaDotacji, data: teraz, dozwolony, schematy, ogrzewanie: dane.ogrzewanie, cwuZasobnikL: wynik.cwu.zasobnikL });
+      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki, regulaDotacji, data: teraz, dozwolony, schematy, ogrzewanie: dane.ogrzewanie, cwuZasobnikL: wynik.cwu.zasobnikL, ceny: cenyZBazy });
       if (zestaw) break;
     }
     const wzor = zestaw?.produkt ?? produktyKategorii(t.kategoria).find((p) => typeof p.atrybuty[t.klucz === "pompa" ? (temp === "W35" ? "scop35" : "scop55") : "sprawnosc"] === "number") ?? null;

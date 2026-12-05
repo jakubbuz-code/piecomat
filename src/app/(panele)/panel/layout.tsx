@@ -20,6 +20,7 @@ export default async function UkladNadzoru({ children }: { children: React.React
     { href: "/panel/producenci", etykieta: "Producenci i licencje" },
     { href: "/panel/ceny", etykieta: "Ceny i import" },
     { href: "/panel/ceny/marze", etykieta: "Marże i VAT" },
+    { href: "/panel/sprzedaz", etykieta: "Sprzedaż i płatności" },
     { href: "/panel/zamowienia", etykieta: "Zamówienia do hurtowni" },
     { href: "/panel/cenniki", etykieta: "Cenniki prac (regionalne)" },
     { href: "/panel/cenniki/odchylenia", etykieta: "Odchylenia stawek instalatorów" },

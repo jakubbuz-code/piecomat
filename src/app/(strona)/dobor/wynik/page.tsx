@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { dobierz } from "@/lib/dobor";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
-import { kategoria as kat, kategorie } from "@/lib/demo/katalog";
+import { wycenaZParametrow } from "@/lib/wycenaZParametrow";
+import { kategorie } from "@/lib/demo/katalog";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
-import { daneZParametrow, etykietyDomu, klasaZParametru, kominZParametru, zParametrami } from "@/lib/parametry";
-import { etykietaKlasy, zbudujZestaw } from "@/lib/zestawy";
-import { rekomendowanyInstalator } from "@/lib/demo/operacje";
+import { etykietyDomu, zParametrami } from "@/lib/parametry";
+import { etykietaKlasy } from "@/lib/zestawy";
 import { KartaZestawu } from "@/components/KartaZestawu";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, Odznaka, Partner } from "@/components/ui/Odznaka";
@@ -24,17 +22,8 @@ const ofertyDodatkowe = [
 
 export default async function Wynik({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const dane = daneZParametrow(sp);
-  const wynik = dobierz(dane);
-  const lok = lokalizacjaZKodu(dane.kodPocztowy);
+  const { dane, wynik, lok, wybrana, klasa, komin, inst, zestaw } = wycenaZParametrow(sp);
   const kategorieA = kategorie.filter((k) => k.poziom === "A" && ["pompa-ciepla-powietrze-woda", "kociol-pellet", "kociol-zgazowujacy-drewno"].includes(k.slug));
-  const wybrana = typeof sp.kat === "string" && kat(sp.kat) ? sp.kat : wynik.temperaturaZasilania === "W35" ? "pompa-ciepla-powietrze-woda" : "kociol-pellet";
-  const klasa = klasaZParametru(sp);
-  const komin = kominZParametru(sp);
-  const woj = lok?.wojewodztwo ?? "";
-  const powiat = lok?.powiat ?? "";
-  const inst = lok ? rekomendowanyInstalator(woj, powiat, wybrana) : null;
-  const zestaw = zbudujZestaw({ kategoria: wybrana, mocKw: wynik.mocKw, klasa, woj, powiat, komin, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa });
   const paliwoStale = !wybrana.startsWith("pompa");
   const rok = przedzialyRokuBudowy.find((p) => p.klucz === dane.rokBudowy)?.etykieta ?? "nie wiem";
   const linkZapytania = `/zapytanie?${zParametrami(sp, { kat: wybrana, wersja: klasa, ...(zestaw ? { produkt: zestaw.produkt.slug } : {}) })}`;
@@ -95,6 +84,9 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
               <Link href={linkZapytania} className="przycisk mt-4 w-full">Zamów wycenę od instalatora</Link>
             </div>
           )}
+          <a href={`/api/wycena/pdf?${zParametrami(sp, { kat: wybrana, wersja: klasa })}`} className="przycisk-drugi w-full" download>
+            <Ikona nazwa="dokument" className="h-5 w-5" /> Pobierz wycenę (PDF)
+          </a>
           <div className="karta p-5">
             <p className="text-xs font-semibold tracking-wide text-pomocniczy uppercase">Rekomendowany instalator dla Twojego powiatu</p>
             {inst ? (

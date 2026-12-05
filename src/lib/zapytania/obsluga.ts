@@ -8,6 +8,7 @@ import { BladPortfela, OPCJE_TX, pobierzOplate, zwrocOplate } from "@/lib/portfe
 import { wczytajPortfel } from "@/lib/portfel/serwer";
 import { cenaZapytania } from "@/lib/portfel/ustawienia";
 import { trybDemo } from "@/lib/portfel/tryb";
+import { operatorVoip } from "@/lib/centralka/operator";
 import { decyzjaKonfiguracji, mozeZglosic, przejscie, sprawdzPowod, type DecyzjaKonfiguracji, type Wynik } from "./przejscia";
 
 /**
@@ -40,6 +41,8 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   }
   // Przyjęcie zapytania (wyjście ze statusu PRZYDZIELONE) pobiera opłatę z portfela (15i), gdy rozliczenia są włączone.
   const przyjecie = z.status === "PRZYDZIELONE";
+  const zamkniecie = nowy === "WYGRANA" || nowy === "PRZEGRANA";
+  let doZwolnienia = null as string | null; // ustawiane w transakcji
   try {
     await db().$transaction(async (tx) => {
       const przyjeto = z.przyjeto ?? (przyjecie ? new Date() : null);
@@ -56,6 +59,14 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
       } else {
         await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
       }
+      if (zamkniecie) {
+        // Zamknięte zapytanie: numer pośredniczący centralki (15j) przestaje przekierowywać połączenia.
+        const np = await tx.numerPosredniczacy.findUnique({ where: { zapytanieId: z.id } });
+        if (np && !np.zwolniono) {
+          await tx.numerPosredniczacy.update({ where: { id: np.id }, data: { zwolniono: new Date() } });
+          doZwolnienia = np.numer;
+        }
+      }
       await log(tx, "zapytanie.status", z.id, { kto, przed: z.status, po: nowy, powod: powod ?? null });
     }, OPCJE_TX);
   } catch (e) {
@@ -64,6 +75,8 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
     }
     throw e;
   }
+  // Zwolnienie numeru u operatora po zapisie w bazie; błąd operatora nie cofa zmiany statusu (webhook i tak ignoruje zwolnione numery).
+  if (doZwolnienia) await operatorVoip().zwolnijNumer(doZwolnienia).catch((e) => console.error("Centralka: nie udało się zwolnić numeru pośredniczącego u operatora.", (e as Error).message));
   return { ok: true, poprzedni: z.status };
 }
 

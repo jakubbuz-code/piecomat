@@ -32,7 +32,9 @@ export default async function UkladNadzoru({ children }: { children: React.React
     { href: "/panel/emaile", etykieta: "Skrzynka e-mail (atrapa)" },
     { href: "/panel/moduly", etykieta: "Moduły i przełączniki" },
     { href: "/panel/rodo", etykieta: "RODO" },
-    { href: "/panel/kampanie", etykieta: "Kampanie i partnerzy" },
+    { href: "/panel/centralka", etykieta: "Centralka (połączenia)" },
+    { href: "/panel/kampanie", etykieta: "Kampanie reklamowe" },
+    { href: "/panel/oferty", etykieta: "Oferty dodatkowe" },
     { href: "/panel/raporty", etykieta: "Raporty" },
   ];
   return <Powloka tytul="Panel nadzoru" menu={menu} sesja={sesja}>{children}</Powloka>;

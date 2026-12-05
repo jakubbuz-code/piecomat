@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { wymagajRoli } from "@/lib/sesja";
-import { bazaDostepna } from "@/lib/db";
+import { z } from "zod";
+import { bazaDostepna, db } from "@/lib/db";
+import { numerPosredniczacy, obsluzZdarzenie, zadzwon } from "@/lib/centralka/baza";
+import { operatorVoip } from "@/lib/centralka/operator";
 import { STATUSY_PRACY } from "@/lib/zapytania/przejscia";
 import { weryfikujKonfiguracje, zglosNiepoprawne, zmienStatus } from "@/lib/zapytania/obsluga";
 import { ocenPlik } from "@/lib/pliki/serwer";
@@ -60,4 +63,47 @@ export async function akcjaOcenPlik(numer: string, plikId: string, _: Stan, f: F
   if (!w.ok) return { blad: w.blad };
   revalidatePath(`/instalator/zapytania/${numer}`);
   return { ok: st === "ZIELONY" ? "Plik sprawdzony." : "Plik odrzucony." };
+}
+
+// ───────── Centralka (15j) ─────────
+
+export async function akcjaZadzwon(numer: string, _: Stan): Promise<Stan> {
+  const s = await instalator();
+  const w = await zadzwon(db(), { instalatorId: s.instalatorId, numer, kto: s.email, operator: operatorVoip() });
+  if (!w.ok) return { blad: w.blad };
+  revalidatePath(`/instalator/zapytania/${numer}`);
+  return { ok: operatorVoip().atrapa
+    ? "Połączenie zlecone (atrapa operatora – nikt nie zadzwoni). Wynik możesz zasymulować poniżej."
+    : "Centralka dzwoni na numer firmy. Po odebraniu połączy Cię z klientem." };
+}
+
+export async function akcjaNumerPosredniczacy(numer: string, _: Stan): Promise<Stan> {
+  const s = await instalator();
+  const w = await numerPosredniczacy(db(), { instalatorId: s.instalatorId, numer, kto: s.email, operator: operatorVoip() });
+  if (!w.ok) return { blad: w.blad };
+  revalidatePath(`/instalator/zapytania/${numer}`);
+  return { ok: "Numer pośredniczący przypisany do zapytania." };
+}
+
+const symulacja = z.object({
+  wynik: z.enum(["odebrane", "nieodebrane", "zajete"]),
+  czas: z.coerce.number().int().min(1).max(86_400).optional(),
+});
+
+/** Tylko atrapa operatora: symulacja zdarzeń, które w produkcji przyjdą webhookiem od operatora. */
+export async function akcjaSymulujPolaczenie(numer: string, polaczenieId: string, _: Stan, f: FormData): Promise<Stan> {
+  const s = await instalator();
+  const operator = operatorVoip();
+  if (!operator.atrapa) return { blad: "Symulacja dostępna tylko dla atrapy operatora." };
+  const d = symulacja.safeParse({ wynik: f.get("wynik"), czas: f.get("czas") || undefined });
+  if (!d.success) return { blad: "Wybierz wynik; czas rozmowy w sekundach (1–86400)." };
+  const pol = await db().polaczenieTelefoniczne.findUnique({ where: { id: polaczenieId }, include: { zapytanie: { select: { numer: true } } } });
+  if (!pol || pol.instalatorId !== s.instalatorId || pol.zapytanie.numer !== numer) return { blad: "Nie znaleziono połączenia." };
+  const teraz = new Date();
+  const zd = d.data.wynik === "odebrane"
+    ? [{ status: "ODEBRANE" as const, kiedy: teraz }, { status: "ZAKONCZONE" as const, kiedy: new Date(teraz.getTime() + (d.data.czas ?? 60) * 1000), czasSekund: d.data.czas ?? 60 }]
+    : [{ status: d.data.wynik === "zajete" ? "ZAJETE" as const : "NIEODEBRANE" as const, kiedy: teraz }];
+  for (const e of zd) await obsluzZdarzenie(db(), { idPolaczenia: pol.zewnetrzneId, ...e }, operator);
+  revalidatePath(`/instalator/zapytania/${numer}`);
+  return { ok: "Zapisano wynik symulacji." };
 }

@@ -23,7 +23,7 @@ export async function przygotujPlik(plik: File, o: { dozwolone: TypPliku[]; maks
 
 /** Zapis sprawdzonego pliku na dysku poza public/ i wpis Plik ze statusem żółtym. */
 export async function zapiszSprawdzony(p: {
-  plik: PlikSprawdzony; rodzaj: "zdjecie" | "certyfikat" | "polisa_oc"; zapytanieId?: string; instalatorId?: string; tx?: Prisma.TransactionClient;
+  plik: PlikSprawdzony; rodzaj: "zdjecie" | "certyfikat" | "polisa_oc" | "kreacja"; zapytanieId?: string; instalatorId?: string; tx?: Prisma.TransactionClient;
 }): Promise<{ id: string }> {
   const { bajty } = p.plik;
   const klucz = await zapiszNaDysku(bajty);

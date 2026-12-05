@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { SlotReklamowy } from "@/components/reklamy/SlotReklamowy";
 import { atrybutyKategorii, kategoria as kat, produktyKategorii } from "@/lib/demo/katalog";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { zMontazemOd } from "@/lib/zestawy";
@@ -176,6 +177,8 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
             {!kod && <span className="text-sm text-pomocniczy">Podaj kod pocztowy, aby zobaczyć „z montażem od”.</span>}
           </div>
         </form>
+        {/* Slot reklamowy (15g): poza listą i rankingiem urządzeń, oznaczony „Reklama”. Bez kampanii niewidoczny. */}
+        <SlotReklamowy slot="kategoria-baner" kontekst={{ kategoria: k.slug, wojewodztwo: lok?.wojewodztwo ?? null }} className="print:hidden" />
 
         <Porownywarka
           key={poczatkowe.join(",")}

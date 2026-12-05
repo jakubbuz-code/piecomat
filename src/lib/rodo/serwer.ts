@@ -41,6 +41,8 @@ async function daneEmailowe(fraza: string) {
 export async function eksportDanych(fraza: string, kto: string) {
   const lista = await zapytaniaOsoby(fraza);
   const em = await daneEmailowe(fraza);
+  const go = gdzieOfertyOsoby(fraza);
+  const oferty = go ? await db().zgloszenieOferty.findMany({ where: go, include: { kategoria: { select: { nazwa: true, partner: true } }, zgody: true } }) : [];
   await db().logAudytu.create({ data: { akcja: "rodo.eksport", obiekt: "Zapytanie", zmiany: { kto, zapytan: lista.length, numery: lista.map((z) => z.numer) } } });
   return {
     wygenerowano: new Date().toISOString(),
@@ -58,6 +60,11 @@ export async function eksportDanych(fraza: string, kto: string) {
       pliki: z.pliki.map((p) => ({ nazwa: p.nazwa, typ: p.typ, rozmiar: p.rozmiar, przeslano: p.utworzono, status: p.status })),
     })),
     poradnik: em.poradnik.map((o) => ({ email: o.email, zapisano: o.utworzono, wyslano: o.wyslano, adresIp: o.ip, zgody: o.zgody.map((g) => ({ rodzaj: g.rodzaj, udzielona: g.udzielona, wersjaTresci: g.wersjaTresci, kiedy: g.kiedy, formularz: g.formularz })) })),
+    ofertyDodatkowe: oferty.map((o) => ({
+      oferta: o.kategoria.nazwa, partner: o.kategoria.partner, kiedy: o.utworzono, zanonimizowano: o.zanonimizowano,
+      daneKontaktowe: { imie: o.imie, telefon: o.telefon, email: o.email, kodPocztowy: o.kodPocztowy }, adresIp: o.ip, przekazanie: o.status,
+      zgody: o.zgody.map((g) => ({ rodzaj: g.rodzaj, udzielona: g.udzielona, wersjaTresci: g.wersjaTresci, kiedy: g.kiedy, formularz: g.formularz })),
+    })),
     wiadomosciEmail: em.emaile.map((e) => ({ temat: e.temat, rodzaj: e.szablon, kiedy: e.utworzono, status: e.status })),
   };
 }
@@ -73,6 +80,8 @@ async function anonimizujWTransakcji(tx: Prisma.TransactionClient, id: string, t
   await tx.zgloszenieNiepoprawne.updateMany({ where: { zapytanieId: id }, data: { opis: null } });
   // E-maile związane z zapytaniem (imię, link do zdjęć) – usuwamy ze skrzynki nadawczej.
   await tx.wiadomoscEmail.deleteMany({ where: { zapytanieId: id } });
+  // Centralka: numer pośredniczący zwalniany (rekordy połączeń nie zawierają danych osobowych klienta).
+  await tx.numerPosredniczacy.updateMany({ where: { zapytanieId: id, zwolniono: null }, data: { zwolniono: teraz } });
   return true;
 }
 
@@ -88,6 +97,8 @@ export async function anonimizujOsobe(fraza: string, kto: string, podstawa: stri
     });
     await usunPlikiZapytania(z.id, teraz); // pliki na dysku – poza transakcją bazy; nieusunięte dokończy retencja
   }
+  const go = gdzieOfertyOsoby(fraza);
+  if (go) await anonimizujOferty(go, teraz);
   // Zapisy na poradnik i skrzynka nadawcza dla adresu e-mail.
   if (fraza.includes("@")) {
     const email = fraza.trim().toLowerCase();
@@ -97,6 +108,25 @@ export async function anonimizujOsobe(fraza: string, kto: string, podstawa: stri
   const odbiorcy = [...new Set(lista.flatMap((z) => z.dostarczenia.filter((d) => d.cel && d.cel !== "piecomat" && d.cel !== "nadzor").map((d) => d.cel!)))];
   const firmy = await db().instalator.findMany({ where: { id: { in: odbiorcy } }, select: { nazwa: true } });
   return { ile, numery: lista.map((z) => z.numer), odbiorcy: firmy.map((f) => f.nazwa) };
+}
+
+/** Zgłoszenia ofert dodatkowych (15f) osoby wskazanej telefonem albo e-mailem. */
+function gdzieOfertyOsoby(fraza: string) {
+  const f = fraza.trim();
+  if (f.includes("@")) return { email: { equals: f.toLowerCase(), mode: "insensitive" as const } };
+  const tel = normalizujTelefon(f);
+  return /^\d{9}$/.test(tel) ? { telefon: tel } : null;
+}
+
+async function anonimizujOferty(gdzie: Prisma.ZgloszenieOfertyWhereInput, teraz: Date): Promise<number> {
+  const lista = await db().zgloszenieOferty.findMany({ where: { ...gdzie, zanonimizowano: null }, select: { id: true } });
+  for (const o of lista) {
+    await db().$transaction([
+      db().zgloszenieOferty.update({ where: { id: o.id }, data: { imie: "", telefon: "", email: null, kodPocztowy: null, ip: null, zanonimizowano: teraz } }),
+      db().zgoda.updateMany({ where: { zgloszenieOfertyId: o.id }, data: { ip: null } }),
+    ]);
+  }
+  return lista.length;
 }
 
 async function anonimizujPoradnik(gdzie: { email?: string; utworzono?: { lt: Date } }, teraz: Date): Promise<number> {
@@ -122,7 +152,7 @@ export async function zapytaniaZPlikamiDoUsuniecia(limit: number): Promise<strin
 /** Uruchamiane z crona: anonimizacja i usuwanie danych po upływie okresów przechowywania. */
 export async function wykonajRetencje(teraz = new Date(), limit = 500) {
   const u = await wczytajRetencje();
-  const wynik = { zanonimizowane: 0, usunietePliki: 0, bledyPlikow: 0, usunieteDostarczenia: 0, usunieteKodySms: 0, usunieteEmaile: 0, zanonimizowanyPoradnik: 0 };
+  const wynik = { zanonimizowane: 0, usunietePliki: 0, bledyPlikow: 0, usunieteDostarczenia: 0, usunieteKodySms: 0, usunieteEmaile: 0, zanonimizowanyPoradnik: 0, zanonimizowaneOferty: 0 };
   const dodajPliki = (w: { usuniete: number; bledy: number }) => { wynik.usunietePliki += w.usuniete; wynik.bledyPlikow += w.bledy; };
   const gZap = granica(teraz, u.zapytaniaMies, "mies");
   if (gZap) {
@@ -131,6 +161,8 @@ export async function wykonajRetencje(teraz = new Date(), limit = 500) {
       await db().$transaction(async (tx) => { if (await anonimizujWTransakcji(tx, z.id, teraz)) wynik.zanonimizowane++; });
       dodajPliki(await usunPlikiZapytania(z.id, teraz));
     }
+    // Zgłoszenia ofert dodatkowych – ten sam okres co zapytania.
+    wynik.zanonimizowaneOferty = await anonimizujOferty({ utworzono: { lt: gZap } }, teraz);
   }
   // Zapytania już zanonimizowane, których pliki zostały (np. błąd dysku przy poprzedniej próbie albo anonimizacja sprzed plików).
   for (const id of await zapytaniaZPlikamiDoUsuniecia(limit)) dodajPliki(await usunPlikiZapytania(id, teraz));

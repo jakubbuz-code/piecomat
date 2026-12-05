@@ -62,6 +62,21 @@ export function dataPolska(d: Date): { rok: number; iso: string } {
   return { rok: Number(c.year), iso: `${c.year}-${c.month}-${c.day}` };
 }
 
+const czesciCzasu = new Intl.DateTimeFormat("en-CA", { timeZone: STREFA, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+
+/** Przesunięcie strefy Europe/Warsaw względem UTC (ms) w chwili t. */
+function przesunieciePolskie(t: number): number {
+  const c = Object.fromEntries(czesciCzasu.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return Date.UTC(Number(c.year), Number(c.month) - 1, Number(c.day), Number(c.hour), Number(c.minute), Number(c.second)) - Math.floor(t / 1000) * 1000;
+}
+
+/** Początek dnia kalendarzowego „RRRR-MM-DD” w strefie Europe/Warsaw jako chwila UTC (uwzględnia czas letni). */
+export function poczatekDniaPolskiego(iso: string): Date {
+  const utc = Date.parse(`${iso}T00:00:00Z`);
+  // Dwa przybliżenia: północ w Polsce nigdy nie wypada w godzinie zmiany czasu (zmiana o 2:00/3:00).
+  return new Date(utc - przesunieciePolskie(utc - przesunieciePolskie(utc)));
+}
+
 /** Dozwolone przejścia statusów. Przyjętej faktury się nie zmienia – tylko korekta (osobny dokument). */
 const PRZEJSCIA: Record<StatusFaktury, StatusFaktury[]> = {
   ROBOCZA: ["WYSLANA"],

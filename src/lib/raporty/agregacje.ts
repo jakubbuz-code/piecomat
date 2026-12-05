@@ -1,12 +1,13 @@
 export interface ZapytanieDoRaportu {
   wojewodztwo: string | null;
+  powiat?: string | null;
   kategoria: string | null;
   zrodlo: unknown;
   status: string;
 }
 
-const PRZYJETE = ["PRZYJETE", "KONTAKT", "OGLEDZINY", "OFERTA", "MONTAZ", "WYGRANA", "PRZEGRANA"];
-const MONTAZ = ["MONTAZ", "WYGRANA"];
+const PRZYJETE = ["PRZYJETE", "KONTAKT", "OGLEDZINY", "OFERTA", "MONTAZ", "MONTAZ_ZAKONCZONY", "WYGRANA", "PRZEGRANA"];
+const MONTAZ = ["MONTAZ", "MONTAZ_ZAKONCZONY", "WYGRANA"];
 
 /** Źródło ruchu z UTM: „google / cpc”, „facebook”, albo „bezpośrednie / nieznane”. */
 export function zrodloRuchu(z: unknown): string {
@@ -36,6 +37,7 @@ export function raportZapytan(lista: ZapytanieDoRaportu[]) {
       { etap: "Montaż / wygrana", liczba: wazne.filter((z) => MONTAZ.includes(z.status)).length },
     ],
     wojewodztwa: policz(wazne, (z) => z.wojewodztwo ?? "nieustalone"),
+    powiaty: policz(wazne, (z) => (z.powiat ? `${z.powiat}${z.wojewodztwo ? ` (${z.wojewodztwo})` : ""}` : "nieustalony")),
     kategorie: policz(wazne, (z) => z.kategoria ?? "bez kategorii"),
     zrodla: policz(wazne, (z) => zrodloRuchu(z.zrodlo)),
   };
@@ -49,4 +51,15 @@ export function zakresDat(od: string | undefined, do_: string | undefined, teraz
   const odS = ok(od) ?? new Date(Date.parse(doS) - 29 * 86400_000).toISOString().slice(0, 10);
   const [a, b] = odS <= doS ? [odS, doS] : [doS, odS];
   return { odS: a, doS: b, od: new Date(`${a}T00:00:00Z`), doWyl: new Date(Date.parse(`${b}T00:00:00Z`) + 86400_000) };
+}
+
+/** Zestawienia do eksportu CSV (15h). Każde: nagłówki + wiersze, bez danych osobowych. */
+export const RODZAJE_ZESTAWIEN = ["wojewodztwa", "powiaty", "kategorie", "zrodla", "lejek"] as const;
+export type RodzajZestawienia = (typeof RODZAJE_ZESTAWIEN)[number];
+
+export function zestawienie(rodzaj: RodzajZestawienia, r: ReturnType<typeof raportZapytan>, lejekSciezki: { nazwa: string; liczba: number; procentPoprzedniego: number | null }[]): { naglowki: string[]; wiersze: unknown[][] } {
+  if (rodzaj === "lejek") return { naglowki: ["etap", "liczba", "procent_poprzedniego"], wiersze: lejekSciezki.map((e) => [e.nazwa, e.liczba, e.procentPoprzedniego ?? ""]) };
+  const lista = rodzaj === "wojewodztwa" ? r.wojewodztwa : rodzaj === "powiaty" ? r.powiaty : rodzaj === "kategorie" ? r.kategorie : r.zrodla;
+  const nazwa = { wojewodztwa: "wojewodztwo", powiaty: "powiat", kategorie: "kategoria", zrodla: "zrodlo" }[rodzaj];
+  return { naglowki: [nazwa, "zapytania", "udzial_proc"], wiersze: lista.map((x) => [x.nazwa, x.liczba, r.razem ? Math.round((x.liczba / r.razem) * 1000) / 10 : 0]) };
 }

@@ -63,6 +63,7 @@ enum StatusZapytania {
   OGLEDZINY
   OFERTA
   MONTAZ
+  MONTAZ_ZAKONCZONY // faza D: zapisano zamontowane urządzenie (Instalacja) – podstawa przeglądów i opinii
   WYGRANA
   PRZEGRANA
   WYGASLE
@@ -222,6 +223,10 @@ model Produkt {
   zweryfikowano    DateTime?
   zweryfikowal     String?
   demo             Boolean           @default(false)
+  // Interwał przeglądu z DTR / warunków gwarancji producenta (15c). null = brak danych → wartość z panelu przeglądów.
+  interwalPrzegladuMies   Int?
+  interwalPrzegladuZrodlo String? // URL dokumentu producenta
+  interwalPrzegladuStrona Int?
   dokumenty        Dokument[]
   ceny             Cena[]
   grafiki          Grafika[]
@@ -438,6 +443,9 @@ model Instalator {
   wpisyPortfela WpisPortfela[]
   platnosci     PlatnoscPortfela[]
   faktury       Faktura[]
+  instalacje    Instalacja[]
+  opinie        Opinia[]
+  zapytaniaSerwisowe ZapytanieSerwisowe[]
 }
 
 model ObszarDzialania {
@@ -521,6 +529,10 @@ model Zapytanie {
   pliki         Plik[]
   konfiguracjaStatus StatusKonfiguracji @default(NIEZWERYFIKOWANA) // sekcja 11: weryfikacja przez instalatora przed płatnością
   konfiguracjaUwagi  String?
+  instalacja    Instalacja?
+  wniosekDotacji WniosekDotacji?
+  opinia        Opinia?
+  wnioskiFinansowania WniosekFinansowania[]
 
   @@index([telefon, utworzono])
   @@index([instalatorId, status])
@@ -642,7 +654,7 @@ model Plik {
   zapytanie    Zapytanie?     @relation(fields: [zapytanieId], references: [id])
   instalatorId String?
   instalator   Instalator?    @relation(fields: [instalatorId], references: [id])
-  rodzaj       String // zdjecie | certyfikat | polisa_oc
+  rodzaj       String // zdjecie | certyfikat | polisa_oc | dokument_wniosku
   nazwa        String // oryginalna nazwa (oczyszczona) – tylko do wyświetlenia
   typ          String // MIME ustalony z sygnatury pliku, nie z rozszerzenia
   rozmiar      Int
@@ -655,6 +667,7 @@ model Plik {
   utworzono    DateTime       @default(now())
   usunieto     DateTime? // RODO: treść usunięta z dysku
   certyfikat   Certyfikat?
+  dokumentWniosku DokumentWniosku?
 
   @@index([zapytanieId])
   @@index([instalatorId])
@@ -817,4 +830,158 @@ model LicznikFaktur {
   ostatni Int    @default(0)
 
   @@id([seria, rok])
+}
+
+// ───────── Faza D: obsługa klienta po zapytaniu (15b, 15c, 15d, 15e, 15h) ─────────
+
+/** Zamontowane urządzenie (15c). Powstaje, gdy instalator ustawi status „montaż zakończony”. */
+model Instalacja {
+  id               String     @id @default(cuid())
+  zapytanieId      String     @unique
+  zapytanie        Zapytanie  @relation(fields: [zapytanieId], references: [id])
+  instalatorId     String
+  instalator       Instalator @relation(fields: [instalatorId], references: [id])
+  produktSlug      String?
+  urzadzenie       String // producent i model wpisany przez instalatora
+  numerSeryjny     String?
+  dataMontazu      DateTime
+  ostatniPrzeglad  DateTime? // data ostatniego wykonanego przeglądu (z zapytania serwisowego)
+  przypomnieniaWylaczone DateTime? // klient wyłączył przypomnienia jednym kliknięciem
+  zglosil          String
+  utworzono        DateTime   @default(now())
+  demo             Boolean    @default(false)
+  przypomnienia    PrzypomnieniePrzegladu[]
+  zapytaniaSerwisowe ZapytanieSerwisowe[]
+
+  @@index([instalatorId])
+}
+
+model PrzypomnieniePrzegladu {
+  id              String     @id @default(cuid())
+  instalacjaId    String
+  instalacja      Instalacja @relation(fields: [instalacjaId], references: [id], onDelete: Cascade)
+  terminPrzegladu DateTime
+  numer           Int // 1 = pierwsze przypomnienie przed terminem, kolejne = ponowienia bez potwierdzenia
+  kanal           String     @default("email")
+  wiadomoscId     String?
+  wyslano         DateTime   @default(now())
+
+  @@unique([instalacjaId, terminPrzegladu, numer])
+}
+
+enum StatusSerwisu {
+  NOWE
+  UMOWIONE
+  WYKONANE
+  ANULOWANE
+}
+
+/** Zapytanie serwisowe powstaje DOPIERO po potwierdzeniu klienta („potwierdzam, chcę umówić przegląd”). */
+model ZapytanieSerwisowe {
+  id              String        @id @default(cuid())
+  instalacjaId    String
+  instalacja      Instalacja    @relation(fields: [instalacjaId], references: [id], onDelete: Cascade)
+  instalatorId    String
+  instalator      Instalator    @relation(fields: [instalatorId], references: [id])
+  terminPrzegladu DateTime
+  status          StatusSerwisu @default(NOWE)
+  umowiono        DateTime? // termin wizyty
+  wykonano        DateTime?
+  notatka         String?
+  utworzono       DateTime      @default(now())
+  zmieniono       DateTime      @updatedAt
+
+  @@unique([instalacjaId, terminPrzegladu])
+  @@index([instalatorId, status])
+}
+
+/** Wniosek o dotację (15d). Platforma porządkuje dokumenty i status – nie składa wniosku. */
+model WniosekDotacji {
+  id                 String    @id @default(cuid())
+  zapytanieId        String    @unique
+  zapytanie          Zapytanie @relation(fields: [zapytanieId], references: [id])
+  program            String    @default("Czyste Powietrze")
+  scenariusz         String? // klucz scenariusza z ustawień modułu (lista dokumentów zależy od scenariusza)
+  etap               String // klucz etapu z ustawień modułu
+  terminUzupelnienia DateTime? // termin na złożenie / uzupełnienie wniosku – podstawa przypomnień
+  odhaczone          Json? // { [kluczDokumentu]: { kto, kiedy } } – pozycje listy oznaczone jako gotowe
+  uwagi              String?
+  przypomnianoBraki  DateTime?
+  utworzono          DateTime  @default(now())
+  zmieniono          DateTime  @updatedAt
+  dokumenty          DokumentWniosku[]
+}
+
+model DokumentWniosku {
+  id        String         @id @default(cuid())
+  wniosekId String
+  wniosek   WniosekDotacji @relation(fields: [wniosekId], references: [id], onDelete: Cascade)
+  klucz     String // klucz pozycji z listy wymaganych dokumentów
+  plikId    String         @unique
+  plik      Plik           @relation(fields: [plikId], references: [id])
+  dodal     String // klient | e-mail instalatora / nadzoru
+  utworzono DateTime       @default(now())
+
+  @@index([wniosekId])
+}
+
+enum StatusOpinii {
+  OCZEKUJE
+  ZATWIERDZONA
+  ODRZUCONA
+}
+
+/** Opinia o instalatorze (15b). Zbierana od startu; publikacja i wpływ na rekomendacje tylko po włączeniu przez nadzór. */
+model Opinia {
+  id              String       @id @default(cuid())
+  zapytanieId     String       @unique // jedna opinia na zrealizowane zlecenie
+  zapytanie       Zapytanie    @relation(fields: [zapytanieId], references: [id])
+  instalatorId    String
+  instalator      Instalator   @relation(fields: [instalatorId], references: [id])
+  ocena           Int // 1–5 gwiazdek
+  komentarz       String?
+  status          StatusOpinii @default(OCZEKUJE)
+  moderowal       String?
+  moderowano      DateTime?
+  powodOdrzucenia String?
+  odpowiedz       String? // odpowiedź instalatora
+  odpowiedziano   DateTime?
+  utworzono       DateTime     @default(now())
+
+  @@index([instalatorId, status])
+}
+
+/** Wniosek o finansowanie przekazany partnerowi (15e) – tylko po osobnej zgodzie klienta. */
+model WniosekFinansowania {
+  id          String    @id @default(cuid())
+  zapytanieId String
+  zapytanie   Zapytanie @relation(fields: [zapytanieId], references: [id])
+  partner     String
+  kwotaGrosze Int
+  okresMies   Int
+  status      String // PRZEKAZANY | BLAD
+  idPartnera  String?
+  odpowiedz   String?
+  utworzono   DateTime  @default(now())
+
+  @@index([zapytanieId])
+}
+
+enum EtapSciezki {
+  START_DOBORU
+  WYNIK
+  ZAPYTANIE
+  PRZYJETE
+  MONTAZ
+}
+
+/** Zdarzenia ścieżki do raportu konwersji (15h). Bez danych osobowych: bez IP, identyfikatorów, ciasteczek. */
+model ZdarzenieSciezki {
+  id          String      @id @default(cuid())
+  etap        EtapSciezki
+  kategoria   String?
+  wojewodztwo String?
+  kiedy       DateTime    @default(now())
+
+  @@index([etap, kiedy])
 }

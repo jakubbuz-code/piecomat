@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { normalizujTelefon } from "@/lib/leady/przyjmij";
 import { domyslnaRetencja, granica, polaPoAnonimizacji, type UstawieniaRetencji } from "./retencja";
@@ -12,6 +12,14 @@ export async function wczytajRetencje(): Promise<UstawieniaRetencji> {
   return { ...domyslnaRetencja, ...((k?.wartosc ?? {}) as Partial<UstawieniaRetencji>) };
 }
 
+/** Wszystkie dane osoby powiązane z zapytaniem – także faza D (montaż, przeglądy, wniosek, opinia, finansowanie). */
+const ZAKRES_DANYCH = {
+  zgody: true, dostarczenia: true, instalator: { select: { nazwa: true } }, zgloszenie: true, przydzialy: true, pliki: { where: { usunieto: null } },
+  instalacja: { include: { przypomnienia: true, zapytaniaSerwisowe: true } },
+  wniosekDotacji: { include: { dokumenty: { include: { plik: { select: { nazwa: true, usunieto: true } } } } } },
+  opinia: true, wnioskiFinansowania: true,
+} as const;
+
 /** Wyszukanie zapytań osoby po telefonie albo e-mailu (żądanie dostępu / usunięcia danych). */
 export async function zapytaniaOsoby(fraza: string) {
   const f = fraza.trim();
@@ -22,7 +30,7 @@ export async function zapytaniaOsoby(fraza: string) {
   return db().zapytanie.findMany({
     where: email ? { email: { equals: email, mode: "insensitive" } } : { telefon: tel! },
     orderBy: { utworzono: "asc" },
-    include: { zgody: true, dostarczenia: true, instalator: { select: { nazwa: true } }, zgloszenie: true, przydzialy: true, pliki: { where: { usunieto: null } } },
+    include: ZAKRES_DANYCH,
   });
 }
 
@@ -37,15 +45,10 @@ async function daneEmailowe(fraza: string) {
   return { poradnik, emaile };
 }
 
-/** Eksport danych osoby (art. 15 RODO) w JSON. */
-export async function eksportDanych(fraza: string, kto: string) {
-  const lista = await zapytaniaOsoby(fraza);
-  const em = await daneEmailowe(fraza);
-  await db().logAudytu.create({ data: { akcja: "rodo.eksport", obiekt: "Zapytanie", zmiany: { kto, zapytan: lista.length, numery: lista.map((z) => z.numer) } } });
+type ZapytanieZDanymi = Prisma.ZapytanieGetPayload<{ include: typeof ZAKRES_DANYCH }>;
+
+function mapujZapytanie(z: ZapytanieZDanymi) {
   return {
-    wygenerowano: new Date().toISOString(),
-    administrator: "Piecomat",
-    zapytania: lista.map((z) => ({
       numer: z.numer, utworzono: z.utworzono, status: z.status, zanonimizowano: z.zanonimizowano,
       daneKontaktowe: { imie: z.imie, telefon: z.telefon, email: z.email },
       lokalizacja: { kodPocztowy: z.kodPocztowy, wojewodztwo: z.wojewodztwo, powiat: z.powiat },
@@ -56,7 +59,38 @@ export async function eksportDanych(fraza: string, kto: string) {
       odbiorcy: [...new Set(z.dostarczenia.filter((d) => d.status === "DOSTARCZONE" || d.status === "MAIL_AWARYJNY").map((d) => d.cel === "piecomat" ? "CRM Piecomat" : d.cel === "nadzor" ? "nadzór Piecomat" : `instalator ${d.cel}`))],
       instalator: z.instalator?.nazwa ?? null,
       pliki: z.pliki.map((p) => ({ nazwa: p.nazwa, typ: p.typ, rozmiar: p.rozmiar, przeslano: p.utworzono, status: p.status })),
-    })),
+    montaz: z.instalacja ? {
+      urzadzenie: z.instalacja.urzadzenie, numerSeryjny: z.instalacja.numerSeryjny, dataMontazu: z.instalacja.dataMontazu, ostatniPrzeglad: z.instalacja.ostatniPrzeglad,
+      przypomnieniaWylaczone: z.instalacja.przypomnieniaWylaczone,
+      przypomnienia: z.instalacja.przypomnienia.map((p) => ({ terminPrzegladu: p.terminPrzegladu, numer: p.numer, kanal: p.kanal, wyslano: p.wyslano })),
+      zapytaniaSerwisowe: z.instalacja.zapytaniaSerwisowe.map((s) => ({ terminPrzegladu: s.terminPrzegladu, status: s.status, umowiono: s.umowiono, wykonano: s.wykonano, utworzono: s.utworzono })),
+    } : null,
+    wniosekDotacji: z.wniosekDotacji ? {
+      program: z.wniosekDotacji.program, scenariusz: z.wniosekDotacji.scenariusz, etap: z.wniosekDotacji.etap, terminUzupelnienia: z.wniosekDotacji.terminUzupelnienia,
+      uwagi: z.wniosekDotacji.uwagi, dokumenty: z.wniosekDotacji.dokumenty.map((d) => ({ pozycja: d.klucz, plik: d.plik.nazwa, dodano: d.utworzono, usunieto: d.plik.usunieto })),
+    } : null,
+    opinia: z.opinia ? { ocena: z.opinia.ocena, komentarz: z.opinia.komentarz, status: z.opinia.status, wystawiono: z.opinia.utworzono, odpowiedzInstalatora: z.opinia.odpowiedz } : null,
+    wnioskiFinansowania: z.wnioskiFinansowania.map((w) => ({ partner: w.partner, kwotaGrosze: w.kwotaGrosze, okresMies: w.okresMies, status: w.status, kiedy: w.utworzono })),
+  };
+}
+
+/** Eksport danych jednego zapytania – dla klienta ze strefy (link z tokenem dotyczy tylko tego zapytania). */
+export async function eksportZapytania(id: string, kto: string) {
+  const z = await db().zapytanie.findUnique({ where: { id }, include: ZAKRES_DANYCH });
+  if (!z || z.zanonimizowano) return null;
+  await db().logAudytu.create({ data: { akcja: "rodo.eksport", obiekt: "Zapytanie", obiektId: id, zmiany: { kto, zapytan: 1, numery: [z.numer] } } });
+  return { wygenerowano: new Date().toISOString(), administrator: "Piecomat", zapytania: [mapujZapytanie(z)] };
+}
+
+/** Eksport danych osoby (art. 15 RODO) w JSON. */
+export async function eksportDanych(fraza: string, kto: string) {
+  const lista = await zapytaniaOsoby(fraza);
+  const em = await daneEmailowe(fraza);
+  await db().logAudytu.create({ data: { akcja: "rodo.eksport", obiekt: "Zapytanie", zmiany: { kto, zapytan: lista.length, numery: lista.map((z) => z.numer) } } });
+  return {
+    wygenerowano: new Date().toISOString(),
+    administrator: "Piecomat",
+    zapytania: lista.map(mapujZapytanie),
     poradnik: em.poradnik.map((o) => ({ email: o.email, zapisano: o.utworzono, wyslano: o.wyslano, adresIp: o.ip, zgody: o.zgody.map((g) => ({ rodzaj: g.rodzaj, udzielona: g.udzielona, wersjaTresci: g.wersjaTresci, kiedy: g.kiedy, formularz: g.formularz })) })),
     wiadomosciEmail: em.emaile.map((e) => ({ temat: e.temat, rodzaj: e.szablon, kiedy: e.utworzono, status: e.status })),
   };
@@ -73,6 +107,13 @@ async function anonimizujWTransakcji(tx: Prisma.TransactionClient, id: string, t
   await tx.zgloszenieNiepoprawne.updateMany({ where: { zapytanieId: id }, data: { opis: null } });
   // E-maile związane z zapytaniem (imię, link do zdjęć) – usuwamy ze skrzynki nadawczej.
   await tx.wiadomoscEmail.deleteMany({ where: { zapytanieId: id } });
+  // Faza D: komentarze i odpowiedzi w opiniach (ocena zostaje jako statystyka), wnioski finansowe, numer seryjny,
+  // notatki serwisowe i uwagi wniosku. Przypomnienia wyłączone na stałe. Pliki wniosku usuwa usunPlikiZapytania.
+  await tx.opinia.updateMany({ where: { zapytanieId: id }, data: { komentarz: null, odpowiedz: null } });
+  await tx.wniosekFinansowania.deleteMany({ where: { zapytanieId: id } });
+  await tx.instalacja.updateMany({ where: { zapytanieId: id }, data: { numerSeryjny: null, przypomnieniaWylaczone: teraz } });
+  await tx.zapytanieSerwisowe.updateMany({ where: { instalacja: { zapytanieId: id } }, data: { notatka: null } });
+  await tx.wniosekDotacji.updateMany({ where: { zapytanieId: id }, data: { uwagi: null, odhaczone: Prisma.DbNull } });
   return true;
 }
 
@@ -146,4 +187,12 @@ export async function wykonajRetencje(teraz = new Date(), limit = 500) {
     await db().logAudytu.create({ data: { akcja: "rodo.retencja", obiekt: "Konfiguracja", obiektId: KLUCZ_RETENCJI, zmiany: { kto: "system", ...wynik } } });
   }
   return wynik;
+}
+
+/** Żądania usunięcia zgłoszone przez klientów w strefie klienta (ostatnie 90 dni) z numerami zapytań. */
+export async function zadaniaKlientow(teraz = new Date()) {
+  const zadania = await db().logAudytu.findMany({ where: { akcja: "rodo.zadanie.klienta", kiedy: { gte: new Date(teraz.getTime() - 90 * 86_400_000) } }, orderBy: { kiedy: "desc" }, take: 50 });
+  const ids = zadania.map((x) => x.obiektId).filter((x): x is string => !!x);
+  const zZadan = ids.length ? await db().zapytanie.findMany({ where: { id: { in: ids } }, select: { id: true, numer: true, zanonimizowano: true } }) : [];
+  return { zadania, zZadan };
 }

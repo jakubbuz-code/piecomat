@@ -5,6 +5,8 @@ import { przetworzKolejke } from "@/lib/leady/przyjmij";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
 import { sprawdzTerminy } from "@/lib/czasReakcji/serwer";
 import { wykonajRetencje } from "@/lib/rodo/serwer";
+import { wyslijPrzypomnieniaPrzegladow } from "@/lib/przeglady/serwer";
+import { przypomnieniaWnioskow } from "@/lib/wnioski/serwer";
 
 export const dynamic = "force-dynamic";
 
@@ -19,5 +21,7 @@ export async function POST(req: Request) {
   const wyniki = await przetworzKolejke(zal);
   const przekazane = await sprawdzTerminy(zal); // czas reakcji (15a)
   const rodo = await wykonajRetencje(); // okresy przechowywania (RODO)
-  return NextResponse.json({ przetworzono: wyniki.length, statusy: wyniki.map((w) => w.status), wygasle: przekazane.length, rodo });
+  const przeglady = await wyslijPrzypomnieniaPrzegladow(); // 15c – tylko przy włączonym module i ustawionych parametrach
+  const wnioski = await przypomnieniaWnioskow(); // 15d – przypomnienia o brakach przed terminem
+  return NextResponse.json({ przetworzono: wyniki.length, statusy: wyniki.map((w) => w.status), wygasle: przekazane.length, rodo, przeglady, wnioski });
 }

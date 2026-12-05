@@ -12,6 +12,7 @@ import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, Odznaka, Partner } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { kw } from "@/lib/format";
+import { ZdarzenieSciezki } from "@/components/ZdarzenieSciezki";
 
 export const metadata: Metadata = { title: "Wynik doboru", robots: { index: false } };
 
@@ -34,6 +35,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
 
   return (
     <Kontener className="pt-6 md:pt-10 lg:pb-4">
+      <ZdarzenieSciezki etap="WYNIK" kategoria={rekomendowana} wojewodztwo={lok?.wojewodztwo ?? null} />
       <div className="grid gap-5 lg:grid-cols-[1fr_440px] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-6">
         <div className="space-y-5 lg:col-start-1 lg:row-start-1">
           <section className="rounded-[24px] bg-granat p-6 text-biel md:p-8">

@@ -15,12 +15,14 @@ export const ETYKIETY_STATUSU: Record<StatusZapytania, string> = {
   OGLEDZINY: "Oględziny",
   OFERTA: "Oferta wysłana",
   MONTAZ: "Montaż",
+  MONTAZ_ZAKONCZONY: "Montaż zakończony",
   WYGRANA: "Wygrana",
   PRZEGRANA: "Przegrana",
   WYGASLE: "Wygasłe",
 };
 
-const PO_PRZYJECIU: StatusZapytania[] = ["PRZYJETE", ...STATUSY_PRACY];
+/** „Montaż zakończony” ustawia się osobną akcją (zapis urządzenia i daty montażu – 15c), nie z listy statusów. */
+const PO_PRZYJECIU: StatusZapytania[] = ["PRZYJETE", ...STATUSY_PRACY, "MONTAZ_ZAKONCZONY"];
 
 /** Dane kontaktowe klienta instalator widzi dopiero po przyjęciu zapytania. */
 export const widocznyKontakt = (s: StatusZapytania) => PO_PRZYJECIU.includes(s);

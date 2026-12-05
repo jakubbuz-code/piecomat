@@ -4,7 +4,7 @@ import { Odznaka } from "@/components/ui/Odznaka";
 import { bazaDostepna, db } from "@/lib/db";
 import { wymagajRoli } from "@/lib/sesja";
 import { dataGodzina } from "@/lib/format";
-import { KLUCZ_RETENCJI, wczytajRetencje, zapytaniaOsoby } from "@/lib/rodo/serwer";
+import { KLUCZ_RETENCJI, wczytajRetencje, zadaniaKlientow, zapytaniaOsoby } from "@/lib/rodo/serwer";
 import { ETYKIETY_STATUSU } from "@/lib/zapytania/przejscia";
 import { Retencja, UsunDane } from "./Formularze";
 
@@ -16,6 +16,8 @@ export default async function Rodo({ searchParams }: { searchParams: Promise<{ q
   const { q = "", usunieto, odbiorcy } = await searchParams;
   const [lista, u, wpis] = await Promise.all([q ? zapytaniaOsoby(q) : Promise.resolve([]), wczytajRetencje(), db().konfiguracja.findUnique({ where: { klucz: KLUCZ_RETENCJI } })]);
   const aktywne = lista.filter((z) => !z.zanonimizowano);
+  // Żądania usunięcia zgłoszone przez klientów ze strefy klienta (faza D) – do realizacji przez nadzór.
+  const { zadania, zZadan } = await zadaniaKlientow();
   return (
     <>
       <TytulPanelu tytul="RODO" opis="Żądania osób (dostęp do danych, usunięcie) i okresy przechowywania." />
@@ -23,6 +25,15 @@ export default async function Rodo({ searchParams }: { searchParams: Promise<{ q
         <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           Zanonimizowano: {usunieto.slice(0, 300)}.{odbiorcy ? ` Dane wcześniej trafiły do instalatorów (${odbiorcy.slice(0, 200)}) – poinformuj ich o żądaniu usunięcia.` : ""}
         </p>
+      )}
+      {zadania.length > 0 && (
+        <Sekcja tytul="Żądania usunięcia ze strefy klienta (90 dni)" opis="Klient kliknął „Usuń moje dane” w strefie klienta. Zweryfikuj żądanie (link mógł zostać przekazany) i zrealizuj je poniżej, wyszukując osobę.">
+          <Tabela naglowki={["Data", "Zapytanie", "Stan"]}>
+            {zadania.map((x) => { const zz = zZadan.find((q) => q.id === x.obiektId); return (
+              <tr key={x.id}><td className="px-4 py-3">{dataGodzina(x.kiedy)}</td><td className="px-4 py-3 font-semibold">{zz?.numer ?? "—"}</td><td className="px-4 py-3">{zz?.zanonimizowano ? <Odznaka rodzaj="ok">zrealizowane</Odznaka> : <Odznaka rodzaj="weryfikacja">do realizacji</Odznaka>}</td></tr>
+            ); })}
+          </Tabela>
+        </Sekcja>
       )}
       <Sekcja tytul="Żądanie osoby" opis="Znajdź zapytania po numerze telefonu albo adresie e-mail.">
         <form className="karta flex flex-wrap items-end gap-3 p-5" method="get">

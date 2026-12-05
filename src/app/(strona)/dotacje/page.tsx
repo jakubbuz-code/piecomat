@@ -5,15 +5,20 @@ import { Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { marka } from "@/config/marka";
 import { KalkulatorDotacji } from "./KalkulatorDotacji";
+import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 
 export const metadata: Metadata = { title: "Kalkulator dotacji Czyste Powietrze" };
 
-export default function Dotacje() {
+export const dynamic = "force-dynamic";
+
+export default async function Dotacje() {
+  const r = await regulaDotacjiNaDzien();
+  const regula = r ? { wersja: r.wersja, dane: r.dane, demo: r.demo ?? false, obowiazujeOd: null, obowiazujeDo: null } : null;
   return (
     <>
       <NaglowekStrony nadtytul="Dotacje" tytul="Sprawdź, ile dotacji możesz dostać" opis="Kalkulator programu Czyste Powietrze. Kwotę pokażemy dopiero po uzupełnieniu reguł z dokumentów NFOŚiGW." />
       <Kontener className="grid gap-6 pb-10 lg:grid-cols-[1.2fr_1fr]">
-        <KalkulatorDotacji />
+        <KalkulatorDotacji regula={regula} />
         <div className="space-y-4">
           <section className="karta p-5">
             <h2 className="text-lg text-dotacja">Co już wiemy</h2>

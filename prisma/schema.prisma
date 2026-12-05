@@ -110,6 +110,7 @@ model Wojewodztwo {
   powiaty Powiat[]
   przydzialy Przydzial[]
   stawkiPrac StawkaPrac[]
+  regulyAntysmogowe RegulaAntysmogowa[]
 }
 
 model Powiat {
@@ -298,22 +299,37 @@ model StawkaPrac {
 // ───────── Reguły: dotacje, antysmog, współczynniki ─────────
 
 model RegulaDotacji {
-  id          String    @id @default(cuid())
-  wersja      Int
-  program     String    @default("Czyste Powietrze")
-  dane        Json // progi, poziomy, kwoty – puste do uzupełnienia z dokumentów NFOŚiGW
+  id           String    @id @default(cuid())
+  wersja       Int // każda zmiana = nowa wersja (wersja + 1), bez nadpisywania historii
+  program      String    @default("Czyste Powietrze")
+  dane         Json // DaneRegulyDotacji (src/lib/dotacje/reguly.ts) – liczby puste do uzupełnienia z dokumentów NFOŚiGW
   obowiazujeOd DateTime?
   obowiazujeDo DateTime?
-  zatwierdzil String?
+  zatwierdzil  String?
+  notatka      String?
+  utworzono    DateTime  @default(now())
+  demo         Boolean   @default(false)
+
+  @@unique([program, wersja])
 }
 
 model RegulaAntysmogowa {
-  id            String    @id @default(cuid())
+  id            String      @id @default(cuid())
   wojewodztwoId String
-  gminaId       String?
-  tresc         Json
+  wojewodztwo   Wojewodztwo @relation(fields: [wojewodztwoId], references: [id], onDelete: Restrict)
+  gminaId       String? // kod TERYT, gdy słownik gmin będzie uzupełniony
+  gmina         String? // nazwa gminy (małe litery) – wyjątek gminny; null = reguła dla całego województwa
+  tresc         Json // TrescRegulyAntysmogowej (src/lib/antysmog/reguly.ts) – do uzupełnienia przez właściciela
   obowiazujeOd  DateTime?
   obowiazujeDo  DateTime?
+  grupa         String // id pierwszej wersji reguły; kolejne wersje tej samej reguły mają tę samą grupę
+  wersja        Int         @default(1) // numer wersji w grupie; najwyższa wersja = obecna treść reguły
+  zmienil       String?
+  utworzono     DateTime    @default(now())
+  demo          Boolean     @default(false)
+
+  @@unique([grupa, wersja])
+  @@index([wojewodztwoId, gmina])
 }
 
 model Konfiguracja {

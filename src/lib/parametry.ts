@@ -40,3 +40,14 @@ export const etykietyDomu = {
   ogrzewanie: { grzejniki: "grzejniki", podlogowka: "podłogówka", mieszane: "grzejniki + podłogówka", nie_wiem: "rodzaj ogrzewania: nie wiem" },
   komin: { brak: "brak komina", bez_wkladu: "murowany bez wkładu", z_wkladem: "z wkładem", nie_wiem: "nie wiem" },
 };
+
+/** Dochód na osobę (zł/mies.) i rodzaj gospodarstwa z adresu – opcjonalne, do szacunku dotacji. */
+export function dochodZParametrow(sp: SP): { dochodNaOsobe: number | null; gospodarstwo: "jednoosobowe" | "wieloosobowe" | null } {
+  const surowy = s(sp, "dochod").replace(/\s/g, "").replace(",", ".");
+  const n = surowy === "" ? NaN : Number(surowy);
+  const g = s(sp, "gosp");
+  return {
+    dochodNaOsobe: Number.isFinite(n) && n >= 0 && n <= 1_000_000 ? n : null,
+    gospodarstwo: g === "jednoosobowe" || g === "wieloosobowe" ? g : null,
+  };
+}

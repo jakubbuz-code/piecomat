@@ -8,7 +8,9 @@ import { Uwaga } from "@/components/ui/Sekcja";
 import type { KluczPracy } from "@/lib/cenniki/pozycje";
 import type { PozycjaBom, StanKomina } from "@/lib/zestawy";
 import { etykietaKlasy } from "@/lib/zestawy";
-import type { Klasa } from "@/lib/typy";
+import type { Klasa, TakNie } from "@/lib/typy";
+import { etykietaDotacji, szacunekDotacji, type Gospodarstwo, type RegulaDotacjiWiersz } from "@/lib/dotacje/reguly";
+import type { StatusPrzepisow } from "@/lib/antysmog/reguly";
 
 export interface DaneKalkulatora {
   produkt: { slug: string; nazwa: string; kategoria: string; kategoriaNazwa: string; mocKw: number; cena: number; klasa: Klasa; demo: boolean };
@@ -21,6 +23,11 @@ export interface DaneKalkulatora {
   pracaMontazu: KluczPracy;
   domyslne: { rurMb: number; zakres: [number, number]; przebicia: number };
   instalator: string | null;
+  /** Reguła dotacji obowiązująca dziś (już wybrana na serwerze) albo null. */
+  regulaDotacji: RegulaDotacjiWiersz | null;
+  listaZum: TakNie;
+  /** Przepisy antysmogowe dla urządzenia w regionie klienta. */
+  przepisy: { status: StatusPrzepisow; powod: string };
 }
 
 interface Linia { id: string; grupa: string; nazwa: string; ilosc: number; jednostka: string; cena: number | null; zrodlo?: string; uwaga?: string; demo?: boolean }
@@ -46,6 +53,8 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
   const [grzLiczba, setGrzLiczba] = useState("0");
   const [komin, setKomin] = useState<StanKomina>("nie_wiem");
   const [zalecane, setZalecane] = useState<Record<string, boolean>>({});
+  const [dochod, setDochod] = useState("");
+  const [gosp, setGosp] = useState<Gospodarstwo>("wieloosobowe");
 
   const zest = dane.zestawy[solid ? komin : "z_wkladem"];
 
@@ -80,6 +89,12 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
 
   const grupy = Array.from(new Set(linie.map((x) => x.grupa)));
   const kompletna = brakCen === 0;
+  const dochodLiczba = dochod.trim() === "" ? null : Number(dochod.replace(/\s/g, "").replace(",", "."));
+  const dotacja = szacunekDotacji(dane.regulaDotacji, {
+    kategoria: p.kategoria, data: new Date(), zMontazem: prace.montaz, listaZum: dane.listaZum,
+    dochodNaOsobe: dochodLiczba != null && Number.isFinite(dochodLiczba) && dochodLiczba >= 0 ? dochodLiczba : null, gospodarstwo: gosp,
+    koszt: kompletna ? suma : null,
+  });
 
   const q = new URLSearchParams();
   if (dane.kod) q.set("kod", dane.kod);
@@ -99,6 +114,8 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
           <p className="mt-2 font-semibold">{p.nazwa} {p.demo && <Demo />}</p>
           <p className="text-sm text-pomocniczy">{p.kategoriaNazwa} · moc {p.mocKw} kW · klasa {etykietaKlasy[p.klasa]}</p>
           {dane.schemat ? <p className="mt-2 text-sm text-pomocniczy">Osprzęt wg schematu: {dane.schemat}</p> : <div className="mt-2"><DoWeryfikacji /></div>}
+          {dane.przepisy.status === "niedozwolone" && <div className="mt-3"><Uwaga rodzaj="ostrzezenie"><strong>Niedozwolone w Twoim regionie.</strong> Przepisy antysmogowe: {dane.przepisy.powod}. Nie polecamy tego urządzenia.</Uwaga></div>}
+          {dane.przepisy.status === "do_weryfikacji" && <div className="mt-3"><Uwaga rodzaj="ostrzezenie">Przepisy antysmogowe: {dane.przepisy.powod}.</Uwaga></div>}
         </section>
 
         <fieldset className="karta p-5">
@@ -170,6 +187,24 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
             {zest.doWeryfikacji.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-pomocniczy">{zest.doWeryfikacji.map((t) => <li key={t}>{t}</li>)}</ul>}
           </fieldset>
         )}
+
+        <fieldset className="karta p-5">
+          <legend className="px-1 text-lg font-bold font-naglowek">{solid ? "5" : "4"}. Dotacja Czyste Powietrze</legend>
+          <div className="mt-2 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="dochod" className="etykieta">Dochód na osobę (zł/mies.)</label>
+              <input id="dochod" className="pole" inputMode="decimal" value={dochod} onChange={(e) => setDochod(e.target.value)} placeholder="np. 2500" />
+            </div>
+            <div>
+              <label htmlFor="gosp" className="etykieta">Gospodarstwo</label>
+              <select id="gosp" className="pole" value={gosp} onChange={(e) => setGosp(e.target.value as Gospodarstwo)}>
+                <option value="wieloosobowe">wieloosobowe</option>
+                <option value="jednoosobowe">jednoosobowe</option>
+              </select>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-pomocniczy">Kwotę pokażemy tylko wtedy, gdy reguły programu są uzupełnione z dokumentów NFOŚiGW. Bez montażu zestaw domyślnie nie kwalifikuje się do dotacji.</p>
+        </fieldset>
       </div>
 
       <aside className="lg:sticky lg:top-24 lg:self-start">
@@ -205,9 +240,9 @@ export function Kalkulator({ dane }: { dane: DaneKalkulatora }) {
                   <p className="flex justify-between text-sm text-pomocniczy"><span>Suma pozycji z ceną ({linie.length - brakCen} z {linie.length})</span><span className="font-semibold">{kwota(suma)}</span></p>
                 </>
               )}
-              <p className="flex justify-between text-dotacja"><span>Szacunek dotacji</span><span className="font-semibold">do wyliczenia</span></p>
-              <p className="flex justify-between border-t border-ramka pt-2"><span className="font-semibold">Po dotacji*</span><span className="font-semibold">do wyliczenia</span></p>
-              <p className="text-xs text-pomocniczy">Reguły dotacji czekają na uzupełnienie z dokumentów programu, dlatego nie pokazujemy kwoty. <Link href="/dotacje" className="link">Więcej o dotacjach</Link></p>
+              <p className="flex justify-between text-dotacja"><span>Szacunek dotacji{dotacja.demo && <> <Demo /></>}</span><span className="font-semibold">{dotacja.kwota == null ? etykietaDotacji(dotacja) : `− ${kwota(dotacja.kwota)}`}</span></p>
+              <p className="flex justify-between border-t border-ramka pt-2"><span className="font-semibold">Po dotacji*</span><span className="font-semibold">{kompletna && dotacja.kwota != null ? kwota(suma - dotacja.kwota) : kompletna && dotacja.status === "niekwalifikowane" ? kwota(suma) : "wycena po kontakcie"}</span></p>
+              <p className="text-xs text-pomocniczy">Dotacja: {dotacja.powod}. <Link href="/dotacje" className="link">Więcej o dotacjach</Link></p>
               <p className="text-xs text-pomocniczy">* Szacunek. Wiążąca cena po weryfikacji instalatora.{dane.instalator ? ` Rekomendowany instalator dla powiatu: ${dane.instalator}.` : ""}</p>
             </div>
           </div>

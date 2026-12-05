@@ -3,28 +3,36 @@
 import { useState } from "react";
 import { kategorie } from "@/lib/demo/katalog";
 import { Uwaga } from "@/components/ui/Sekcja";
+import { Demo } from "@/components/ui/Odznaka";
+import { kwota } from "@/lib/format";
+import { etykietyPoziomow, szacunekDotacji, type RegulaDotacjiWiersz, type SzacunekDotacji } from "@/lib/dotacje/reguly";
 
-interface Wynik { zrodlo: string; uwagi: string[] }
+interface Wynik { zrodlo: string; szacunek: SzacunekDotacji | null }
 
-export function KalkulatorDotacji() {
+/** Kalkulator dotacji: liczy według reguły obowiązującej dziś (z bazy). Bez kwot w regule – „do weryfikacji”. */
+export function KalkulatorDotacji({ regula }: { regula: RegulaDotacjiWiersz | null }) {
   const [wynik, setWynik] = useState<Wynik | null>(null);
   const [blad, setBlad] = useState("");
 
   function wyslij(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const dochod = Number(String(f.get("dochod") ?? "").replace(",", "."));
+    const surowy = String(f.get("dochod") ?? "").replace(/\s/g, "").replace(",", ".");
+    const dochod = Number(surowy);
     const osoby = Number(f.get("osoby"));
-    if (!Number.isFinite(dochod) || dochod < 0 || String(f.get("dochod") ?? "") === "") { setBlad("Podaj dochód na osobę (może być przybliżony)."); setWynik(null); return; }
+    if (surowy === "" || !Number.isFinite(dochod) || dochod < 0) { setBlad("Podaj dochód na osobę (może być przybliżony)."); setWynik(null); return; }
     if (!Number.isInteger(osoby) || osoby < 1 || osoby > 20) { setBlad("Podaj liczbę osób w gospodarstwie (od 1 do 20)."); setWynik(null); return; }
     setBlad("");
     const zrodlo = String(f.get("zrodlo") ?? "");
-    const uwagi: string[] = [];
-    if (zrodlo === "kociol-gazowy") uwagi.push("Kotły gazowe nie są wspierane w programie.");
-    if (zrodlo === "ogrzewanie-elektryczne") uwagi.push("Od 1.01.2027 program nie wspiera ogrzewania elektrycznego innego niż pompy ciepła.");
-    setWynik({ zrodlo: kategorie.find((k) => k.slug === zrodlo)?.nazwa ?? "nie wybrano", uwagi });
+    const g = String(f.get("gospodarstwo") ?? "");
+    const gospodarstwo = g === "jednoosobowe" || g === "wieloosobowe" ? g : osoby === 1 ? "jednoosobowe" : "wieloosobowe";
+    const szacunek = zrodlo
+      ? szacunekDotacji(regula, { kategoria: zrodlo, data: new Date(), zMontazem: true, dochodNaOsobe: dochod, gospodarstwo })
+      : null;
+    setWynik({ zrodlo: kategorie.find((k) => k.slug === zrodlo)?.nazwa ?? "nie wybrano", szacunek });
   }
 
+  const s = wynik?.szacunek;
   return (
     <div className="space-y-4">
       <form onSubmit={wyslij} className="karta space-y-4 p-5 md:p-6" noValidate>
@@ -43,7 +51,7 @@ export function KalkulatorDotacji() {
           <select id="gospodarstwo" name="gospodarstwo" className="pole" defaultValue="wieloosobowe">
             <option value="wieloosobowe">Wieloosobowe</option>
             <option value="jednoosobowe">Jednoosobowe</option>
-            <option value="nie_wiem">Nie wiem</option>
+            <option value="nie_wiem">Nie wiem (ustalimy z liczby osób)</option>
           </select>
         </div>
         <div>
@@ -59,10 +67,23 @@ export function KalkulatorDotacji() {
 
       {wynik && (
         <section className="karta border-dotacja/30 p-5 md:p-6" aria-live="polite">
-          <p className="text-sm font-semibold tracking-wide text-dotacja uppercase">Wynik</p>
-          <p className="mt-2 font-naglowek text-xl font-extrabold">Reguły programu czekają na uzupełnienie z dokumentów NFOŚiGW – nie pokazujemy kwoty.</p>
-          <p className="mt-2 text-sm text-pomocniczy">Wybrane źródło: {wynik.zrodlo}. Nie wymyślamy progów ani kwot, bo błędny szacunek mógłby wprowadzić Cię w błąd.</p>
-          {wynik.uwagi.map((u) => <div key={u} className="mt-3"><Uwaga rodzaj="ostrzezenie">{u}</Uwaga></div>)}
+          <p className="text-sm font-semibold tracking-wide text-dotacja uppercase">Wynik {s?.demo && <Demo />}</p>
+          {!s ? (
+            <p className="mt-2 font-naglowek text-xl font-extrabold">Wybierz źródło ciepła, żeby sprawdzić dotację.</p>
+          ) : s.kwota != null ? (
+            <>
+              <p className="mt-2 font-naglowek text-3xl font-extrabold text-dotacja">do {kwota(s.kwota)}*</p>
+              <p className="mt-1 text-sm text-pomocniczy">Poziom dofinansowania: {s.poziom ? etykietyPoziomow[s.poziom] : "—"} · {s.powod}</p>
+            </>
+          ) : s.status === "niekwalifikowane" ? (
+            <div className="mt-3"><Uwaga rodzaj="ostrzezenie">{s.powod[0].toUpperCase() + s.powod.slice(1)}.</Uwaga></div>
+          ) : (
+            <>
+              <p className="mt-2 font-naglowek text-xl font-extrabold">Nie pokazujemy kwoty – {s.powod}.</p>
+              <p className="mt-2 text-sm text-pomocniczy">Nie wymyślamy progów ani kwot, bo błędny szacunek mógłby wprowadzić Cię w błąd.</p>
+            </>
+          )}
+          <p className="mt-3 text-sm text-pomocniczy">Wybrane źródło: {wynik.zrodlo}. * Szacunek; decyzję o dofinansowaniu podejmuje fundusz.</p>
         </section>
       )}
     </div>

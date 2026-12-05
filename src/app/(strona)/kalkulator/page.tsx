@@ -11,6 +11,9 @@ import { wybierzStawke } from "@/lib/wycena";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { zbudujZestaw, etykietaKlasy, type StanKomina } from "@/lib/zestawy";
 import { kwota } from "@/lib/format";
+import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
+import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
+import { dozwoloneWRegionie } from "@/lib/antysmog/reguly";
 import type { Klasa } from "@/lib/typy";
 import { Kalkulator, type DaneKalkulatora } from "./Kalkulator";
 
@@ -34,7 +37,9 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
     const powiat = lok?.powiat ?? "";
     const inst = lok ? rekomendowanyInstalator(woj, powiat, wybrany.kategoria) : null;
     const klasa: Klasa = wybrany.klasa ?? "srednia";
-    const wiersze = await stawkiDoWyceny(lok ? woj : null, inst?.id);
+    const teraz = new Date();
+    const [wiersze, regulaDotacji, przepisyRegionu] = await Promise.all([stawkiDoWyceny(lok ? woj : null, inst?.id), regulaDotacjiNaDzien(teraz), regulyAntysmogowe(lok ? woj : null)]);
+    const przepisy = dozwoloneWRegionie({ kategoria: wybrany.kategoria, ekoprojekt: wybrany.ekoprojekt }, przepisyRegionu, lok ? woj : null, lok?.gmina, teraz);
     const stawki = {} as DaneKalkulatora["stawki"];
     for (const p of pozycjePrac) {
       const s = wybierzStawke(wiersze, { pozycja: p.klucz, woj, powiat, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa });
@@ -58,6 +63,10 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
       pracaMontazu: wybrany.kategoria.startsWith("pompa") ? "montaz_pc" : wybrany.kategoria === "kociol-gazowy" ? "montaz_gaz" : "montaz_kociol",
       domyslne: { rurMb: domyslneKalkulatora.rurMb, zakres: domyslneKalkulatora.rurZakres, przebicia: domyslneKalkulatora.przebicia },
       instalator: inst ? inst.nazwa : null,
+      // Reguła już wybrana na dziś – daty niepotrzebne po stronie klienta.
+      regulaDotacji: regulaDotacji ? { wersja: regulaDotacji.wersja, dane: regulaDotacji.dane, demo: regulaDotacji.demo, obowiazujeOd: null, obowiazujeDo: null } : null,
+      listaZum: wybrany.listaZum,
+      przepisy: { status: przepisy.status, powod: przepisy.powod },
     };
   }
 

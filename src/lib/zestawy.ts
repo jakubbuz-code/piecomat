@@ -1,6 +1,7 @@
 import { osprzet, produktyKategorii, regulySchematow, type RegulaSchematu } from "@/lib/demo/katalog";
 import { wybierzStawke, type WierszStawki } from "@/lib/cenniki/wybor";
 import { nazwaPracy, type KluczPracy } from "@/lib/cenniki/pozycje";
+import { szacunekDotacji, type Gospodarstwo, type RegulaDotacjiWiersz, type SzacunekDotacji } from "@/lib/dotacje/reguly";
 import type { Klasa, Produkt } from "@/lib/typy";
 
 export type StanKomina = "brak" | "bez_wkladu" | "z_wkladem" | "nie_wiem";
@@ -15,7 +16,9 @@ export interface Zestaw {
   zalecenia: PozycjaBom[];
   doWeryfikacji: string[];
   suma: number | null;
+  /** Kwota szacunku dotacji albo null (wtedy powód w szacunekDotacji). */
   dotacja: number | null;
+  szacunekDotacji: SzacunekDotacji;
   cennikMontazu: string;
 }
 
@@ -40,6 +43,13 @@ export function zbudujZestaw(args: {
   instalatorId?: string | null; nazwaInstalatora?: string;
   /** Wiersze cenników prac (z bazy: stawkiDoWyceny); pusta lista = „wycena po kontakcie”. */
   stawki: WierszStawki[];
+  /** Reguła dotacji obowiązująca w dniu wyceny (z bazy: regulaDotacjiNaDzien); brak = „do weryfikacji”. */
+  regulaDotacji?: RegulaDotacjiWiersz | null;
+  /** Dzień wyceny (domyślnie dziś). */
+  data?: Date;
+  /** Dochód na osobę i rodzaj gospodarstwa (opcjonalnie, podane przez klienta) – do ustalenia poziomu dotacji. */
+  dochodNaOsobe?: number | null;
+  gospodarstwo?: Gospodarstwo | null;
 }): Zestaw | null {
   const stawka = (pozycja: KluczPracy) =>
     wybierzStawke(args.stawki, { pozycja, woj: args.woj, powiat: args.powiat, instalatorId: args.instalatorId, nazwaInstalatora: args.nazwaInstalatora });
@@ -90,7 +100,12 @@ export function zbudujZestaw(args: {
 
   const cennikMontazu = [...zrodlaCen].join("; ");
   const suma = bom.some((b) => b.cena == null) ? null : bom.reduce((a, b) => a + (b.cena ?? 0) * b.ilosc, 0);
-  return { klasa: args.klasa, produkt, schemat, bom, zalecenia, doWeryfikacji, suma, dotacja: null, cennikMontazu };
+  // Zestaw zawsze obejmuje montaż. Bez dochodu nie znamy poziomu dofinansowania → „do weryfikacji”.
+  const sd = szacunekDotacji(args.regulaDotacji ?? null, {
+    kategoria: produkt.kategoria, data: args.data ?? new Date(), zMontazem: true, listaZum: produkt.listaZum, koszt: suma,
+    dochodNaOsobe: args.dochodNaOsobe, gospodarstwo: args.gospodarstwo,
+  });
+  return { klasa: args.klasa, produkt, schemat, bom, zalecenia, doWeryfikacji, suma, dotacja: sd.kwota, szacunekDotacji: sd, cennikMontazu };
 }
 
 export function trzyWersje(args: Omit<Parameters<typeof zbudujZestaw>[0], "klasa">) {

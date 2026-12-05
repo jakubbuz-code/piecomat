@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { zbudujZestaw, regulaDla } from "@/lib/zestawy";
+import { DaneRegulyDotacji, type RegulaDotacjiWiersz } from "@/lib/dotacje/reguly";
 import { produkty } from "@/lib/demo/katalog";
 import type { WierszStawki } from "@/lib/cenniki/wybor";
 
@@ -51,5 +52,24 @@ describe("zestawy", () => {
   it("dotacja nie jest liczona bez reguł z dokumentów programu", () => {
     const z = zbudujZestaw({ kategoria: "pompa-ciepla-powietrze-woda", mocKw: 9, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "brak", stawki })!;
     expect(z.dotacja).toBeNull();
+    expect(z.szacunekDotacji.status).toBe("do_weryfikacji");
+  });
+  it("dotacja z reguły (fikstura): kwota tylko przy znanym dochodzie, gaz niekwalifikowany", () => {
+    // Wartości umowne – NIE dane programu.
+    const regulaDotacji: RegulaDotacjiWiersz = {
+      wersja: 1, obowiazujeOd: null, obowiazujeDo: null,
+      dane: DaneRegulyDotacji.parse({
+        progi: { najwyzszy: { maksDochodWieloosobowe: 100 }, podwyzszony: { maksDochodWieloosobowe: 200 }, podstawowy: { maksDochodWieloosobowe: 300 } },
+        kwoty: { "pompa-ciepla-powietrze-woda": { podstawowy: { kwotaMax: 1 } } },
+      }),
+    };
+    const args = { mocKw: 9, klasa: "srednia" as const, woj: "małopolskie", powiat: "Kraków", komin: "brak" as const, stawki, regulaDotacji };
+    expect(zbudujZestaw({ ...args, kategoria: "pompa-ciepla-powietrze-woda" })!.dotacja).toBeNull();
+    const z = zbudujZestaw({ ...args, kategoria: "pompa-ciepla-powietrze-woda", dochodNaOsobe: 250, gospodarstwo: "wieloosobowe" })!;
+    expect(z.dotacja).toBe(1);
+    expect(z.szacunekDotacji.status).toBe("szacunek");
+    const g = zbudujZestaw({ ...args, kategoria: "kociol-gazowy", mocKw: 10, komin: "z_wkladem", dochodNaOsobe: 250, gospodarstwo: "wieloosobowe" })!;
+    expect(g.dotacja).toBeNull();
+    expect(g.szacunekDotacji.status).toBe("niekwalifikowane");
   });
 });

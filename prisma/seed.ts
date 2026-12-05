@@ -8,6 +8,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { atrybutyKategorii, kategorie, produkty } from "../src/lib/demo/katalog";
 import { wojewodztwa } from "../src/lib/demo/regiony";
+import { PROGRAM, pustaRegula } from "../src/lib/dotacje/reguly";
 import { instalatorzy, przydzialy } from "../src/lib/demo/operacje";
 import { pozycjePrac } from "../src/lib/cenniki/pozycje";
 
@@ -106,6 +107,15 @@ async function main() {
       })),
     });
   }
+
+  // Reguły dotacji Czyste Powietrze – tylko gdy tabela pusta: wersja 1 z pustymi polami (do uzupełnienia z dokumentów NFOŚiGW).
+  // Dane pokazowe dotacji nie istniały w fazie A (kwoty „do wyliczenia”), więc nie wpisujemy żadnych liczb.
+  if ((await p.regulaDotacji.count()) === 0) {
+    await p.regulaDotacji.create({
+      data: { program: PROGRAM, wersja: 1, dane: pustaRegula() as Prisma.InputJsonValue, zatwierdzil: "seed", notatka: "Pusta wersja startowa – do uzupełnienia z dokumentów NFOŚiGW." },
+    });
+  }
+  // Reguł antysmogowych nie seedujemy – treść uzupełnia właściciel w /panel/przepisy.
 
   console.log("Seed zakończony:", await p.produkt.count(), "produktów,", await p.instalator.count(), "instalatorów");
 }

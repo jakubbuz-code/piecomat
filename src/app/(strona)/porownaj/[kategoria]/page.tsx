@@ -4,6 +4,8 @@ import Link from "next/link";
 import { atrybutyKategorii, kategoria as kat, produktyKategorii } from "@/lib/demo/katalog";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { zMontazemOd } from "@/lib/zestawy";
+import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
+import { dozwoloneWRegionie, type StatusPrzepisow } from "@/lib/antysmog/reguly";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import type { Produkt } from "@/lib/typy";
 import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
@@ -80,6 +82,18 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
     }
     return porownajLiczby(a.mocKw, b.mocKw, false) || a.model.localeCompare(b.model, "pl");
   });
+
+  // Przepisy antysmogowe: urządzenia niedozwolone w regionie klienta nie są polecane – na koniec listy, z ostrzeżeniem.
+  const przepisy: Record<string, { status: StatusPrzepisow; powod: string }> = {};
+  if (lok) {
+    const teraz = new Date();
+    const reguly = await regulyAntysmogowe(lok.wojewodztwo);
+    for (const p of lista) {
+      const w = dozwoloneWRegionie({ kategoria: p.kategoria, ekoprojekt: p.ekoprojekt }, reguly, lok.wojewodztwo, lok.gmina, teraz);
+      przepisy[p.slug] = { status: w.status, powod: w.powod };
+    }
+    lista.sort((a, b) => Number(przepisy[a.slug]?.status === "niedozwolone") - Number(przepisy[b.slug]?.status === "niedozwolone"));
+  }
 
   const zMontazem: Record<string, number | null> = {};
   if (lok) {
@@ -163,6 +177,7 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
         <Porownywarka
           key={poczatkowe.join(",")}
           kategoria={k.slug}
+          przepisy={przepisy}
           nazwaKategorii={k.nazwa}
           poziom={k.poziom}
           produkty={lista}

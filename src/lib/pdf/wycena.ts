@@ -9,6 +9,7 @@ import { etykietyDomu } from "@/lib/parametry";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
 import { kategoria } from "@/lib/demo/katalog";
 import { etykietaKlasy } from "@/lib/zestawy";
+import { etykietaDotacji } from "@/lib/dotacje/reguly";
 import type { wycenaZParametrow } from "@/lib/wycenaZParametrow";
 
 type Dane = Awaited<ReturnType<typeof wycenaZParametrow>>;
@@ -125,9 +126,12 @@ export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array
     for (const b of z.bom) u.wiersz(`${b.nazwa}${b.ilosc !== 1 ? ` × ${b.ilosc} ${b.jednostka}` : ""}${b.demo && !/\(demo\)/i.test(b.nazwa) ? " (demo)" : ""}`, kwota(b.cena), { pod: b.uwaga });
     u.kreska(4);
     u.wiersz("Razem z montażem", kwota(z.suma), { bold: true });
-    u.wiersz("Szacunek dotacji", z.dotacja == null ? "do wyliczenia" : `- ${kwota(z.dotacja)}`, { kolor: K.dotacja });
-    u.wiersz("Do zapłaty po dotacji", z.suma != null && z.dotacja != null ? kwota(z.suma - z.dotacja) : kwota(null), { bold: true });
-    u.tekst(`Cena montażu: ${z.cennikMontazu}. Reguły dotacji czekają na uzupełnienie z dokumentów programu, dlatego nie podajemy kwoty dotacji.`, { rozmiar: 8.5, kolor: K.szary, odstep: 2 });
+    u.wiersz(`Szacunek dotacji${z.szacunekDotacji.demo ? " (demo)" : ""}`, z.dotacja == null ? etykietaDotacji(z.szacunekDotacji) : `- ${kwota(z.dotacja)}`, { kolor: K.dotacja });
+    u.wiersz("Do zapłaty po dotacji", z.suma != null && (z.dotacja != null || z.szacunekDotacji.status === "niekwalifikowane") ? kwota(z.suma - (z.dotacja ?? 0)) : kwota(null), { bold: true });
+    u.tekst(`Cena montażu: ${z.cennikMontazu}. Dotacja: ${z.szacunekDotacji.powod}. Decyzję o dofinansowaniu podejmuje fundusz.`, { rozmiar: 8.5, kolor: K.szary, odstep: 2 });
+    if (d.przepisyWybranej.status === "niedozwolone" || d.przepisyWybranej.status === "do_weryfikacji") {
+      u.tekst(`Przepisy antysmogowe: ${d.przepisyWybranej.status === "niedozwolone" ? "UWAGA – urządzenie niedozwolone w Twoim regionie" : "do weryfikacji"}: ${d.przepisyWybranej.powod}.`, { rozmiar: 8.5, kolor: K.bursztyn, odstep: 2 });
+    }
     if (z.zalecenia.length) {
       u.naglowek("Zalecane (do decyzji)");
       for (const b of z.zalecenia) u.wiersz(b.nazwa, `+ ${kwota(b.cena)}`, { pod: b.uwaga });

@@ -1,0 +1,82 @@
+# Piecomat na serwerze z innymi aplikacjami: osobny projekt, osobna sieć, baza bez portów na zewnątrz,
+# aplikacja nasłuchuje tylko na 127.0.0.1 (ruch z internetu przez reverse proxy serwera).
+name: piecomat
+
+services:
+  baza:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: piecomat
+      POSTGRES_USER: piecomat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w deploy/.env}
+    volumes:
+      - baza:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U piecomat -d piecomat"]
+      interval: 10s
+      retries: 10
+    networks: [wewnetrzna]
+
+  # Migracje przy każdym wdrożeniu, przed startem aplikacji. Ten sam obraz służy do seeda i tworzenia kont.
+  migracje:
+    build: { context: .., target: narzedzia }
+    image: piecomat-narzedzia
+    mem_limit: 512m
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://piecomat:${POSTGRES_PASSWORD}@baza:5432/piecomat
+    depends_on:
+      baza: { condition: service_healthy }
+    restart: "no"
+    networks: [wewnetrzna]
+
+  aplikacja:
+    build: { context: .., target: aplikacja }
+    image: piecomat-aplikacja
+    restart: unless-stopped
+    # Serwer dzielony z inną aplikacją: twardy limit pamięci, żeby Piecomat nie zabrał jej RAM-u.
+    mem_limit: 768m
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://piecomat:${POSTGRES_PASSWORD}@baza:5432/piecomat
+    depends_on:
+      migracje: { condition: service_completed_successfully }
+    ports:
+      - "127.0.0.1:${PORT_APLIKACJI:-3100}:3000"
+    networks: [wewnetrzna]
+
+  # Co minutę: kolejka wysyłek, czas reakcji (15a), retencja RODO.
+  cron:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    mem_limit: 32m
+    env_file: .env
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'while true; do curl -fsS -m 50 -X POST -H "Authorization: Bearer $$CRON_SECRET" http://aplikacja:3000/api/cron/kolejka > /dev/null || echo "cron: błąd $$(date)"; sleep 60; done'
+    depends_on: [aplikacja]
+    networks: [wewnetrzna]
+
+  # Kopia bazy raz na dobę, trzymana 14 dni w deploy/kopie (na dysku serwera, poza kontenerem).
+  kopie:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    mem_limit: 256m
+    volumes:
+      - ./kopie:/kopie
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'while true; do pg_dump -h baza -U piecomat -d piecomat -Fc -f /kopie/piecomat-$$(date +%F).dump && find /kopie -name "piecomat-*.dump" -mtime +14 -delete; sleep 86400; done'
+    depends_on:
+      baza: { condition: service_healthy }
+    networks: [wewnetrzna]
+
+volumes:
+  baza:
+
+networks:
+  wewnetrzna:

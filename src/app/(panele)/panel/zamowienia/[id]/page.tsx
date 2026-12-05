@@ -40,7 +40,7 @@ export default async function Zamowienie({ params }: { params: Promise<{ id: str
         <p className="mt-2 text-sm">Suma zakupu netto: <strong>{kwotaDokladna(suma)}</strong>{suma == null && " (część pozycji bez ceny)"}</p>
       </Sekcja>
 
-      <Sekcja tytul="Zmiana statusu" opis="„Wysłane” używa atrapy adaptera – nic nie trafia do hurtowni. Płatności nie są obsługiwane na tym etapie.">
+      <Sekcja tytul="Zmiana statusu" opis="„Wysłane” wysyła zamówienie e-mailem na adres hurtowni (skrzynka nadawcza – dostawca e-mail to atrapa). Przy zamówieniu klienta jego status zmienia się na „zamówione”.">
         {PRZEJSCIA_ZAMOWIENIA[z.status].length === 0 ? <p className="text-sm text-pomocniczy">Status końcowy.</p> : (
           <div className="karta space-y-3 p-5">
             {PRZEJSCIA_ZAMOWIENIA[z.status].map((na) => (

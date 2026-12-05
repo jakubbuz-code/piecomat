@@ -9,6 +9,8 @@ export interface Poradnik {
   slug: string;
   tytul: string;
   opis: string;
+  /** Opis do wyszukiwarek (120–160 znaków), zgodny z treścią poradnika. */
+  metaOpis: string;
   status: "szkic – do akceptacji";
   aktualizacja: string;
   sekcje: SekcjaPoradnika[];
@@ -21,6 +23,7 @@ export const poradniki: Poradnik[] = [
     slug: "jak-dobrac-moc-zrodla-ciepla",
     tytul: "Jak dobrać moc źródła ciepła",
     opis: "Dlaczego większe nie znaczy lepsze i od czego zależy zapotrzebowanie domu na ciepło.",
+    metaOpis: "Dlaczego większe źródło ciepła nie znaczy lepsze i od czego zależy zapotrzebowanie domu na ciepło. Szkic poradnika, bez cen i liczb producentów.",
     status: "szkic – do akceptacji",
     aktualizacja: "do uzupełnienia",
     sekcje: [
@@ -35,6 +38,7 @@ export const poradniki: Poradnik[] = [
     slug: "pompa-ciepla-czy-kociol-na-pellet",
     tytul: "Pompa ciepła czy kocioł na pellet",
     opis: "Jak porównać dwa popularne wybory pod kątem komfortu, kosztów i wymagań budynku.",
+    metaOpis: "Jak porównać pompę ciepła i kocioł na pellet pod kątem komfortu, kosztów i wymagań budynku. Szkic poradnika, bez cen i konkretnych liczb.",
     status: "szkic – do akceptacji",
     aktualizacja: "do uzupełnienia",
     sekcje: [
@@ -49,6 +53,7 @@ export const poradniki: Poradnik[] = [
     slug: "komin-a-nowy-kociol",
     tytul: "Komin a nowy kocioł",
     opis: "Dlaczego stan komina bywa decydujący i skąd wiadomo, czego wymaga producent kotła.",
+    metaOpis: "Dlaczego stan komina bywa decydujący przy wymianie kotła i skąd wiadomo, czego wymaga producent. Szkic poradnika, bez cen i konkretnych liczb.",
     status: "szkic – do akceptacji",
     aktualizacja: "do uzupełnienia",
     sekcje: [

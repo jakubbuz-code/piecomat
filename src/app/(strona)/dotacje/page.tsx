@@ -7,7 +7,10 @@ import { marka } from "@/config/marka";
 import { KalkulatorDotacji } from "./KalkulatorDotacji";
 import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 
-export const metadata: Metadata = { title: "Kalkulator dotacji Czyste Powietrze" };
+export const metadata: Metadata = {
+  title: "Kalkulator dotacji Czyste Powietrze",
+  description: "Kalkulator dotacji z programu Czyste Powietrze. Kwotę pokażemy po uzupełnieniu reguł z dokumentów NFOŚiGW. Piecomat nie jest związany z programem.",
+};
 
 export const dynamic = "force-dynamic";
 

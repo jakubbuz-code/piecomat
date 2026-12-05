@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
 import { FormularzRejestracji } from "./Formularz";
 
-export const metadata: Metadata = { title: "Rejestracja instalatora" };
+export const metadata: Metadata = {
+  title: "Rejestracja instalatora",
+  description: "Zarejestruj firmę instalatorską: podaj dane firmy, obszar działania, uprawnienia i ubezpieczenie. Konto aktywuje nadzór po weryfikacji.",
+};
 
 export default function Rejestracja() {
   return (

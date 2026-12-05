@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Powloka } from "@/components/panel/Powloka";
 import { wymagajRoli } from "@/lib/sesja";
 import { zapytania } from "@/lib/demo/operacje";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function UkladInstalatora({ children }: { children: React.ReactNode }) {
   const sesja = await wymagajRoli("instalator", "admin");

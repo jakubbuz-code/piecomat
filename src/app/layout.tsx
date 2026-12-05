@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { marka } from "@/config/marka";
+import { czyNoindex } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: { default: `${marka.nazwa} – ${marka.haslo}`, template: `%s | ${marka.nazwa}` },
   description: marka.opis,
   metadataBase: new URL(`https://${marka.domena}`),
-  robots: process.env.DEMO_MODE === "true" ? { index: false, follow: false } : undefined,
+  robots: czyNoindex() ? { index: false, follow: false } : undefined,
 };
 
 export const viewport: Viewport = { themeColor: marka.kolory.granatNocy };

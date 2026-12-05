@@ -19,6 +19,7 @@ export default async function Dziekujemy({ searchParams }: { searchParams: Promi
         <div className="karta p-6">
           <p className="text-sm font-semibold text-pomocniczy">Numer zapytania {numer?.startsWith("PCM-DEMO") && <Demo />}</p>
           <p className="mt-1 font-naglowek text-3xl font-extrabold">{numer ?? "brak numeru"}</p>
+          {sp.duplikat && <p className="mt-2 text-sm text-pomocniczy">Mamy już Twoje zapytanie z tym numerem telefonu. Nie wysyłamy go drugi raz, instalator skontaktuje się w sprawie powyższego numeru.</p>}
         </div>
         <section className="karta p-6">
           <h2 className="text-lg">Co dalej</h2>

@@ -354,9 +354,15 @@ model Zapytanie {
   numer         String          @unique
   status        StatusZapytania @default(NOWE)
   imie          String
-  telefon       String
+  telefon       String // znormalizowany: 9 cyfr
   email         String?
   kodPocztowy   String
+  wojewodztwo   String?
+  powiat        String?
+  kategoria     String?
+  produktSlug   String?
+  wersja        String?
+  termin        String?
   gminaId       String?
   daneDomu      Json
   wynikDoboru   Json?
@@ -370,18 +376,26 @@ model Zapytanie {
   utworzono     DateTime        @default(now())
   zgody         Zgoda[]
   dostarczenia  Dostarczenie[]
+
+  @@index([telefon, utworzono])
 }
 
 model Dostarczenie {
   id          String             @id @default(cuid())
   zapytanieId String
   zapytanie   Zapytanie          @relation(fields: [zapytanieId], references: [id])
-  kanal       String
+  kanal       String // webhook | crm:mock | email | email:awaryjny
+  cel         String? // instalatorId albo "piecomat"
   status      StatusDostarczenia @default(W_KOLEJCE)
   proby       Int                @default(0)
   kluczIdempotencji String       @unique
   odpowiedz   String?
+  czasMs      Int?
+  nastepnaProba DateTime?
   kiedy       DateTime           @default(now())
+  zmieniono   DateTime           @updatedAt
+
+  @@index([status, nastepnaProba])
 }
 
 model Zgoda {

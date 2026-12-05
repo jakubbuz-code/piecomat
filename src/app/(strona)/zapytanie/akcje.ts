@@ -2,7 +2,14 @@
 
 import { randomInt } from "node:crypto";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { z } from "zod";
+import { bazaDostepna } from "@/lib/db";
+import { przyjmijZapytanie } from "@/lib/leady/przyjmij";
+import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
+import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { dobierz } from "@/lib/dobor";
+import { daneZParametrow } from "@/lib/parametry";
 
 export interface StanZapytania {
   bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
@@ -37,6 +44,29 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
     }
     return { bledy, wartosci };
   }
-  // Tryb demo: nic nie zapisujemy (zapis, deduplikacja, przydział i dostarczenie w fazie B).
-  redirect(`/zapytanie/dziekujemy?numer=PCM-DEMO-${randomInt(1000, 10000)}`);
+  if (!bazaDostepna()) redirect(`/zapytanie/dziekujemy?numer=PCM-DEMO-${randomInt(1000, 10000)}`);
+
+  const parametry = Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
+  const lok = lokalizacjaZKodu(wynik.data.kod);
+  const daneDomu = daneZParametrow(parametry);
+  const wynikDoboru = daneDomu.metraz || daneDomu.rokBudowy !== "nie_wiem" ? dobierz(daneDomu) : null;
+  const zrodlo = Object.fromEntries(Object.entries(parametry).filter(([k]) => k.startsWith("utm_") || k === "gclid" || k === "zrodlo"));
+  const h = await headers();
+  const zgody = [
+    { rodzaj: "kontakt_telefoniczny", udzielona: true, wersjaTresci: 1 },
+    { rodzaj: "przekazanie_instalatorom", udzielona: true, wersjaTresci: 1 },
+    { rodzaj: "marketing_email", udzielona: tekst(f, "zgodaMarketing") === "tak", wersjaTresci: 1 },
+    { rodzaj: "przypomnienia_przeglady", udzielona: tekst(f, "zgodaPrzeglady") === "tak", wersjaTresci: 1 },
+  ];
+  const w = await przyjmijZapytanie(
+    {
+      imie: wynik.data.imie, telefon: wynik.data.telefon, email: wynik.data.email || null, kodPocztowy: wynik.data.kod,
+      wojewodztwo: lok?.wojewodztwo ?? null, powiat: lok?.powiat ?? null, gmina: lok?.gmina ?? null,
+      kategoria: parametry.kat || null, produktSlug: parametry.produkt || null, wersja: parametry.wersja || null, termin: wynik.data.termin,
+      daneDomu: { ...daneDomu }, wynikDoboru: wynikDoboru as unknown as Record<string, unknown> | null, bom: null, wycena: null, zrodlo, zgody,
+      ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    },
+    zaleznosciProdukcyjne(),
+  );
+  redirect(`/zapytanie/dziekujemy?numer=${w.rodzaj === "przyjete" ? w.zapytanie.numer : w.numer}${w.rodzaj === "duplikat" ? "&duplikat=1" : ""}`);
 }

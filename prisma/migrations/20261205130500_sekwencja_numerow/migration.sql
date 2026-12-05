@@ -1,0 +1,1 @@
+CREATE SEQUENCE IF NOT EXISTS zapytanie_numer_seq START 1;

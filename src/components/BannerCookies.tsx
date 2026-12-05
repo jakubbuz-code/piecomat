@@ -63,5 +63,5 @@ export function BannerCookies() {
 
 /** Link w stopce: ponowne otwarcie ustawień cookies. */
 export function UstawieniaCookies() {
-  return <button type="button" className="hover:text-biel" onClick={() => window.dispatchEvent(new Event(ZDARZENIE_USTAWIEN))}>Ustawienia cookies</button>;
+  return <button type="button" className="inline-flex min-h-8 items-center hover:text-biel" onClick={() => window.dispatchEvent(new Event(ZDARZENIE_USTAWIEN))}>Ustawienia cookies</button>;
 }

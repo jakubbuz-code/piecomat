@@ -22,6 +22,7 @@ export function Powloka({ tytul, menu, sesja, children }: { tytul: string; menu:
   );
   return (
     <div className="min-h-dvh bg-biel lg:grid lg:grid-cols-[260px_1fr]">
+      <a href="#tresc-panelu" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-przycisk focus:bg-white focus:px-4 focus:py-3 focus:font-semibold focus:text-granat focus:shadow-lg">Przejdź do treści</a>
       <aside className="hidden bg-granat p-4 lg:block">
         <Link href="/"><Logo wariant="ciemne" /></Link>
         <p className="mt-6 mb-2 px-3 text-xs font-semibold tracking-wide text-biel/50 uppercase">{tytul}</p>
@@ -39,7 +40,7 @@ export function Powloka({ tytul, menu, sesja, children }: { tytul: string; menu:
             <form action={akcjaWylogowania}><button className="flex items-center gap-1 rounded-xl border border-ramka px-3 py-2 font-medium" title="Wyloguj"><Ikona nazwa="wyloguj" className="h-4 w-4" /> Wyloguj</button></form>
           </div>
         </header>
-        <main className="p-4 md:p-8">{children}</main>
+        <main id="tresc-panelu" tabIndex={-1} className="p-4 md:p-8">{children}</main>
       </div>
     </div>
   );
@@ -58,7 +59,7 @@ export function TytulPanelu({ tytul, opis, akcje }: { tytul: string; opis?: stri
 export function Tabela({ naglowki, children }: { naglowki: string[]; children: React.ReactNode }) {
   return (
     <div className="karta relative overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm">
+      <table className="w-full min-w-[640px] text-left text-sm [&_td:first-child]:whitespace-nowrap [&_th]:whitespace-nowrap">
         <thead className="border-b border-ramka bg-biel/60 text-xs tracking-wide text-pomocniczy uppercase">
           <tr>{naglowki.map((n) => <th key={n} className="px-4 py-3 font-semibold">{n}</th>)}</tr>
         </thead>

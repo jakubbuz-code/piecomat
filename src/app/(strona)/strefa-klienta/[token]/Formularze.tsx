@@ -47,7 +47,7 @@ export function Opinia({ token }: { token: string }) {
         <legend className="etykieta">Ocena instalatora</legend>
         <div className="flex gap-1" role="radiogroup">
           {[1, 2, 3, 4, 5].map((n) => (
-            <label key={n} className="cursor-pointer text-3xl leading-none" title={`${n} / 5`}>
+            <label key={n} className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg text-3xl leading-none has-focus-visible:outline-3 has-focus-visible:outline-plomien has-focus-visible:outline-solid" title={`${n} / 5`}>
               <input type="radio" name="ocena" value={n} className="sr-only" checked={ocena === n} onChange={() => setOcena(n)} required />
               <span aria-hidden className={n <= ocena ? "text-plomien" : "text-popiol"}>★</span>
               <span className="sr-only">{n} z 5</span>

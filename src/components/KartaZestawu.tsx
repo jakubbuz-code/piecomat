@@ -16,14 +16,21 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
   const p = z.produkt;
   return (
     <article className="karta overflow-hidden">
-      <div className="border-b border-ramka p-5">
+      <div className="border-b border-ramka p-5 md:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <Odznaka rodzaj="neutralna">{etykietaKlasy[z.klasa]}</Odznaka>
+          <Odznaka rodzaj="neutralna">Wersja: {etykietaKlasy[z.klasa]}</Odznaka>
           {p.listaZum === "tak" && <ListaZum />}
           {p.demo && <Demo />}
         </div>
-        <h3 className="mt-3 text-xl">{p.producent} {p.model}</h3>
-        <p className="text-sm text-pomocniczy">Moc {p.mocKw} kW · gwarancja {p.gwarancjaLata ?? "brak danych"} {p.gwarancjaLata ? "lata" : ""}</p>
+        <h3 className="mt-3 text-2xl leading-tight tracking-[-0.03em] md:text-[1.7rem]">{p.producent} {p.model}</h3>
+        <div className="mt-3 flex flex-wrap gap-2 text-sm">
+          <span className="rounded-full bg-biel px-3 py-1 font-semibold">Moc {p.mocKw} kW</span>
+          <span className="rounded-full bg-biel px-3 py-1 font-semibold">Gwarancja {p.gwarancjaLata ?? "brak danych"} {p.gwarancjaLata ? "lata" : ""}</span>
+        </div>
+        <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-ramka pt-4">
+          <span className="text-sm font-semibold text-pomocniczy">Razem z montażem*</span>
+          <span className="font-naglowek text-3xl leading-none font-extrabold tracking-[-0.03em] whitespace-nowrap">{kwota(z.suma)}</span>
+        </p>
       </div>
       <div className="divide-y divide-ramka">
         {grupy.map((g) => {
@@ -51,11 +58,20 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
             ))}
           </div>
         )}
-        <div className="space-y-2 px-5 py-4">
-          <p className="flex justify-between"><span>Razem z montażem*</span><span className="font-naglowek text-lg font-extrabold">{kwota(z.suma)}</span></p>
-          <p className="flex justify-between text-dotacja"><span>Szacunek dotacji</span><span className="font-semibold">{z.dotacja == null ? "do wyliczenia" : `− ${kwota(z.dotacja)}`}</span></p>
-          <p className="flex justify-between border-t border-ramka pt-2"><span className="font-semibold">Do zapłaty po dotacji*</span><span className="font-naglowek text-xl font-extrabold">{z.suma != null && z.dotacja != null ? kwota(z.suma - z.dotacja) : kwota(null)}</span></p>
-          <p className="text-xs text-pomocniczy">Cena montażu: {z.cennikMontazu}. Reguły dotacji czekają na uzupełnienie z dokumentów programu, dlatego nie pokazujemy kwoty.</p>
+        <div className="p-4">
+          <div className="rounded-[18px] border border-ramka bg-biel p-4 md:p-5">
+            <p className="flex items-baseline justify-between gap-3"><span>Razem z montażem*</span><span className="font-naglowek text-xl font-extrabold whitespace-nowrap">{kwota(z.suma)}</span></p>
+            <p className="mt-2 flex items-baseline justify-between gap-3 text-dotacja"><span>Szacunek dotacji</span><span className="font-semibold whitespace-nowrap">{z.dotacja == null ? "do wyliczenia" : `− ${kwota(z.dotacja)}`}</span></p>
+            <div className="mt-4 border-t border-ramka pt-4">
+              <p className="text-sm font-semibold tracking-wide text-pomocniczy uppercase">Do zapłaty po dotacji*</p>
+              {z.suma != null && z.dotacja != null ? (
+                <p className="mt-1 font-naglowek text-4xl leading-none font-extrabold tracking-[-0.03em]">{kwota(z.suma - z.dotacja)}</p>
+              ) : (
+                <p className="mt-1 font-naglowek text-2xl leading-tight font-extrabold tracking-[-0.02em]">{kwota(null)}</p>
+              )}
+            </div>
+          </div>
+          <p className="mt-3 px-1 text-xs text-pomocniczy">Cena montażu: {z.cennikMontazu}. Reguły dotacji czekają na uzupełnienie z dokumentów programu, dlatego nie pokazujemy kwoty.</p>
         </div>
         {z.doWeryfikacji.length > 0 && (
           <div className="px-5 py-4">
@@ -73,7 +89,7 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
         </div>
       </div>
       <div className="border-t border-ramka p-5">
-        <Link href={linkZapytania} className="przycisk w-full">Zamów wycenę od instalatora</Link>
+        <Link href={linkZapytania} className="przycisk min-h-14 w-full text-base md:text-lg">Zamów wycenę od instalatora <Ikona nazwa="strzalka" /></Link>
         <p className="mt-2 text-center text-xs text-pomocniczy">* Szacunek. Wiążąca cena po weryfikacji instalatora.</p>
       </div>
     </article>

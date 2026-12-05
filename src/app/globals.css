@@ -34,11 +34,13 @@ body {
   min-height: 100dvh;
 }
 
-h1, h2, h3, h4 {
-  font-family: var(--font-naglowek);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--color-granat);
+@layer base {
+  h1, h2, h3, h4 {
+    font-family: var(--font-naglowek);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--color-granat);
+  }
 }
 
 :focus-visible {
@@ -64,5 +66,12 @@ h1, h2, h3, h4 {
   }
   .link {
     @apply font-semibold text-zar underline-offset-4 hover:underline;
+  }
+}
+
+/* Miejsce na przyklejony pasek z przyciskiem (wynik doboru, telefon). */
+@media (width < 64rem) {
+  body:has([data-przyklejony]) {
+    padding-bottom: 5.5rem;
   }
 }

@@ -321,6 +321,7 @@ model Instalator {
   przydzialy    Przydzial[]
   polaczenia    PolaczenieCrm[]
   zapytania     Zapytanie[]
+  kluczeApi     KluczApi[]
 }
 
 model ObszarDzialania {
@@ -345,8 +346,22 @@ model PolaczenieCrm {
   instalatorId String?
   instalator   Instalator? @relation(fields: [instalatorId], references: [id])
   rodzaj       String // webhook | email | crm:<nazwa>
-  konfiguracja Json // URL, mapowanie pól; sekrety szyfrowane osobno
+  konfiguracja Json // URL, mapowanie pól (bez sekretów)
+  sekret       String? // zaszyfrowany (AES-256-GCM, src/lib/sekrety.ts)
   aktywne      Boolean    @default(true)
+  zmieniono    DateTime   @default(now()) @updatedAt
+}
+
+model KluczApi {
+  id            String     @id @default(cuid())
+  instalatorId  String
+  instalator    Instalator @relation(fields: [instalatorId], references: [id])
+  prefiks       String     @unique
+  skrot         String
+  nazwa         String?
+  utworzono     DateTime   @default(now())
+  ostatnieUzycie DateTime?
+  uniewazniony  DateTime?
 }
 
 model Zapytanie {

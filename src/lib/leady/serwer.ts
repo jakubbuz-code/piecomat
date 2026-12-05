@@ -1,28 +1,35 @@
 import "server-only";
+import { db } from "@/lib/db";
 import { kanalCrmMock, kanalEmailMock, kanalWebhook } from "@/lib/leady/kanaly";
 import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import type { Zaleznosci } from "@/lib/leady/przyjmij";
-import { instalator, rekomendowanyInstalator } from "@/lib/demo/operacje";
+import { rekomendowanyInstalator } from "@/lib/demo/operacje";
+import { odszyfruj } from "@/lib/sekrety";
 import type { Kanal } from "@/lib/leady/typy";
 
-/**
- * Zależności produkcyjne przyjmowania zapytań.
- * Faza B (etap 7): kanał instalatora = webhook z env (WEBHOOK_TEST_URL/SECRET) albo e-mail (mock).
- * Konfiguracja łączników per instalator z tabeli PolaczenieCrm – w kolejnym kroku.
- */
+/** Kanał instalatora z jego konfiguracji w panelu (PolaczenieCrm). Brak konfiguracji → e-mail (mock). */
+export async function kanalInstalatora(instalatorId: string): Promise<Kanal> {
+  const pol = await db().polaczenieCrm.findFirst({ where: { instalatorId, aktywne: true, rodzaj: "webhook" }, orderBy: { zmieniono: "desc" } });
+  const url = (pol?.konfiguracja as { url?: string } | null)?.url;
+  if (pol && url && pol.sekret) return kanalWebhook({ url, sekret: odszyfruj(pol.sekret) });
+  const inst = await db().instalator.findUnique({ where: { id: instalatorId } });
+  return kanalEmailMock(inst?.email ?? inst?.nazwa ?? instalatorId);
+}
+
 export function zaleznosciProdukcyjne(): Zaleznosci {
   const crm = kanalCrmMock();
-  const webhookUrl = process.env.WEBHOOK_TEST_URL;
-  const webhook = webhookUrl ? kanalWebhook({ url: webhookUrl, sekret: process.env.WEBHOOK_TEST_SECRET ?? "" }) : null;
-  const kanalInstalatora = (id: string): Kanal => webhook ?? kanalEmailMock(instalator(id)?.nazwa ?? id);
   return {
     magazyn: magazynPrisma(),
     przydziel: (woj, powiat, kat) => (woj && powiat ? rekomendowanyInstalator(woj, powiat, kat ?? undefined)?.id ?? null : null),
-    kanalyDla: (inst) => [
+    kanalyDla: async (inst) => [
       { kanal: crm, cel: "piecomat" },
-      inst ? { kanal: kanalInstalatora(inst), cel: inst } : { kanal: kanalEmailMock("nadzor", "Do ręcznego przydziału"), cel: "nadzor" },
+      inst ? { kanal: await kanalInstalatora(inst), cel: inst } : { kanal: kanalEmailMock("nadzor", "Do ręcznego przydziału"), cel: "nadzor" },
     ],
-    kanalPoKanale: (nazwa, cel) => (nazwa === "crm:mock" ? crm : nazwa === "webhook" ? webhook : nazwa === "email" ? kanalEmailMock(cel ?? "nadzor") : null),
+    kanalPoKanale: async (nazwa, cel) => {
+      if (nazwa === "crm:mock") return crm;
+      if ((nazwa === "webhook" || nazwa === "email") && cel && cel !== "nadzor") return kanalInstalatora(cel);
+      return nazwa === "email" ? kanalEmailMock(cel ?? "nadzor") : null;
+    },
     mailAwaryjny: kanalEmailMock("awaria", "AWARIA dostarczenia zapytania"),
   };
 }

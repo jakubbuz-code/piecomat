@@ -12,8 +12,8 @@ export const domyslneUstawienia: UstawieniaDostarczania = { oknoDeduplikacjiGodz
 export interface Zaleznosci {
   magazyn: Magazyn;
   przydziel: (woj: string | null, powiat: string | null, kategoria: string | null) => string | null;
-  kanalyDla: (instalatorId: string | null) => { kanal: Kanal; cel: string | null }[];
-  kanalPoKanale: (nazwa: string, cel: string | null) => Kanal | null;
+  kanalyDla: (instalatorId: string | null) => { kanal: Kanal; cel: string | null }[] | Promise<{ kanal: Kanal; cel: string | null }[]>;
+  kanalPoKanale: (nazwa: string, cel: string | null) => Kanal | null | Promise<Kanal | null>;
   mailAwaryjny: Kanal;
   teraz?: () => Date;
   ustawienia?: UstawieniaDostarczania;
@@ -77,7 +77,7 @@ export async function przyjmijZapytanie(dane: NoweZapytanie, zal: Zaleznosci): P
   });
   const lead = zbudujLead(zapytanie);
 
-  const kanaly = zal.kanalyDla(instalatorId);
+  const kanaly = await zal.kanalyDla(instalatorId);
   const pary = await Promise.all(
     kanaly.map(async ({ kanal, cel }) => ({
       kanal,
@@ -95,7 +95,7 @@ export async function przetworzKolejke(zal: Zaleznosci, limit = 50): Promise<Dos
   const wyniki: Dostarczenie[] = [];
   for (const d of doWyslania) {
     const z = await zal.magazyn.pobierzZapytanie(d.zapytanieId);
-    const kanal = zal.kanalPoKanale(d.kanal, d.cel);
+    const kanal = await zal.kanalPoKanale(d.kanal, d.cel);
     if (!z || !kanal) continue;
     wyniki.push(await wyslijJedno(d, kanal, zbudujLead(z), zal));
   }

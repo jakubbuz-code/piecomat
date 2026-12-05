@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { SlotReklamowy } from "@/components/reklamy/SlotReklamowy";
 import { atrybutyKategorii, kategoria as kat, produktyKategorii } from "@/lib/demo/katalog";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { zMontazemOd } from "@/lib/zestawy";
 import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
 import { dozwoloneWRegionie, type StatusPrzepisow } from "@/lib/antysmog/reguly";
@@ -56,7 +56,7 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
   const bezWkladu = param(sp, "bezWkladu") === "1";
   const sort = sortowania.some((s) => s.klucz === param(sp, "sort")) ? param(sp, "sort") : "dopasowanie";
   const kod = param(sp, "kod");
-  const lok = lokalizacjaZKodu(kod);
+  const lok = await lokalizacja(kod);
 
   const wszystkie = produktyKategorii(k.slug);
   const producenci = [...new Set(wszystkie.map((p) => p.producent))].sort((a, b) => a.localeCompare(b, "pl"));

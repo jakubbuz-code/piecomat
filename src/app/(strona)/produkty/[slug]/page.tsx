@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { atrybutyKategorii, kategoria as kat, produkt as znajdz } from "@/lib/demo/katalog";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { etykietaKlasy, zMontazemOd } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, wartosc } from "@/lib/format";
@@ -33,7 +33,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
   if (!p) notFound();
   const k = kat(p.kategoria);
   const kod = param(sp, "kod");
-  const lok = lokalizacjaZKodu(kod);
+  const lok = await lokalizacja(kod);
   const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru()) : null;
   const atrybuty = atrybutyKategorii[p.kategoria] ?? [];
   const bezParametrow = p.mocKw == null && p.cenaBrutto == null;

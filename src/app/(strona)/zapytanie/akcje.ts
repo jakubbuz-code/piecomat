@@ -8,7 +8,7 @@ import { z } from "zod";
 import { bazaDostepna } from "@/lib/db";
 import { przyjmijZapytanie } from "@/lib/leady/przyjmij";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { dobierz } from "@/lib/dobor";
 import { daneZParametrow } from "@/lib/parametry";
 import { db } from "@/lib/db";
@@ -55,7 +55,7 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
   if (!bazaDostepna()) redirect(`/zapytanie/dziekujemy?numer=PCM-DEMO-${randomInt(1000, 10000)}`);
 
   const parametry = Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
-  const lok = lokalizacjaZKodu(wynik.data.kod);
+  const lok = await lokalizacja(wynik.data.kod);
   const daneDomu = daneZParametrow(parametry);
   const wynikDoboru = daneDomu.metraz || daneDomu.rokBudowy !== "nie_wiem" ? dobierz(daneDomu, await wspolczynnikiDoboru()) : null;
   const zrodlo = Object.fromEntries(Object.entries(parametry).filter(([k]) => k.startsWith("utm_") || k === "gclid" || k === "zrodlo"));

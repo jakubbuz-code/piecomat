@@ -1,0 +1,50 @@
+/**
+ * Kody pocztowe → gmina / powiat / województwo (TERYT). Czyste funkcje: parser pliku importu i normalizacja kodu.
+ *
+ * Format pliku importu (CSV, separator „;” lub „,”, pierwszy wiersz = nagłówek, kodowanie UTF-8):
+ *   kod_pocztowy;teryt_gminy;gmina;powiat;wojewodztwo[;strefa_klimatyczna]
+ *   32-020;1219054;Wieliczka;wielicki;małopolskie;
+ * – teryt_gminy: 7 cyfr (WWPPGGR); województwo = 2 pierwsze cyfry, powiat = 4 pierwsze cyfry.
+ * – strefa_klimatyczna: opcjonalna, tylko z normy (PN-EN 12831 / załącznik krajowy); puste = do weryfikacji.
+ * Nie wpisujemy niczego z pamięci: dane pochodzą z pliku właściciela (Poczta Polska PNA + TERYT GUS).
+ */
+
+export interface Lokalizacja { kod: string; wojewodztwo: string; powiat: string; gmina: string; strefa: number | null; demo: boolean }
+
+export interface WierszKodu { kod: string; terytGminy: string; gmina: string; powiat: string; wojewodztwo: string; strefa: number | null }
+export interface BladWiersza { wiersz: number; blad: string }
+
+export const normalizujKod = (kod: string): string | null => {
+  const k = kod.trim().replace(/\s+/g, "");
+  if (/^\d{2}-\d{3}$/.test(k)) return k;
+  if (/^\d{5}$/.test(k)) return `${k.slice(0, 2)}-${k.slice(2)}`;
+  return null;
+};
+
+const NAGLOWEK = ["kod_pocztowy", "teryt_gminy", "gmina", "powiat", "wojewodztwo"];
+
+export function parsujPlikKodow(tekst: string): { wiersze: WierszKodu[]; bledy: BladWiersza[] } {
+  const linie = tekst.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  const wiersze: WierszKodu[] = [];
+  const bledy: BladWiersza[] = [];
+  if (linie.length === 0) return { wiersze, bledy: [{ wiersz: 0, blad: "Pusty plik." }] };
+  const sep = linie[0].includes(";") ? ";" : ",";
+  const nagl = linie[0].split(sep).map((s) => s.trim().toLowerCase());
+  if (NAGLOWEK.some((n, i) => nagl[i] !== n)) return { wiersze, bledy: [{ wiersz: 1, blad: `Nagłówek musi zaczynać się od: ${NAGLOWEK.join(sep)}` }] };
+  for (const [i, linia] of linie.slice(1).entries()) {
+    const nr = i + 2;
+    const [kodS, teryt, gmina, powiat, woj, strefaS] = linia.split(sep).map((s) => (s ?? "").trim());
+    const kod = normalizujKod(kodS ?? "");
+    if (!kod) { bledy.push({ wiersz: nr, blad: `Niepoprawny kod pocztowy: „${kodS ?? ""}”.` }); continue; }
+    if (!/^\d{7}$/.test(teryt ?? "")) { bledy.push({ wiersz: nr, blad: `TERYT gminy musi mieć 7 cyfr: „${teryt ?? ""}”.` }); continue; }
+    if (!gmina || !powiat || !woj) { bledy.push({ wiersz: nr, blad: "Brak nazwy gminy, powiatu lub województwa." }); continue; }
+    let strefa: number | null = null;
+    if (strefaS) {
+      const n = Number(strefaS);
+      if (!Number.isInteger(n) || n < 1 || n > 5) { bledy.push({ wiersz: nr, blad: `Strefa klimatyczna poza zakresem I–V: „${strefaS}”.` }); continue; }
+      strefa = n;
+    }
+    wiersze.push({ kod, terytGminy: teryt!, gmina, powiat, wojewodztwo: woj.toLowerCase(), strefa });
+  }
+  return { wiersze, bledy };
+}

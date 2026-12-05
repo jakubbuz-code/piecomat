@@ -1,10 +1,10 @@
 import "server-only";
 import { dobierz } from "@/lib/dobor";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { kategoria as kat } from "@/lib/demo/katalog";
 import { daneZParametrow, klasaZParametru, kominZParametru } from "@/lib/parametry";
 import { zbudujZestaw } from "@/lib/zestawy";
-import { rekomendowanyInstalator } from "@/lib/demo/operacje";
+import { rekomendowanyInstalator } from "@/lib/przydzialy/serwer";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
@@ -22,7 +22,7 @@ export async function wycenaZParametrow(sp: SP) {
   const dane = daneZParametrow(sp);
   const [wsp, schematy] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru()]);
   const wynik = dobierz(dane, wsp);
-  const lok = lokalizacjaZKodu(dane.kodPocztowy);
+  const lok = await lokalizacja(dane.kodPocztowy);
   const woj = lok?.wojewodztwo ?? "";
   const powiat = lok?.powiat ?? "";
   const [regulaDotacji, przepisy] = await Promise.all([regulaDotacjiNaDzien(teraz), regulyAntysmogowe(lok ? woj : null)]);
@@ -37,7 +37,7 @@ export async function wycenaZParametrow(sp: SP) {
 
   const klasa = klasaZParametru(sp);
   const komin = kominZParametru(sp);
-  const inst = lok ? rekomendowanyInstalator(woj, powiat, wybrana) : null;
+  const inst = lok ? await rekomendowanyInstalator(woj, powiat, wybrana) : null;
   const stawki = await stawkiDoWyceny(lok ? woj : null, inst?.id);
   // Dochodu nie czytamy z adresu: szacunek z dochodem liczy przeglądarka (SzacunekDotacjiDoboru).
   // Moc do weryfikacji (brak zatwierdzonych współczynników) → bez automatycznego zestawu.

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { dobierz } from "@/lib/dobor";
 import { konfiguracja } from "@/lib/konfiguracja";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { produktyKategorii } from "@/lib/demo/katalog";
 import { daneZParametrow, kominZParametru, parametryPubliczne, zParametrami } from "@/lib/parametry";
 import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
@@ -69,7 +69,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
   const dane = daneZParametrow(sp);
   const [wsp, schematy] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru()]);
   const wynik = dobierz(dane, wsp);
-  const lok = lokalizacjaZKodu(dane.kodPocztowy);
+  const lok = await lokalizacja(dane.kodPocztowy);
   const komin = kominZParametru(sp);
   const woj = lok?.wojewodztwo ?? "";
   const powiat = lok?.powiat ?? "";

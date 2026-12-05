@@ -3,8 +3,8 @@ import Link from "next/link";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
 import { Demo } from "@/components/ui/Odznaka";
 import { kategoria, produkt as produktPoSlugu, produkty } from "@/lib/demo/katalog";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
-import { rekomendowanyInstalator } from "@/lib/demo/operacje";
+import { lokalizacja } from "@/lib/regiony/serwer";
+import { rekomendowanyInstalator } from "@/lib/przydzialy/serwer";
 import { domyslneKalkulatora } from "@/lib/demo/cenniki";
 import { pozycjePrac, type KluczPracy } from "@/lib/cenniki/pozycje";
 import { wybierzStawke } from "@/lib/wycena";
@@ -31,7 +31,7 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
   const sp = await searchParams;
   const kod = pierwszy(sp.kod).trim();
   const klasaFiltr = (["budzet", "srednia", "premium"] as const).find((k) => k === pierwszy(sp.klasa)) ?? "";
-  const lok = lokalizacjaZKodu(kod);
+  const lok = await lokalizacja(kod);
   const wybrany = produktPoSlugu(pierwszy(sp.produkt));
   const lista = produkty.filter((p) => p.cenaBrutto != null && p.mocKw != null && (!klasaFiltr || p.klasa === klasaFiltr));
 
@@ -39,7 +39,7 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
   if (wybrany && wybrany.cenaBrutto != null && wybrany.mocKw != null) {
     const woj = lok?.wojewodztwo ?? "";
     const powiat = lok?.powiat ?? "";
-    const inst = lok ? rekomendowanyInstalator(woj, powiat, wybrany.kategoria) : null;
+    const inst = lok ? await rekomendowanyInstalator(woj, powiat, wybrany.kategoria) : null;
     const klasa: Klasa = wybrany.klasa ?? "srednia";
     const teraz = new Date();
     const [wiersze, regulaDotacji, przepisyRegionu, schematy] = await Promise.all([stawkiDoWyceny(lok ? woj : null, inst?.id), regulaDotacjiNaDzien(teraz), regulyAntysmogowe(lok ? woj : null), schematyDoDoboru()]);

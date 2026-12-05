@@ -28,6 +28,7 @@ export default async function UkladNadzoru({ children }: { children: React.React
     { href: "/panel/przepisy", etykieta: "Przepisy antysmogowe" },
     { href: "/panel/instalatorzy", etykieta: "Instalatorzy" },
     { href: "/panel/przydzialy", etykieta: "Przydziały" },
+    { href: "/panel/regiony", etykieta: "Kody pocztowe i regiony" },
     { href: "/panel/zgloszenia", etykieta: "Zgłoszenia niepoprawnych" },
     { href: "/panel/portfel", etykieta: "Portfele i faktury (KSeF)" },
     { href: "/panel/crm", etykieta: "Łączniki CRM" },

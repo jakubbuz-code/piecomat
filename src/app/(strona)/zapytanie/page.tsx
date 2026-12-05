@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
 import { Demo } from "@/components/ui/Odznaka";
 import { produkt as produktPoSlugu } from "@/lib/demo/katalog";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { zMontazemOd, etykietaKlasy } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { kwota } from "@/lib/format";
@@ -22,7 +22,7 @@ export default async function Zapytanie({ searchParams }: { searchParams: Promis
   for (const k of PRZEKAZYWANE) { const v = pierwszy(sp[k]).slice(0, 120); if (v) ukryte[k] = v; }
   const kod = pierwszy(sp.kod).slice(0, 6);
   const p = produktPoSlugu(pierwszy(sp.produkt));
-  const lok = lokalizacjaZKodu(kod);
+  const lok = await lokalizacja(kod);
   const odKwoty = p && lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru()) : null;
 
   return (

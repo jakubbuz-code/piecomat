@@ -166,6 +166,7 @@ model Kategoria {
   kolejnosc          Int                 @default(0)
   atrybuty           DefinicjaAtrybutu[]
   produkty           Produkt[]
+  regulyMarzy        RegulaMarzy[]
 }
 
 model DefinicjaAtrybutu {
@@ -191,6 +192,7 @@ model Producent {
   licencjaSchematow StatusLicencji @default(CZERWONY)
   notatkaZgody      String?
   produkty          Produkt[]
+  regulyMarzy     RegulaMarzy[]
 }
 
 model Produkt {
@@ -229,10 +231,17 @@ model Produkt {
   interwalPrzegladuMies   Int?
   interwalPrzegladuZrodlo String? // URL dokumentu producenta
   interwalPrzegladuStrona Int?
+  ean              String?           @unique // GTIN (EAN-8/12/13/14) – do dopasowania cenników hurtowni
+  kodProducenta    String? // kod katalogowy producenta (znormalizowany: wielkie litery, bez spacji)
   dokumenty        Dokument[]
   ceny             Cena[]
+  powiazaniaHurtowni PowiazanieHurtowni[]
+  regulyMarzy      RegulaMarzy[]
+  pozycjeZamowien  PozycjaZamowienia[]
   grafiki          Grafika[]
   wymaganiaKominowe WymaganieKominowe[]
+
+  @@index([kodProducenta])
 }
 
 model Dokument {
@@ -271,6 +280,11 @@ model Grafika {
   data       DateTime       @default(now())
 }
 
+/**
+ * Historia cen produktu (sekcja 6). Każdy import / zapis to NOWY wiersz z obowiazujeOd i źródłem – bez nadpisywania.
+ * zakupNetto = cena zakupu z cennika hurtowni; sprzedazBrutto = cena wpisana w panelu (np. średnia rynkowa + 5%).
+ * Cena sprzedaży z hurtowni liczona jest w locie (src/lib/hurtownie/ceny.ts): zakup × marża × VAT.
+ */
 model Cena {
   id             String   @id @default(cuid())
   produktId      String
@@ -279,6 +293,185 @@ model Cena {
   sprzedazBrutto Decimal?
   zrodlo         String // hurtownia:Hydro-Term | rynkowa+5% | reczna
   obowiazujeOd   DateTime @default(now())
+  hurtowniaId String?
+  hurtownia  Hurtownia? @relation(fields: [hurtowniaId], references: [id])
+  importId   String?
+  import     ImportCennika? @relation(fields: [importId], references: [id])
+  dostepnosc String? // tekst z cennika hurtowni (bez interpretacji)
+  jednostka  String?
+  kodHurtowni String? // klucz wiersza w cenniku (EAN albo kod producenta)
+  autor      String?
+  demo       Boolean  @default(false)
+  utworzono  DateTime @default(now())
+
+  @@index([produktId, obowiazujeOd])
+  @@index([hurtowniaId])
+}
+
+// ───────── Hurtownie: import cenników, marże, zamówienia (faza E, etapy 14–15) ─────────
+
+model Hurtownia {
+  id         String   @id @default(cuid())
+  nazwa      String   @unique
+  email      String? // adres zamówień (adapter e-mail – etap późniejszy)
+  aktywna    Boolean  @default(true)
+  notatka    String?
+  demo       Boolean  @default(false)
+  utworzono  DateTime @default(now())
+  profile    ProfilMapowania[]
+  importy    ImportCennika[]
+  ceny       Cena[]
+  powiazania PowiazanieHurtowni[]
+  zamowienia ZamowienieHurtowni[]
+}
+
+/**
+ * Profil mapowania kolumn pliku hurtowni → pola Piecomatu. kolumny: ProfilKolumn (src/lib/hurtownie/mapowanie.ts):
+ * wartość = nazwa kolumny z nagłówka albo „#n” (numer kolumny od 1).
+ */
+model ProfilMapowania {
+  id          String   @id @default(cuid())
+  hurtowniaId String
+  hurtownia   Hurtownia @relation(fields: [hurtowniaId], references: [id])
+  nazwa       String
+  format      String   @default("csv")
+  kodowanie   String   @default("auto") // auto | utf-8 | windows-1250
+  separator   String   @default("auto") // auto | ; | , | tab
+  dziesietny  String   @default("auto") // auto | , | .
+  naglowek    Boolean  @default(true)
+  pominWierszy Int     @default(0)
+  kolumny     Json
+  zmienil     String?
+  zmieniono   DateTime @updatedAt
+  utworzono   DateTime @default(now())
+  importy     ImportCennika[]
+
+  @@unique([hurtowniaId, nazwa])
+}
+
+enum StatusImportu {
+  PODGLAD // wczytany, czeka na zatwierdzenie – ceny jeszcze nie zapisane
+  ZATWIERDZONY
+  ODRZUCONY
+}
+
+/** Jeden wczytany plik cennika. Surowe wiersze zostają do ponownego przeliczenia po zmianie profilu. */
+model ImportCennika {
+  id          String        @id @default(cuid())
+  hurtowniaId String
+  hurtownia   Hurtownia     @relation(fields: [hurtowniaId], references: [id])
+  profilId    String?
+  profil      ProfilMapowania? @relation(fields: [profilId], references: [id])
+  status      StatusImportu @default(PODGLAD)
+  plikNazwa   String
+  plikSha256  String
+  rozmiar     Int
+  kodowanie   String? // wykryte
+  separator   String? // wykryty
+  surowe      Json // { l: numer linii, k: komórki }[]
+  raport      Json? // RaportImportu (src/lib/hurtownie/importuj.ts)
+  wierszy     Int           @default(0)
+  dopasowane  Int           @default(0)
+  nowe        Int           @default(0)
+  bledy       Int           @default(0)
+  obowiazujeOd DateTime
+  utworzyl    String
+  utworzono   DateTime      @default(now())
+  zdecydowal  String?
+  zdecydowano DateTime?
+  demo        Boolean       @default(false)
+  ceny        Cena[]
+
+  @@index([hurtowniaId, utworzono])
+}
+
+/** Ręczne dopasowanie: klucz z cennika hurtowni (EAN / kod) → produkt. Używane w kolejnych importach. */
+model PowiazanieHurtowni {
+  id          String    @id @default(cuid())
+  hurtowniaId String
+  hurtownia   Hurtownia @relation(fields: [hurtowniaId], references: [id])
+  klucz       String
+  produktId   String
+  produkt     Produkt   @relation(fields: [produktId], references: [id])
+  autor       String
+  utworzono   DateTime  @default(now())
+
+  @@unique([hurtowniaId, klucz])
+}
+
+enum ZakresMarzy {
+  GLOBALNA
+  KATEGORIA
+  PRODUCENT
+  PRODUKT
+}
+
+/**
+ * Reguły marży – PUSTE domyślnie (nic nie wymyślamy). Historia: każda zmiana to nowy wiersz z obowiazujeOd;
+ * marzaProc = null wyłącza regułę dla zakresu. Kolejność: produkt → producent → kategoria → globalna.
+ */
+model RegulaMarzy {
+  id          String      @id @default(cuid())
+  zakres      ZakresMarzy
+  kategoriaId String?
+  kategoria   Kategoria?  @relation(fields: [kategoriaId], references: [id])
+  producentId String?
+  producent   Producent?  @relation(fields: [producentId], references: [id])
+  produktId   String?
+  produkt     Produkt?    @relation(fields: [produktId], references: [id])
+  marzaProc   Decimal?
+  obowiazujeOd DateTime   @default(now())
+  autor       String
+  notatka     String?
+  utworzono   DateTime    @default(now())
+
+  @@index([zakres, obowiazujeOd])
+}
+
+enum StatusZamowienia {
+  SZKIC
+  DO_WYSLANIA
+  WYSLANE // atrapa adaptera – nic nie trafia do hurtowni
+  POTWIERDZONE
+  DOSTARCZONE
+  ANULOWANE
+  ZWROT
+  REKLAMACJA
+}
+
+/** Zamówienie do hurtowni z pozycji BOM zestawu (szkielet etapu 15: bez płatności i bez wysyłki). */
+model ZamowienieHurtowni {
+  id          String           @id @default(cuid())
+  numer       String           @unique
+  hurtowniaId String
+  hurtownia   Hurtownia        @relation(fields: [hurtowniaId], references: [id])
+  zapytanieId String?
+  zapytanie   Zapytanie?       @relation(fields: [zapytanieId], references: [id])
+  status      StatusZamowienia @default(SZKIC)
+  notatka     String?
+  historia    Json // { status, kto, kiedy, uwaga? }[]
+  utworzyl    String
+  utworzono   DateTime         @default(now())
+  zmieniono   DateTime         @updatedAt
+  demo        Boolean          @default(false)
+  pozycje     PozycjaZamowienia[]
+
+  @@index([status, utworzono])
+}
+
+model PozycjaZamowienia {
+  id           String   @id @default(cuid())
+  zamowienieId String
+  zamowienie   ZamowienieHurtowni @relation(fields: [zamowienieId], references: [id], onDelete: Cascade)
+  produktId    String?
+  produkt      Produkt? @relation(fields: [produktId], references: [id])
+  nazwa        String
+  ilosc        Decimal
+  jednostka    String
+  ean          String?
+  kodProducenta String?
+  cenaZakupuNetto Decimal? // ostatnia cena tej hurtowni w chwili tworzenia; null = do weryfikacji
+  uwaga        String?
 }
 
 // ───────── Cenniki prac ─────────
@@ -533,6 +726,7 @@ model Zapytanie {
   zgloszenie         ZgloszenieNiepoprawne?
   przydzialy         PrzydzialZapytania[]
   pliki              Plik[]
+  zamowienia    ZamowienieHurtowni[]
   konfiguracjaStatus StatusKonfiguracji       @default(NIEZWERYFIKOWANA) // sekcja 11: weryfikacja przez instalatora przed płatnością
   konfiguracjaUwagi  String?
   pierwszyKontakt    DateTime? // 15j/15a: pierwsze połączenie instalatora z klientem przez centralkę

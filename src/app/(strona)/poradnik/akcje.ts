@@ -1,16 +1,48 @@
 "use server";
 
+import { existsSync } from "node:fs";
+import { headers } from "next/headers";
 import { z } from "zod";
+import { bazaDostepna, db } from "@/lib/db";
+import { wyslijEmail } from "@/lib/email/serwer";
+import { poradnik } from "@/lib/email/szablony";
 
 export interface StanPoradnika { ok?: boolean; blad?: string; komunikat?: string; email?: string }
 
 const schemat = z.object({ email: z.email("Podaj poprawny adres e-mail.").max(120) });
+const LIMIT_Z_IP_NA_GODZ = 5;
+const OK = "Gotowe. Poradnik wyślemy na podany adres.";
 
+/**
+ * Lead magnet (sekcja 13): zapis adresu, log zgód (wersja treści, IP, formularz) i e-mail z poradnikiem.
+ * Minimalizacja: tylko e-mail; ten sam adres w ciągu doby nie dostaje drugiej wiadomości.
+ */
 export async function pobierzPoradnik(_: StanPoradnika | undefined, f: FormData): Promise<StanPoradnika> {
   if (typeof f.get("strona") === "string" && f.get("strona") !== "") return { ok: true, komunikat: "Dziękujemy." };
-  const email = typeof f.get("email") === "string" ? (f.get("email") as string).trim() : "";
+  const email = typeof f.get("email") === "string" ? (f.get("email") as string).trim().toLowerCase() : "";
   const w = schemat.safeParse({ email });
   if (!w.success) return { blad: w.error.issues[0]?.message ?? "Niepoprawny adres e-mail.", email };
-  // Demo: nic nie zapisujemy ani nie wysyłamy. Zgoda marketingowa (f.get("zgodaMarketing")) trafi do logu zgód w fazie B.
-  return { ok: true, email, komunikat: "Wersja pokazowa: poradnik nie został wysłany, a adres nie został zapisany. W wersji docelowej PDF przyjdzie na ten adres." };
+  if (!bazaDostepna()) return { ok: true, email, komunikat: "Wersja pokazowa: poradnik nie został wysłany, a adres nie został zapisany." };
+
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const godzine = new Date(Date.now() - 3600_000);
+  if (ip && (await db().odbiorcaPoradnika.count({ where: { ip, utworzono: { gte: godzine } } })) >= LIMIT_Z_IP_NA_GODZ) {
+    return { blad: "Za dużo zgłoszeń. Spróbuj za godzinę.", email };
+  }
+  const marketing = f.get("zgodaMarketing") === "tak";
+  const niedawno = await db().odbiorcaPoradnika.findFirst({ where: { email, utworzono: { gte: new Date(Date.now() - 86400_000) }, zanonimizowano: null } });
+  if (niedawno) return { ok: true, email, komunikat: OK }; // bez ujawniania, czy adres już był zapisany
+
+  const o = await db().odbiorcaPoradnika.create({
+    data: { email, ip, zgody: { create: [{ rodzaj: "marketing_email", udzielona: marketing, wersjaTresci: 1, ip, formularz: "poradnik" }] } },
+  });
+  const plik = process.env.PORADNIK_PDF || null;
+  const maPlik = !!plik && existsSync(plik);
+  const tresc = poradnik({ maPlik, dataAktualizacji: null });
+  await wyslijEmail({
+    ...tresc, do: email,
+    zalaczniki: [{ nazwa: "poradnik-czyste-powietrze.pdf", sciezka: maPlik ? plik : null, uwaga: maPlik ? undefined : "brak pliku poradnika (PORADNIK_PDF) – do uzupełnienia przez właściciela" }],
+  });
+  await db().odbiorcaPoradnika.update({ where: { id: o.id }, data: { wyslano: new Date() } });
+  return { ok: true, email, komunikat: OK };
 }

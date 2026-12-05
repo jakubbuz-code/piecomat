@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { normalizujTelefon } from "@/lib/leady/przyjmij";
 import { domyslnaRetencja, granica, polaPoAnonimizacji, type UstawieniaRetencji } from "./retencja";
+import { usunPlikiZapytania } from "@/lib/pliki/serwer";
 
 export const KLUCZ_RETENCJI = "rodo.retencja";
 
@@ -21,13 +22,25 @@ export async function zapytaniaOsoby(fraza: string) {
   return db().zapytanie.findMany({
     where: email ? { email: { equals: email, mode: "insensitive" } } : { telefon: tel! },
     orderBy: { utworzono: "asc" },
-    include: { zgody: true, dostarczenia: true, instalator: { select: { nazwa: true } }, zgloszenie: true, przydzialy: true },
+    include: { zgody: true, dostarczenia: true, instalator: { select: { nazwa: true } }, zgloszenie: true, przydzialy: true, pliki: { where: { usunieto: null } } },
   });
+}
+
+/** Zapisy na poradnik i e-maile wysłane na adres (tylko gdy osobę wskazano e-mailem). */
+async function daneEmailowe(fraza: string) {
+  const email = fraza.includes("@") ? fraza.trim().toLowerCase() : null;
+  if (!email) return { poradnik: [], emaile: [] };
+  const [poradnik, emaile] = await Promise.all([
+    db().odbiorcaPoradnika.findMany({ where: { email }, include: { zgody: true } }),
+    db().wiadomoscEmail.findMany({ where: { do: email }, select: { id: true, temat: true, szablon: true, utworzono: true, status: true } }),
+  ]);
+  return { poradnik, emaile };
 }
 
 /** Eksport danych osoby (art. 15 RODO) w JSON. */
 export async function eksportDanych(fraza: string, kto: string) {
   const lista = await zapytaniaOsoby(fraza);
+  const em = await daneEmailowe(fraza);
   await db().logAudytu.create({ data: { akcja: "rodo.eksport", obiekt: "Zapytanie", zmiany: { kto, zapytan: lista.length, numery: lista.map((z) => z.numer) } } });
   return {
     wygenerowano: new Date().toISOString(),
@@ -42,7 +55,10 @@ export async function eksportDanych(fraza: string, kto: string) {
       // Komu przekazano dane (odbiorcy w rozumieniu art. 15 ust. 1 lit. c).
       odbiorcy: [...new Set(z.dostarczenia.filter((d) => d.status === "DOSTARCZONE" || d.status === "MAIL_AWARYJNY").map((d) => d.cel === "piecomat" ? "CRM Piecomat" : d.cel === "nadzor" ? "nadzór Piecomat" : `instalator ${d.cel}`))],
       instalator: z.instalator?.nazwa ?? null,
+      pliki: z.pliki.map((p) => ({ nazwa: p.nazwa, typ: p.typ, rozmiar: p.rozmiar, przeslano: p.utworzono, status: p.status })),
     })),
+    poradnik: em.poradnik.map((o) => ({ email: o.email, zapisano: o.utworzono, wyslano: o.wyslano, adresIp: o.ip, zgody: o.zgody.map((g) => ({ rodzaj: g.rodzaj, udzielona: g.udzielona, wersjaTresci: g.wersjaTresci, kiedy: g.kiedy, formularz: g.formularz })) })),
+    wiadomosciEmail: em.emaile.map((e) => ({ temat: e.temat, rodzaj: e.szablon, kiedy: e.utworzono, status: e.status })),
   };
 }
 
@@ -55,6 +71,8 @@ async function anonimizujWTransakcji(tx: Prisma.TransactionClient, id: string, t
   await tx.kodSms.deleteMany({ where: { zapytanieId: id } });
   // Treść zgłoszenia niepoprawnego zapytania może zawierać dane klienta (np. numer) – opis usuwamy, decyzja zostaje.
   await tx.zgloszenieNiepoprawne.updateMany({ where: { zapytanieId: id }, data: { opis: null } });
+  // E-maile związane z zapytaniem (imię, link do zdjęć) – usuwamy ze skrzynki nadawczej.
+  await tx.wiadomoscEmail.deleteMany({ where: { zapytanieId: id } });
   return true;
 }
 
@@ -68,28 +86,51 @@ export async function anonimizujOsobe(fraza: string, kto: string, podstawa: stri
       if (await anonimizujWTransakcji(tx, z.id, teraz)) ile++;
       await tx.logAudytu.create({ data: { akcja: "rodo.anonimizacja.zadanie", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto, podstawa, numer: z.numer } } });
     });
+    await usunPlikiZapytania(z.id, teraz); // pliki na dysku – poza transakcją bazy
+  }
+  // Zapisy na poradnik i skrzynka nadawcza dla adresu e-mail.
+  if (fraza.includes("@")) {
+    const email = fraza.trim().toLowerCase();
+    await anonimizujPoradnik({ email }, teraz);
+    await db().wiadomoscEmail.deleteMany({ where: { do: email } });
   }
   const odbiorcy = [...new Set(lista.flatMap((z) => z.dostarczenia.filter((d) => d.cel && d.cel !== "piecomat" && d.cel !== "nadzor").map((d) => d.cel!)))];
   const firmy = await db().instalator.findMany({ where: { id: { in: odbiorcy } }, select: { nazwa: true } });
   return { ile, numery: lista.map((z) => z.numer), odbiorcy: firmy.map((f) => f.nazwa) };
 }
 
+async function anonimizujPoradnik(gdzie: { email?: string; utworzono?: { lt: Date } }, teraz: Date): Promise<number> {
+  const lista = await db().odbiorcaPoradnika.findMany({ where: { ...gdzie, zanonimizowano: null }, select: { id: true } });
+  for (const o of lista) {
+    await db().$transaction([
+      db().odbiorcaPoradnika.update({ where: { id: o.id }, data: { email: "", ip: null, zanonimizowano: teraz } }),
+      db().zgoda.updateMany({ where: { odbiorcaPoradnikaId: o.id }, data: { ip: null } }),
+    ]);
+  }
+  return lista.length;
+}
+
 /** Uruchamiane z crona: anonimizacja i usuwanie danych po upływie okresów przechowywania. */
 export async function wykonajRetencje(teraz = new Date(), limit = 500) {
   const u = await wczytajRetencje();
-  const wynik = { zanonimizowane: 0, usunieteDostarczenia: 0, usunieteKodySms: 0 };
+  const wynik = { zanonimizowane: 0, usunieteDostarczenia: 0, usunieteKodySms: 0, usunieteEmaile: 0, zanonimizowanyPoradnik: 0 };
   const gZap = granica(teraz, u.zapytaniaMies, "mies");
   if (gZap) {
     const stare = await db().zapytanie.findMany({ where: { utworzono: { lt: gZap }, zanonimizowano: null }, select: { id: true }, take: limit });
     for (const z of stare) {
       await db().$transaction(async (tx) => { if (await anonimizujWTransakcji(tx, z.id, teraz)) wynik.zanonimizowane++; });
+      await usunPlikiZapytania(z.id, teraz);
     }
   }
   const gDost = granica(teraz, u.dostarczeniaMies, "mies");
   if (gDost) wynik.usunieteDostarczenia = (await db().dostarczenie.deleteMany({ where: { kiedy: { lt: gDost }, status: { in: ["DOSTARCZONE", "BLAD", "MAIL_AWARYJNY"] } } })).count;
   const gSms = granica(teraz, u.kodySmsDni, "dni");
   if (gSms) wynik.usunieteKodySms = (await db().kodSms.deleteMany({ where: { wygasa: { lt: gSms } } })).count;
-  if (wynik.zanonimizowane || wynik.usunieteDostarczenia || wynik.usunieteKodySms) {
+  const gEmail = granica(teraz, u.emaileMies ?? null, "mies");
+  if (gEmail) wynik.usunieteEmaile = (await db().wiadomoscEmail.deleteMany({ where: { utworzono: { lt: gEmail } } })).count;
+  const gPor = granica(teraz, u.poradnikMies ?? null, "mies");
+  if (gPor) wynik.zanonimizowanyPoradnik = await anonimizujPoradnik({ utworzono: { lt: gPor } }, teraz);
+  if (Object.values(wynik).some((v) => v > 0)) {
     await db().logAudytu.create({ data: { akcja: "rodo.retencja", obiekt: "Konfiguracja", obiektId: KLUCZ_RETENCJI, zmiany: { kto: "system", ...wynik } } });
   }
   return wynik;

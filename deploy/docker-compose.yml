@@ -41,6 +41,10 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://piecomat:${POSTGRES_PASSWORD}@baza:5432/piecomat
+      KATALOG_PLIKOW: /dane/pliki
+    # Zdjęcia i dokumenty z formularzy (poza public/, serwowane tylko przez autoryzowaną trasę).
+    volumes:
+      - pliki:/dane/pliki
     depends_on:
       migracje: { condition: service_completed_successfully }
     ports:
@@ -77,6 +81,7 @@ services:
 
 volumes:
   baza:
+  pliki:
 
 networks:
   wewnetrzna:

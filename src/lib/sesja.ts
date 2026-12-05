@@ -72,9 +72,14 @@ export async function zaloguj(emailWpisany: string, haslo: string): Promise<Wyni
   if (!email || !haslo) return ZLE;
   if (await zaDuzoProb(email)) return ZABLOKOWANE;
 
-  const u = bazaDostepna() ? await db().uzytkownik.findUnique({ where: { email } }) : null;
+  const u = bazaDostepna() ? await db().uzytkownik.findUnique({ where: { email }, include: { instalator: { select: { statusKonta: true } } } }) : null;
   if (u) {
     if (!(await sprawdzHaslo(haslo, u.hasloHash))) { await audyt("logowanie.nieudane", email, u.id); return ZLE; }
+    // Firma zawieszona albo odrzucona przez nadzór: logowanie zablokowane.
+    if (u.rola === "INSTALATOR" && u.instalator && u.instalator.statusKonta !== "AKTYWNY") {
+      await audyt("logowanie.konto.nieaktywne", email, u.id);
+      return { rodzaj: "blad", komunikat: "Konto firmy jest nieaktywne. Skontaktuj się z nami." };
+    }
     const s = sesjaZKonta(u);
     if (s.rola !== "instalator" && u.totpSekret) {
       const t = await new SignJWT({ uid: u.id }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("5m").sign(klucz());

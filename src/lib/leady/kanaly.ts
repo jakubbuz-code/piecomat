@@ -11,12 +11,17 @@ const zmierz = async (f: () => Promise<{ ok: boolean; odpowiedz: string }>): Pro
   }
 };
 
-/** Webhook instalatora: POST JSON z podpisem HMAC i kluczem idempotencji. Limit czasu 4 s (kryterium < 5 s). */
-export function kanalWebhook(cfg: { url: string; sekret: string; limitMs?: number }): Kanal {
+/**
+ * Webhook instalatora: POST JSON z podpisem HMAC i kluczem idempotencji. Limit czasu 4 s (kryterium < 5 s).
+ * Bez podążania za przekierowaniami (SSRF); `sprawdzUrl` – ponowna kontrola adresu (DNS) tuż przed wysyłką.
+ */
+export function kanalWebhook(cfg: { url: string; sekret: string; limitMs?: number; sprawdzUrl?: (url: string) => Promise<string | null>; test?: boolean }): Kanal {
   return {
     nazwa: "webhook",
     wyslij: (lead: LeadV1, { kluczIdempotencji }) =>
       zmierz(async () => {
+        const bladUrl = cfg.sprawdzUrl ? await cfg.sprawdzUrl(cfg.url) : null;
+        if (bladUrl) return { ok: false, odpowiedz: `adres odrzucony: ${bladUrl}` };
         const body = JSON.stringify(lead);
         const res = await fetch(cfg.url, {
           method: "POST",
@@ -25,10 +30,13 @@ export function kanalWebhook(cfg: { url: string; sekret: string; limitMs?: numbe
             "user-agent": "Piecomat-Webhook/1",
             "x-piecomat-signature": podpisz(cfg.sekret, body),
             "x-piecomat-idempotency-key": kluczIdempotencji,
+            ...(cfg.test ? { "x-piecomat-test": "tak" } : {}),
           },
           body,
+          redirect: "manual",
           signal: AbortSignal.timeout(cfg.limitMs ?? 4000),
         });
+        if (res.status >= 300 && res.status < 400) return { ok: false, odpowiedz: `HTTP ${res.status} (przekierowania nie są obsługiwane)` };
         return { ok: res.ok, odpowiedz: `HTTP ${res.status}` };
       }),
   };

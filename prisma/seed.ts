@@ -82,7 +82,7 @@ async function main() {
   for (const i of instalatorzy) {
     await p.instalator.upsert({
       where: { id: i.id }, update: {},
-      create: { id: i.id, nazwa: i.nazwa, nip: i.nip, aktywny: i.aktywny, wstrzymany: i.wstrzymany, kategorie: i.kategorie, demo: true },
+      create: { id: i.id, nazwa: i.nazwa, nip: i.nip, aktywny: i.aktywny, statusKonta: i.aktywny ? "AKTYWNY" : "ZGLOSZONY", wstrzymany: i.wstrzymany, kategorie: i.kategorie, demo: true },
     });
   }
   const wojId = (n: string) => wojewodztwa.find((w) => w.nazwa === n)!.id;

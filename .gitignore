@@ -15,3 +15,6 @@ deploy/.env
 deploy/kopie/
 !deploy/.env.przyklad
 deploy/.haslo-staging
+
+# Pliki przesłane przez klientów i instalatorów (lokalnie)
+dane/

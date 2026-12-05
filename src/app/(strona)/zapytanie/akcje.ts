@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import { ocenRyzyko } from "@/lib/antyspam/ryzyko";
 import { wyslijKodSms } from "@/lib/antyspam/sms";
 import { normalizujTelefon } from "@/lib/leady/przyjmij";
+import { potwierdzKlientowi } from "@/lib/zapytania/potwierdzenie";
 
 export interface StanZapytania {
   bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
@@ -84,5 +85,8 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
     await wyslijKodSms(w.zapytanie.id, w.zapytanie.telefon);
     redirect(`/zapytanie/potwierdz?numer=${w.zapytanie.numer}`);
   }
-  redirect(`/zapytanie/dziekujemy?numer=${w.rodzaj === "przyjete" ? w.zapytanie.numer : w.numer}${w.rodzaj === "duplikat" ? "&duplikat=1" : ""}`);
+  // Duplikat: bez linku do zdjęć (numer telefonu nie dowodzi, że to ta sama osoba).
+  if (w.rodzaj === "duplikat") redirect(`/zapytanie/dziekujemy?numer=${w.numer}&duplikat=1`);
+  const t = await potwierdzKlientowi(w.zapytanie);
+  redirect(`/zapytanie/dziekujemy?numer=${w.zapytanie.numer}&t=${t}`);
 }

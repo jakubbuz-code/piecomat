@@ -6,7 +6,8 @@ import { FormularzLogowania } from "./Formularz";
 
 export const metadata: Metadata = { title: "Logowanie do panelu", robots: { index: false } };
 
-export default function Logowanie() {
+export default async function Logowanie({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const aktywowano = (await searchParams).aktywowano === "1";
   const konta = process.env.DEMO_MODE === "true" ? kontaDemo.map(({ email, imie }) => ({ email, imie })) : [];
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
@@ -14,6 +15,7 @@ export default function Logowanie() {
         <Link href="/"><Logo /></Link>
         <h1 className="mt-6 text-2xl">Panel nadzoru i instalatora</h1>
         <p className="mt-1 text-sm text-pomocniczy">Nadzór i admin logują się z drugim składnikiem (kod z aplikacji). Konta demo go nie mają.</p>
+        {aktywowano && <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800" role="status">Hasło ustawione. Zaloguj się.</p>}
         <div className="mt-6"><FormularzLogowania konta={konta} /></div>
       </div>
     </main>

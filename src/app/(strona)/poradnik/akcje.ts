@@ -1,6 +1,5 @@
 "use server";
 
-import { existsSync } from "node:fs";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { bazaDostepna, db } from "@/lib/db";
@@ -8,6 +7,7 @@ import { wyslijEmail } from "@/lib/email/serwer";
 import { poradnik } from "@/lib/email/szablony";
 import { adresKlienta, limitDlaIp } from "@/lib/ip";
 import { wersjeDoLogu } from "@/lib/zgody/serwer";
+import { plikPoradnika } from "@/lib/tresci/plikPoradnika";
 
 export interface StanPoradnika { ok?: boolean; blad?: string; komunikat?: string; email?: string }
 
@@ -41,12 +41,11 @@ export async function pobierzPoradnik(_: StanPoradnika | undefined, f: FormData)
   const o = await db().odbiorcaPoradnika.create({
     data: { email, ip, zgody: { create: [{ rodzaj: "marketing_email", udzielona: marketing, wersjaTresci: (await wersjeDoLogu(["marketing_email"], f)).marketing_email, ip, formularz: "poradnik" }] } },
   });
-  const plik = process.env.PORADNIK_PDF || null;
-  const maPlik = !!plik && existsSync(plik);
-  const tresc = poradnik({ maPlik, dataAktualizacji: null });
+  const plik = await plikPoradnika().catch(() => null);
+  const tresc = poradnik({ maPlik: !!plik, dataAktualizacji: plik?.dataAktualizacji ?? null });
   await wyslijEmail({
     ...tresc, do: email,
-    zalaczniki: [{ nazwa: "poradnik-czyste-powietrze.pdf", sciezka: maPlik ? plik : null, uwaga: maPlik ? undefined : "brak pliku poradnika (PORADNIK_PDF) – do uzupełnienia przez właściciela" }],
+    zalaczniki: [{ nazwa: "poradnik-czyste-powietrze.pdf", sciezka: plik?.sciezka ?? null, uwaga: plik ? (plik.zrodlo === "mdx" ? "wygenerowany z poradnika MDX (szkic do akceptacji)" : undefined) : "brak poradnika do wysłania – do uzupełnienia przez właściciela" }],
   });
   await db().odbiorcaPoradnika.update({ where: { id: o.id }, data: { wyslano: new Date() } });
   return { ok: true, email, komunikat: OK };

@@ -4,7 +4,7 @@ import type { StatusZapytania } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { przekazDalej, zakonczPrzydzial } from "@/lib/czasReakcji/serwer";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
-import { mozeZglosic, przejscie, sprawdzPowod, type Wynik } from "./przejscia";
+import { decyzjaKonfiguracji, mozeZglosic, przejscie, sprawdzPowod, type DecyzjaKonfiguracji, type Wynik } from "./przejscia";
 
 /**
  * Operacje instalatora i nadzoru na zapytaniach zapisanych w bazie.
@@ -66,6 +66,19 @@ export async function rozpatrzZgloszenie(id: string, decyzja: "UZNANE" | "ODRZUC
     await tx.zgloszenieNiepoprawne.update({ where: { id }, data: { status: decyzja, uzasadnienie: uzasadnienie.trim(), rozpatrzyl: kto, rozpatrzono: new Date() } });
     // Zwrot opłaty do portfela: moduł portfela (15i) jeszcze nie istnieje; decyzja „UZNANE” jest podstawą zwrotu.
     await tx.logAudytu.create({ data: { akcja: `zgloszenie.${decyzja.toLowerCase()}`, obiekt: "ZgloszenieNiepoprawne", obiektId: id, zmiany: { kto, uzasadnienie: uzasadnienie.trim() } } });
+  });
+  return { ok: true };
+}
+
+/** Weryfikacja konfiguracji przez instalatora (sekcja 11): zatwierdzenie, poprawka z opisem albo oględziny. Historia w logu. */
+export async function weryfikujKonfiguracje(instalatorId: string, numer: string, decyzja: DecyzjaKonfiguracji, uwagi: string, kto: string): Promise<Wynik> {
+  const z = await mojeZapytanie(instalatorId, numer);
+  if (!z) return { ok: false, blad: "Nie znaleziono zapytania." };
+  const w = decyzjaKonfiguracji(z.status, decyzja, uwagi);
+  if (!w.ok) return w;
+  await db().$transaction(async (tx) => {
+    await tx.zapytanie.update({ where: { id: z.id }, data: { konfiguracjaStatus: decyzja, konfiguracjaUwagi: uwagi.trim() || null } });
+    await log(tx, "zapytanie.konfiguracja", z.id, { kto, przed: z.konfiguracjaStatus, po: decyzja, uwagi: uwagi.trim() || null });
   });
   return { ok: true };
 }

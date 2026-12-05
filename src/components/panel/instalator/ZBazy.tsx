@@ -6,8 +6,9 @@ import { Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { dataGodzina } from "@/lib/format";
 import type { StatusZapytania } from "@/generated/prisma/enums";
-import { ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
-import { PrzyjmijOdrzuc, ZmianaStatusu, ZglosNiepoprawne } from "./FormularzeZapytania";
+import { ETYKIETY_KONFIGURACJI, ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeOplacic, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
+import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic, plikiKlientaWidoczne } from "@/lib/pliki/dostep";
+import { OcenaPliku, PrzyjmijOdrzuc, WeryfikacjaKonfiguracji, ZmianaStatusu, ZglosNiepoprawne } from "./FormularzeZapytania";
 
 const POWODY_ODRZUCENIA = ["Poza obszarem działania", "Brak mocy przerobowych", "Kategoria poza ofertą", "Inny powód"];
 
@@ -49,7 +50,7 @@ export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
 const STATUS_ZGLOSZENIA = { OCZEKUJE: ["czeka na decyzję nadzoru", "weryfikacja"], UZNANE: ["uznane", "ok"], ODRZUCONE: ["nieuznane", "blad"] } as const;
 
 export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: string; numer: string }) {
-  const z = await db().zapytanie.findUnique({ where: { numer }, include: { zgloszenie: true, przydzialy: { where: { instalatorId } } } });
+  const z = await db().zapytanie.findUnique({ where: { numer }, include: { zgloszenie: true, przydzialy: { where: { instalatorId } }, pliki: { where: { usunieto: null, status: { not: "CZERWONY" } }, orderBy: { utworzono: "asc" } } } });
   if (!z) notFound();
   if (z.instalatorId !== instalatorId) {
     const wygasl = z.przydzialy.find((p) => p.wynik === "WYGASLY");
@@ -63,6 +64,8 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
     );
   }
   const kontakt = widocznyKontakt(z.status);
+  // Pliki klienta (nawet nazwy i liczba) dopiero po przyjęciu – ta sama reguła co dane kontaktowe.
+  const pliki = plikiKlientaWidoczne(z.status) ? z.pliki : null;
   const dom = (z.daneDomu ?? {}) as Record<string, unknown>;
   const historia = await db().logAudytu.findMany({ where: { obiekt: "Zapytanie", obiektId: z.id }, orderBy: { kiedy: "asc" } });
   const zglos = mozeZglosic(z.status, Boolean(z.zgloszenie));
@@ -99,6 +102,28 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
             </dl>
           </section>
           <section className="karta p-5">
+            <h2 className="mb-1 text-lg">Zdjęcia i pliki od klienta{pliki ? ` (${pliki.length})` : ""}</h2>
+            {!pliki ? <p className="text-sm text-pomocniczy">Zdjęcia i pliki od klienta zobaczysz po przyjęciu zapytania.</p> : (<>
+            <p className="mb-3 text-xs text-pomocniczy">Nowe pliki pobierasz do sprawdzenia; podgląd w panelu pojawia się dopiero po oznaczeniu pliku jako sprawdzony (zielony). Odrzucone znikają z listy.</p>
+            {pliki.length === 0 ? <p className="text-sm text-pomocniczy">Klient nie przesłał plików.</p> : (
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {pliki.map((p) => (
+                  <li key={p.id} className="rounded-xl border border-ramka p-3 text-sm">
+                    {mozeWyswietlic(p) && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={`/api/pliki/${p.id}?podglad=1`} alt={`Zdjęcie od klienta: ${p.nazwa}`} className="mb-2 aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
+                    )}
+                    <p className="truncate font-semibold" title={p.nazwa}>{p.nazwa}</p>
+                    <p className="text-xs text-pomocniczy">{Math.ceil(p.rozmiar / 1024)} kB · {dataGodzina(p.utworzono)} · <Odznaka rodzaj={p.status === "ZIELONY" ? "ok" : "weryfikacja"}>{ETYKIETY_STATUSU_PLIKU[p.status]}</Odznaka></p>
+                    <a className="link text-xs" href={`/api/pliki/${p.id}`}>Pobierz</a>
+                    {p.status === "ZOLTY" && <OcenaPliku numer={z.numer} plikId={p.id} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+            </>)}
+          </section>
+          <section className="karta p-5">
             <h2 className="mb-3 text-lg">Historia</h2>
             <ol className="space-y-2 text-sm">
               <li><span className="text-pomocniczy">{dataGodzina(z.utworzono)}</span> · utworzono zapytanie</li>
@@ -107,7 +132,10 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                 const opis = h.akcja === "zapytanie.status" ? `status: ${ETYKIETY_STATUSU[m.po as StatusZapytania] ?? m.po}`
                   : h.akcja === "zapytanie.status.api" ? `status przez API: ${m.po}`
                   : h.akcja === "zapytanie.zgloszenie" ? `zgłoszono jako niepoprawne (${m.powod})`
-                  : h.akcja === "zapytanie.przekazanie" ? "przydzielono do Twojej firmy" : h.akcja;
+                  : h.akcja === "zapytanie.przekazanie" ? "przydzielono do Twojej firmy"
+                  : h.akcja === "zapytanie.konfiguracja" ? `konfiguracja: ${ETYKIETY_KONFIGURACJI[m.po as keyof typeof ETYKIETY_KONFIGURACJI] ?? m.po}${m.uwagi ? ` – ${m.uwagi}` : ""} (${m.kto})`
+                  : h.akcja === "zapytanie.plik" ? "klient przesłał plik"
+                  : h.akcja === "plik.ocena" ? `plik${pliki ? ` ${m.nazwa}` : ""}: ${m.po === "ZIELONY" ? "sprawdzony" : "odrzucony"} (${m.kto})` : h.akcja;
                 return <li key={h.id}><span className="text-pomocniczy">{dataGodzina(h.kiedy)}</span> · {opis}</li>;
               })}
             </ol>
@@ -121,6 +149,15 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
               {z.terminPrzyjecia && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">Przyjmij do {dataGodzina(z.terminPrzyjecia)}. Potem zapytanie przejdzie do kolejnej firmy.</p>}
               <p className="mb-4 text-sm text-pomocniczy">Po przyjęciu zobaczysz numer telefonu i e-mail klienta.</p>
               <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} />
+            </section>
+          )}
+          {kontakt && (
+            <section className="karta p-5">
+              <h2 className="mb-2 text-lg">Weryfikacja konfiguracji</h2>
+              <p className="mb-1 text-sm"><Odznaka rodzaj={mozeOplacic(z.konfiguracjaStatus) ? "ok" : "weryfikacja"}>{ETYKIETY_KONFIGURACJI[z.konfiguracjaStatus]}</Odznaka></p>
+              {z.konfiguracjaUwagi && <p className="mb-2 text-sm text-pomocniczy">{z.konfiguracjaUwagi}</p>}
+              <p className="mb-3 text-xs text-pomocniczy">Dopiero zatwierdzona konfiguracja może zostać opłacona przez klienta.</p>
+              <WeryfikacjaKonfiguracji numer={z.numer} />
             </section>
           )}
           {kontakt && (

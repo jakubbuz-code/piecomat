@@ -6,6 +6,7 @@ import { wojewodztwa } from "@/lib/demo/regiony";
 import { kategorie } from "@/lib/demo/katalog";
 import { Uwaga } from "@/components/ui/Sekcja";
 import { Demo } from "@/components/ui/Odznaka";
+import { poprawnyNip } from "@/lib/instalatorzy/nip";
 
 function Sekcja({ tytul, children }: { tytul: string; children: React.ReactNode }) {
   return <fieldset className="karta space-y-4 p-5 md:p-6"><legend className="px-1 font-naglowek text-lg font-bold">{tytul}</legend>{children}</fieldset>;
@@ -16,29 +17,44 @@ export function FormularzRejestracji() {
   const [komunikatNip, setKomunikatNip] = useState("");
   const [certy, setCerty] = useState<number[]>([1]);
   const [nastepny, setNastepny] = useState(2);
-  const [wyslano, setWyslano] = useState(false);
+  const [wyslano, setWyslano] = useState<null | "ok" | "demo">(null);
   const [blad, setBlad] = useState("");
+  const [bledyPol, setBledyPol] = useState<Record<string, string>>({});
+  const [wysylanie, setWysylanie] = useState(false);
 
   function sprawdzNip() {
-    const c = nip.replace(/\D/g, "");
-    setKomunikatNip(c.length === 10 ? "Wersja pokazowa: weryfikacja przez oficjalne API białej listy VAT będzie dostępna w fazie B." : "NIP musi mieć 10 cyfr.");
+    setKomunikatNip(poprawnyNip(nip)
+      ? "NIP jest poprawny formalnie. Przed aktywacją konta nadzór sprawdzi firmę w białej liście VAT, CEIDG lub KRS."
+      : "Niepoprawny NIP – sprawdź cyfry (10 cyfr z sumą kontrolną).");
   }
 
-  function wyslij(e: React.FormEvent<HTMLFormElement>) {
+  async function wyslij(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     if (f.getAll("wojewodztwo").length === 0) { setBlad("Wybierz co najmniej jedno województwo."); return; }
     if (f.getAll("kategoria").length === 0) { setBlad("Wybierz co najmniej jedną kategorię urządzeń."); return; }
     setBlad("");
-    setWyslano(true);
+    setBledyPol({});
+    setWysylanie(true);
+    try {
+      const r = await fetch("/api/instalatorzy/zgloszenie", { method: "POST", body: f });
+      const j = (await r.json().catch(() => ({}))) as { ok?: boolean; demo?: boolean; blad?: string; bledy?: Record<string, string> };
+      if (r.ok && j.ok) { setWyslano(j.demo ? "demo" : "ok"); window.scrollTo({ top: 0 }); return; }
+      setBlad(j.blad ?? "Nie udało się wysłać zgłoszenia. Spróbuj ponownie.");
+      setBledyPol(j.bledy ?? {});
+    } catch {
+      setBlad("Błąd połączenia. Spróbuj ponownie.");
+    } finally {
+      setWysylanie(false);
+    }
   }
 
   if (wyslano) {
     return (
       <div className="karta p-6" role="status">
-        <h2 className="text-xl">Zgłoszenie przyjęte <Demo /></h2>
-        <p className="mt-2 text-pomocniczy">Konto aktywuje nadzór po weryfikacji firmy, uprawnień i ubezpieczenia. Damy znać e-mailem.</p>
-        <p className="mt-3 text-sm text-pomocniczy">Wersja pokazowa: dane i pliki nie zostały zapisane.</p>
+        <h2 className="text-xl">Zgłoszenie przyjęte {wyslano === "demo" && <Demo />}</h2>
+        <p className="mt-2 text-pomocniczy">Konto aktywuje nadzór po weryfikacji firmy, uprawnień i ubezpieczenia. Po weryfikacji wyślemy e-mailem link do ustawienia hasła.</p>
+        {wyslano === "demo" && <p className="mt-3 text-sm text-pomocniczy">Wersja pokazowa: dane i pliki nie zostały zapisane.</p>}
         <Link href="/dla-instalatorow" className="przycisk-drugi mt-4">Wróć do strony dla instalatorów</Link>
       </div>
     );
@@ -46,13 +62,14 @@ export function FormularzRejestracji() {
 
   return (
     <form onSubmit={wyslij} className="space-y-5">
+      <div className="hidden" aria-hidden="true"><label htmlFor="strona">Strona</label><input id="strona" name="strona" tabIndex={-1} autoComplete="off" /></div>
       <Sekcja tytul="Firma">
         <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <div>
             <label htmlFor="nip" className="etykieta">NIP</label>
             <input id="nip" name="nip" className="pole" inputMode="numeric" value={nip} onChange={(e) => setNip(e.target.value)} required />
           </div>
-          <button type="button" onClick={sprawdzNip} className="przycisk-drugi">Sprawdź w białej liście VAT</button>
+          <button type="button" onClick={sprawdzNip} className="przycisk-drugi">Sprawdź NIP</button>
         </div>
         {komunikatNip && <p className="text-sm text-pomocniczy" role="status">{komunikatNip}</p>}
         <div><label htmlFor="firma" className="etykieta">Nazwa firmy</label><input id="firma" name="firma" className="pole" autoComplete="organization" required /></div>
@@ -64,7 +81,7 @@ export function FormularzRejestracji() {
           <p className="etykieta">Województwa</p>
           <div className="grid gap-1 sm:grid-cols-2">
             {wojewodztwa.map((w) => (
-              <label key={w.id} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" name="wojewodztwo" value={w.nazwa} className="h-5 w-5 accent-zar" />{w.nazwa}</label>
+              <label key={w.id} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" name="wojewodztwo" value={w.id} className="h-5 w-5 accent-zar" />{w.nazwa}</label>
             ))}
           </div>
         </div>
@@ -89,7 +106,7 @@ export function FormularzRejestracji() {
           <div key={id} className="grid gap-3 rounded-2xl border border-ramka p-4 sm:grid-cols-2">
             <div><label htmlFor={`cert-n-${id}`} className="etykieta">Nazwa uprawnienia</label><input id={`cert-n-${id}`} name="certNazwa" className="pole" /></div>
             <div><label htmlFor={`cert-d-${id}`} className="etykieta">Ważne do</label><input id={`cert-d-${id}`} name="certData" type="date" className="pole" /></div>
-            <div className="sm:col-span-2"><label htmlFor={`cert-p-${id}`} className="etykieta">Plik (PDF, JPG lub PNG)</label><input id={`cert-p-${id}`} name="certPlik" type="file" accept="application/pdf,image/jpeg,image/png" className="pole py-2.5" /></div>
+            <div className="sm:col-span-2"><label htmlFor={`cert-p-${id}`} className="etykieta">Plik (PDF, JPG lub PNG, do 4 MB)</label><input id={`cert-p-${id}`} name="certPlik" type="file" accept="application/pdf,image/jpeg,image/png" className="pole py-2.5" /></div>
             {certy.length > 1 && <button type="button" className="text-left text-sm font-semibold text-zar underline-offset-4 hover:underline sm:col-span-2" onClick={() => setCerty((s) => s.filter((x) => x !== id))}>Usuń pozycję {i + 1}</button>}
           </div>
         ))}
@@ -98,7 +115,7 @@ export function FormularzRejestracji() {
 
       <Sekcja tytul="Ubezpieczenie OC">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><label htmlFor="oc-plik" className="etykieta">Polisa OC (plik)</label><input id="oc-plik" name="ocPlik" type="file" accept="application/pdf,image/jpeg,image/png" className="pole py-2.5" required /></div>
+          <div><label htmlFor="oc-plik" className="etykieta">Polisa OC (PDF, JPG lub PNG, do 4 MB)</label><input id="oc-plik" name="ocPlik" type="file" accept="application/pdf,image/jpeg,image/png" className="pole py-2.5" required /></div>
           <div><label htmlFor="oc-data" className="etykieta">Ważna do</label><input id="oc-data" name="ocData" type="date" className="pole" required /></div>
         </div>
       </Sekcja>
@@ -125,14 +142,19 @@ export function FormularzRejestracji() {
 
       <Sekcja tytul="Umowa">
         <label htmlFor="umowa" className="flex cursor-pointer items-start gap-3 text-sm">
-          <input id="umowa" name="umowa" type="checkbox" defaultChecked={false} required className="mt-0.5 h-5 w-5 shrink-0 accent-zar" />
+          <input id="umowa" name="umowa" value="tak" type="checkbox" defaultChecked={false} required className="mt-0.5 h-5 w-5 shrink-0 accent-zar" />
           <span>Akceptuję umowę z Piecomatem. <Link href="/regulamin" className="link">Treść umowy</Link> (wgrywana przez administratora, wersjonowana, z logiem akceptacji).</span>
         </label>
       </Sekcja>
 
-      {blad && <p className="text-sm font-semibold text-red-700" role="alert">{blad}</p>}
-      <button type="submit" className="przycisk w-full">Wyślij zgłoszenie</button>
-      <Uwaga>Konto aktywuje nadzór po weryfikacji. Wersja pokazowa: dane nie są zapisywane.</Uwaga>
+      {blad && (
+        <div className="text-sm font-semibold text-red-700" role="alert">
+          <p>{blad}</p>
+          {Object.keys(bledyPol).length > 0 && <ul className="mt-1 list-disc pl-5 font-normal">{Object.entries(bledyPol).map(([k, v]) => <li key={k}>{v}</li>)}</ul>}
+        </div>
+      )}
+      <button type="submit" className="przycisk w-full" disabled={wysylanie}>{wysylanie ? "Wysyłanie…" : "Wyślij zgłoszenie"}</button>
+      <Uwaga>Konto aktywuje nadzór po weryfikacji. Dane firmy przetwarzamy w celu weryfikacji i współpracy (polityka prywatności).</Uwaga>
     </form>
   );
 }

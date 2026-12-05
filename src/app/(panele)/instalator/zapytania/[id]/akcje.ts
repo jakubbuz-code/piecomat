@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { wymagajRoli } from "@/lib/sesja";
 import { bazaDostepna } from "@/lib/db";
 import { STATUSY_PRACY } from "@/lib/zapytania/przejscia";
-import { zglosNiepoprawne, zmienStatus } from "@/lib/zapytania/obsluga";
+import { weryfikujKonfiguracje, zglosNiepoprawne, zmienStatus } from "@/lib/zapytania/obsluga";
+import { ocenPlik } from "@/lib/pliki/serwer";
 
 export type Stan = { ok?: string; blad?: string } | undefined;
 
@@ -37,4 +38,26 @@ export async function akcjaZglos(numer: string, _: Stan, f: FormData): Promise<S
   if (!w.ok) return { blad: w.blad };
   revalidatePath(`/instalator/zapytania/${numer}`);
   return { ok: "Zgłoszenie wysłane. Nadzór je rozpatrzy, a decyzję zobaczysz przy zapytaniu." };
+}
+
+const DECYZJE = ["ZATWIERDZONA", "POPRAWIONA", "OGLEDZINY"] as const;
+
+export async function akcjaKonfiguracja(numer: string, _: Stan, f: FormData): Promise<Stan> {
+  const s = await instalator();
+  const d = String(f.get("decyzja") ?? "");
+  if (!(DECYZJE as readonly string[]).includes(d)) return { blad: "Wybierz decyzję." };
+  const w = await weryfikujKonfiguracje(s.instalatorId, numer, d as (typeof DECYZJE)[number], String(f.get("uwagi") ?? "").slice(0, 2000), s.email);
+  if (!w.ok) return { blad: w.blad };
+  revalidatePath(`/instalator/zapytania/${numer}`);
+  return { ok: "Zapisano weryfikację konfiguracji." };
+}
+
+export async function akcjaOcenPlik(numer: string, plikId: string, _: Stan, f: FormData): Promise<Stan> {
+  const s = await instalator();
+  const st = String(f.get("status") ?? "");
+  if (st !== "ZIELONY" && st !== "CZERWONY") return { blad: "Wybierz ocenę." };
+  const w = await ocenPlik(plikId, st, s, String(f.get("notatka") ?? "") || null);
+  if (!w.ok) return { blad: w.blad };
+  revalidatePath(`/instalator/zapytania/${numer}`);
+  return { ok: st === "ZIELONY" ? "Plik sprawdzony." : "Plik odrzucony." };
 }

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { sprawdzKodSms, wyslijKodSms } from "@/lib/antyspam/sms";
 import { dostarczZapytanie } from "@/lib/leady/przyjmij";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
+import { potwierdzKlientowi } from "@/lib/zapytania/potwierdzenie";
 
 export interface StanPotwierdzenia { blad?: string; info?: string }
 
@@ -23,7 +24,8 @@ export async function potwierdzKod(numer: string, _: StanPotwierdzenia | undefin
   const zal = zaleznosciProdukcyjne();
   const zap = await zal.magazyn.pobierzZapytanie(z.id);
   if (zap) await dostarczZapytanie(zap, zal);
-  redirect(`/zapytanie/dziekujemy?numer=${numer}`);
+  const t = await potwierdzKlientowi(z);
+  redirect(`/zapytanie/dziekujemy?numer=${numer}&t=${t}`);
 }
 
 export async function wyslijPonownie(numer: string, _: StanPotwierdzenia | undefined): Promise<StanPotwierdzenia> {

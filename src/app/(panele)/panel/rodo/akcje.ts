@@ -24,7 +24,7 @@ const liczba = (v: FormDataEntryValue | null) => (v == null || String(v).trim() 
 
 export async function zapiszRetencje(_: Stan, f: FormData): Promise<Stan> {
   const s = await wymagajRoli("nadzor", "admin");
-  const u: UstawieniaRetencji = { zapytaniaMies: liczba(f.get("zapytaniaMies")), dostarczeniaMies: liczba(f.get("dostarczeniaMies")), kodySmsDni: liczba(f.get("kodySmsDni")) };
+  const u: UstawieniaRetencji = { zapytaniaMies: liczba(f.get("zapytaniaMies")), dostarczeniaMies: liczba(f.get("dostarczeniaMies")), kodySmsDni: liczba(f.get("kodySmsDni")), emaileMies: liczba(f.get("emaileMies")), poradnikMies: liczba(f.get("poradnikMies")) };
   const b = sprawdzRetencje(u);
   if (b) return { blad: b };
   await db().$transaction([

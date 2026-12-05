@@ -5,12 +5,15 @@ import { Ikona } from "@/components/ui/Ikona";
 import { Demo } from "@/components/ui/Odznaka";
 import { konfiguracja } from "@/lib/konfiguracja";
 
-export const metadata: Metadata = { title: "Dziękujemy za zapytanie", robots: { index: false } };
+export const metadata: Metadata = { title: "Dziękujemy za zapytanie", robots: { index: false }, referrer: "no-referrer" };
 
 export default async function Dziekujemy({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const surowy = Array.isArray(sp.numer) ? sp.numer[0] : sp.numer;
   const numer = surowy && /^PCM-[A-Z0-9-]{3,24}$/.test(surowy) ? surowy : null;
+  const tSurowy = Array.isArray(sp.t) ? sp.t[0] : sp.t;
+  const t = tSurowy && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(tSurowy) && tSurowy.length < 1000 ? tSurowy : null;
+  const demo = !numer || numer.startsWith("PCM-DEMO");
   const g = konfiguracja.godzinyCallCenter.wartosc;
   return (
     <>
@@ -29,11 +32,12 @@ export default async function Dziekujemy({ searchParams }: { searchParams: Promi
             <li className="flex gap-3"><Ikona nazwa="zdjecie" className="mt-0.5 h-5 w-5 shrink-0 text-zar" /><span>Zdjęcia kotłowni, komina i starego kotła przyspieszą weryfikację.</span></li>
           </ol>
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-            <Link href={`/zdjecia${numer ? `?numer=${numer}` : ""}`} className="przycisk">Dosyłam zdjęcia</Link>
+            <Link href={t ? `/zdjecia?t=${t}` : `/zdjecia${numer ? `?numer=${numer}` : ""}`} className="przycisk">Dosyłam zdjęcia</Link>
             <Link href="/strefa-klienta/demo" className="przycisk-drugi">Zobacz strefę klienta (demo)</Link>
           </div>
         </section>
-        <Uwaga>Wersja pokazowa: zapytanie nie zostało zapisane ani przekazane żadnemu instalatorowi.</Uwaga>
+        {t && <p className="text-sm text-pomocniczy">Link do dosyłania zdjęć jest ważny 30 dni. Jeśli podałeś e-mail, wysłaliśmy go też w potwierdzeniu.</p>}
+        {demo && <Uwaga>Wersja pokazowa: zapytanie nie zostało zapisane ani przekazane żadnemu instalatorowi.</Uwaga>}
       </Kontener>
     </>
   );

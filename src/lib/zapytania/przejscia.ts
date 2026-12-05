@@ -61,3 +61,25 @@ export function sprawdzPowod(powod: string, opis: string): Wynik {
   if (powod === "Inny powód" && opis.trim().length < 10) return blad("Przy „Inny powód” opisz problem (min. 10 znaków).");
   return { ok: true };
 }
+
+// ───────── Weryfikacja konfiguracji przed płatnością (sekcja 11) ─────────
+
+export type DecyzjaKonfiguracji = "ZATWIERDZONA" | "POPRAWIONA" | "OGLEDZINY";
+export const ETYKIETY_KONFIGURACJI: Record<"NIEZWERYFIKOWANA" | DecyzjaKonfiguracji, string> = {
+  NIEZWERYFIKOWANA: "Czeka na weryfikację instalatora",
+  ZATWIERDZONA: "Zatwierdzona przez instalatora",
+  POPRAWIONA: "Poprawiona przez instalatora",
+  OGLEDZINY: "Potrzebne oględziny",
+};
+
+/** Weryfikuje instalator po przyjęciu zapytania; poprawka wymaga opisu zmian, oględziny – krótkiej informacji. */
+export function decyzjaKonfiguracji(status: StatusZapytania, decyzja: DecyzjaKonfiguracji, uwagi: string): Wynik {
+  if (!widocznyKontakt(status)) return blad("Konfigurację weryfikuje się po przyjęciu zapytania.");
+  if (status === "PRZEGRANA") return blad("Zapytanie jest zamknięte (przegrana).");
+  if (decyzja === "POPRAWIONA" && uwagi.trim().length < 10) return blad("Opisz poprawki konfiguracji (min. 10 znaków).");
+  if (uwagi.length > 2000) return blad("Za długi opis (maks. 2000 znaków).");
+  return { ok: true };
+}
+
+/** Dopiero zatwierdzona (także po poprawce) konfiguracja może zostać opłacona. */
+export const mozeOplacic = (konfiguracja: string) => konfiguracja === "ZATWIERDZONA" || konfiguracja === "POPRAWIONA";

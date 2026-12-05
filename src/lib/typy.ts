@@ -110,5 +110,8 @@ export interface Zapytanie {
   termin: string;
   zdjecia: number;
   dostarczenia: { kanal: string; status: "dostarczone" | "blad" | "ponawiane" | "w_kolejce" | "mail_awaryjny"; kiedy: string; ms: number | null; proba: number }[];
+  /** Dane domu i wynik doboru zapisane z zapytaniem (jak kolumny Zapytanie.daneDomu / wynikDoboru); brak = nieznane. */
+  daneDomu?: Record<string, unknown> | null;
+  wynikDoboru?: Record<string, unknown> | null;
   demo: boolean;
 }

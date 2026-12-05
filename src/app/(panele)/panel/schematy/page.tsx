@@ -4,7 +4,7 @@ import { KomunikatDemo, Sekcja, SwiatloLicencji } from "@/components/panel/nadzo
 import { FormularzSchematu, PrzyciskAkcji, type PolaSchematu } from "@/components/panel/silnik/Formularze";
 import { wymagajRoli } from "@/lib/sesja";
 import { bazaDostepna } from "@/lib/db";
-import { kategoria, kategorie, osprzet } from "@/lib/demo/katalog";
+import { kategoria, kategorie, osprzet, produkty } from "@/lib/demo/katalog";
 import { schematyDoDoboru } from "@/lib/silnik/serwer";
 import {
   brakiDoZatwierdzenia, elementyNaTekst, etykietyStatusuSchematu, opisOgrzewan, rodzajeElementow, zatwierdzony, type RegulaSchematu, type StatusSchematu,
@@ -35,6 +35,9 @@ export default async function Schematy({ searchParams }: { searchParams: Promise
   const filtr = (["szkic", "zatwierdzony", "wycofany"] as const).find((s) => s === sp.status);
   const lista = filtr ? wszystkie.filter((r) => r.status === filtr) : wszystkie;
   const liczba = (s: StatusSchematu) => wszystkie.filter((r) => r.status === s).length;
+  // Podpowiedź producentów (datalist): z katalogu urządzeń i istniejących schematów; dopasowanie i tak bez rozróżniania wielkości liter.
+  const producenci = [...new Map([...produkty.map((p) => p.producent), ...wszystkie.map((r) => r.producent)]
+    .map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean).map((x) => [x.toLocaleLowerCase("pl"), x] as const)).values()].sort((a, b) => a.localeCompare(b, "pl"));
 
   return (
     <>
@@ -99,7 +102,7 @@ export default async function Schematy({ searchParams }: { searchParams: Promise
               {baza && (
                 <details className="mt-4">
                   <summary className="cursor-pointer text-sm font-semibold text-zar">Edytuj (zmiana wraca do szkicu)</summary>
-                  <div className="mt-3"><FormularzSchematu akcja={zapiszSchemat} dane={naPola(r)} kategorie={kategorie} rodzaje={[...rodzajeElementow]} /></div>
+                  <div className="mt-3"><FormularzSchematu akcja={zapiszSchemat} dane={naPola(r)} kategorie={kategorie} rodzaje={[...rodzajeElementow]} producenci={producenci} /></div>
                 </details>
               )}
             </li>
@@ -109,7 +112,7 @@ export default async function Schematy({ searchParams }: { searchParams: Promise
 
       {baza && (
         <Sekcja tytul="Nowy schemat (szkic)" opis="Wpisz tylko to, co jest w dokumencie producenta. Pojemności bez dokumentu zostaw puste – silnik użyje danych z karty urządzenia albo oznaczy „do weryfikacji”.">
-          <FormularzSchematu akcja={zapiszSchemat} dane={pustySchemat} kategorie={kategorie} rodzaje={[...rodzajeElementow]} />
+          <FormularzSchematu akcja={zapiszSchemat} dane={pustySchemat} kategorie={kategorie} rodzaje={[...rodzajeElementow]} producenci={producenci} />
         </Sekcja>
       )}
 

@@ -11,6 +11,7 @@
  * Nie wpisujemy tu żadnych współczynników z pamięci. Wartości pokazowe (DEMO) to liczby z fazy A,
  * używane tylko jako dane pokazowe (seed demo albo uruchomienie bez bazy) i zawsze oznaczane „demo”.
  */
+import { z } from "zod";
 import { przedzialyRokuBudowy, type PrzedzialRoku } from "@/lib/konfiguracja";
 
 export type Ocieplenie = "brak" | "czesciowe" | "pelne" | "nie_wiem";
@@ -206,6 +207,61 @@ export function walidujPola(def: DefinicjaGrupy, surowe: Record<string, string |
   if (!bledy.length && def.sprawdz) bledy.push(...def.sprawdz(wartosc));
   return bledy.length ? { ok: false, bledy } : { ok: true, wartosc };
 }
+
+/**
+ * Zapis wartości pokazowych w seedzie: zatwierdzony (używany w doborze) tylko w trybie demo (DEMO_MODE=true);
+ * poza nim – szkic do przejrzenia przez nadzór, bez zatwierdzenia (zatwierdzil = null, wartość null).
+ */
+export function zapisWspolczynnikaZSeedu(demo: PolaGrupy, trybDemo: boolean, teraz = new Date()): { wartosc: ZapisWspolczynnika; zatwierdzil: string | null } {
+  const notatka = "Wartości pokazowe fazy A – do zastąpienia przez nadzór techniczny.";
+  return trybDemo
+    ? { wartosc: { wartosc: demo, demo: true, szkic: null, notatka }, zatwierdzil: "seed (demo)" }
+    : { wartosc: { wartosc: null, demo: false, szkic: { wartosc: demo, zaproponowal: "seed (demo)", kiedy: teraz.toISOString(), notatka }, notatka: null }, zatwierdzil: null };
+}
+
+// ───────── Formularze panelu nadzoru (zod) ─────────
+
+export const LIMITY_WSPOLCZYNNIKOW = { klucz: 64, pole: 32, notatka: 500, znacznik: 64 } as const;
+
+export const KluczWspolczynnikaZ = z.string().trim().min(1, "Nieznany współczynnik.").max(LIMITY_WSPOLCZYNNIKOW.klucz, "Nieznany współczynnik.");
+
+const FormularzSzkicuZ = z.object({
+  klucz: KluczWspolczynnikaZ,
+  notatka: z.string().trim().max(LIMITY_WSPOLCZYNNIKOW.notatka, `Uzasadnienie: maksymalnie ${LIMITY_WSPOLCZYNNIKOW.notatka} znaków.`).optional().transform((v) => v || null),
+  pola: z.record(z.string(), z.string().max(LIMITY_WSPOLCZYNNIKOW.pole, `Wartość pola: maksymalnie ${LIMITY_WSPOLCZYNNIKOW.pole} znaków.`).optional()),
+});
+
+/** Formularz szkicu: klucz grupy, wartości pól (reguły walidujPola) i uzasadnienie. */
+export function walidujFormularzSzkicu(wejscie: { klucz?: unknown; notatka?: unknown; pola: Record<string, unknown> }):
+  { ok: true; def: DefinicjaGrupy; wartosc: PolaGrupy; notatka: string | null } | { ok: false; blad: string } {
+  const w = FormularzSzkicuZ.safeParse(wejscie);
+  if (!w.success) return { ok: false, blad: w.error.issues[0]?.message ?? "Niepoprawne dane formularza." };
+  const def = grupa(w.data.klucz);
+  if (!def) return { ok: false, blad: "Nieznany współczynnik." };
+  const surowe = Object.fromEntries(def.pola.map((p) => [p.pole, w.data.pola[p.pole]]));
+  const v = walidujPola(def, surowe);
+  return v.ok ? { ok: true, def, wartosc: v.wartosc, notatka: w.data.notatka } : { ok: false, blad: v.bledy.join(" ") };
+}
+
+const FormularzZatwierdzeniaZ = z.object({
+  klucz: KluczWspolczynnikaZ,
+  /** Znacznik szkicu widzianego przez nadzór (szkic.kiedy) – zatwierdzamy tylko tę wersję. */
+  szkic: z.string().trim().min(1, "Brak znacznika szkicu – odśwież stronę.").max(LIMITY_WSPOLCZYNNIKOW.znacznik, "Niepoprawny znacznik szkicu."),
+});
+
+export function walidujFormularzZatwierdzenia(wejscie: { klucz?: unknown; szkic?: unknown }):
+  { ok: true; def: DefinicjaGrupy; znacznik: string } | { ok: false; blad: string } {
+  const w = FormularzZatwierdzeniaZ.safeParse(wejscie);
+  if (!w.success) return { ok: false, blad: w.error.issues[0]?.message ?? "Niepoprawne dane formularza." };
+  const def = grupa(w.data.klucz);
+  return def ? { ok: true, def, znacznik: w.data.szkic } : { ok: false, blad: "Nieznany współczynnik." };
+}
+
+/** Znacznik wersji szkicu (do formularza zatwierdzenia). */
+export const znacznikSzkicu = (z: ZapisWspolczynnika) => z.szkic?.kiedy || null;
+
+/** Czy szkic w bazie to ta sama wersja, którą nadzór widział (brak zmian między wczytaniem strony a zatwierdzeniem). */
+export const szkicAktualny = (z: ZapisWspolczynnika, znacznik: string) => !!z.szkic && !!znacznikSzkicu(z) && znacznikSzkicu(z) === znacznik;
 
 export interface WartoscRozwiazana { pola: PolaGrupy; zrodlo: ZrodloWspolczynnika }
 

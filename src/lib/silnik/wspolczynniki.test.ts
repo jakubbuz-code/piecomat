@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grupa, grupyWspolczynnikow, parsujZapis, rozwiazGrupe, walidujPola, zbudujWspolczynniki } from "./wspolczynniki";
+import { grupa, grupyWspolczynnikow, LIMITY_WSPOLCZYNNIKOW, parsujZapis, rozwiazGrupe, szkicAktualny, walidujFormularzSzkicu, walidujFormularzZatwierdzenia, walidujPola, zapisWspolczynnikaZSeedu, zbudujWspolczynniki } from "./wspolczynniki";
 
 describe("współczynniki doboru – źródła wartości", () => {
   it("bez zapisów w bazie: tylko wartości ze specyfikacji (W/m², próg 25%), reszta null", () => {
@@ -74,5 +74,46 @@ describe("walidacja formularza panelu", () => {
     const g = grupa("dobor.dane_domyslne")!;
     expect(walidujPola(g, { rok: "1996-2008" }).ok).toBe(true);
     expect(walidujPola(g, { rok: "1950" }).ok).toBe(false);
+  });
+});
+
+describe("formularze współczynników (zod)", () => {
+  const g = grupa("dobor.dane_domyslne")!;
+  it("szkic: znany klucz, limity długości, reguły pól bez zmian", () => {
+    expect(walidujFormularzSzkicu({ klucz: g.klucz, pola: { rok: "1996-2008" } }).ok).toBe(true);
+    expect(walidujFormularzSzkicu({ klucz: "nieznany", pola: {} }).ok).toBe(false);
+    expect(walidujFormularzSzkicu({ klucz: "x".repeat(LIMITY_WSPOLCZYNNIKOW.klucz + 1), pola: {} }).ok).toBe(false);
+    expect(walidujFormularzSzkicu({ klucz: g.klucz, notatka: "n".repeat(LIMITY_WSPOLCZYNNIKOW.notatka + 1), pola: {} }).ok).toBe(false);
+    expect(walidujFormularzSzkicu({ klucz: g.klucz, pola: { rok: "1".repeat(LIMITY_WSPOLCZYNNIKOW.pole + 1) } }).ok).toBe(false);
+    expect(walidujFormularzSzkicu({ klucz: g.klucz, pola: { rok: "1950" } }).ok).toBe(false);
+    const w = walidujFormularzSzkicu({ klucz: g.klucz, notatka: "  ", pola: {} });
+    expect(w.ok && w.notatka).toBeNull();
+    expect(w.ok && Object.values(w.wartosc).every((v) => v === null)).toBe(true); // puste = do weryfikacji
+  });
+  it("zatwierdzenie: wymaga znacznika szkicu i zatwierdza tylko widzianą wersję", () => {
+    expect(walidujFormularzZatwierdzenia({ klucz: g.klucz }).ok).toBe(false);
+    expect(walidujFormularzZatwierdzenia({ klucz: g.klucz, szkic: "2026-12-01T10:00:00.000Z" }).ok).toBe(true);
+    const zapis = { wartosc: null, szkic: { wartosc: { rok: "1996-2008" }, zaproponowal: "a@x", kiedy: "2026-12-01T10:00:00.000Z" } };
+    expect(szkicAktualny(zapis, "2026-12-01T10:00:00.000Z")).toBe(true);
+    expect(szkicAktualny(zapis, "2026-12-01T09:00:00.000Z")).toBe(false);
+    expect(szkicAktualny({ wartosc: null, szkic: null }, "2026-12-01T10:00:00.000Z")).toBe(false);
+    expect(szkicAktualny({ wartosc: null, szkic: { ...zapis.szkic, kiedy: "" } }, "")).toBe(false);
+  });
+});
+
+describe("seed – współczynniki pokazowe", () => {
+  const demo = grupyWspolczynnikow.find((x) => x.demo)!.demo!;
+  it("w trybie demo zatwierdzone z oznaczeniem demo", () => {
+    const z = zapisWspolczynnikaZSeedu(demo, true);
+    expect(z.zatwierdzil).not.toBeNull();
+    expect(z.wartosc.demo).toBe(true);
+    expect(z.wartosc.wartosc).toEqual(demo);
+  });
+  it("poza trybem demo tylko szkic: brak zatwierdzenia i wartości używanej w doborze", () => {
+    const z = zapisWspolczynnikaZSeedu(demo, false);
+    expect(z.zatwierdzil).toBeNull();
+    expect(z.wartosc.wartosc).toBeNull();
+    expect(z.wartosc.szkic?.wartosc).toEqual(demo);
+    expect(parsujZapis(JSON.parse(JSON.stringify(z.wartosc))).szkic?.wartosc).toEqual(demo);
   });
 });

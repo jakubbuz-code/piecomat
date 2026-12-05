@@ -8,8 +8,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
 import { atrybutyKategorii, kategorie, produkty } from "../src/lib/demo/katalog";
 import { wojewodztwa } from "../src/lib/demo/regiony";
-import { grupyWspolczynnikow } from "../src/lib/silnik/wspolczynniki";
-import { regulySchematowPokazowe } from "../src/lib/silnik/schematy";
+import { grupyWspolczynnikow, zapisWspolczynnikaZSeedu } from "../src/lib/silnik/wspolczynniki";
+import { regulySchematowPokazowe, stanSchematuZSeedu } from "../src/lib/silnik/schematy";
 import { PROGRAM, pustaRegula } from "../src/lib/dotacje/reguly";
 import { instalatorzy, przydzialy } from "../src/lib/demo/operacje";
 import { pozycjePrac } from "../src/lib/cenniki/pozycje";
@@ -119,14 +119,15 @@ async function main() {
   }
   // Współczynniki doboru: wartości pokazowe fazy A (demo = true) – tylko dla grup bez zapisu w Konfiguracja.
   // Grupy ze specyfikacji (W/m², próg) działają bez zapisu; C.W.U. i zakres metrażu zostają puste („do weryfikacji”).
+  // Zatwierdzone (używane w doborze) tylko w trybie demo; poza nim – szkic do przejrzenia przez nadzór (zatwierdzil = null).
+  const trybDemo = process.env.DEMO_MODE === "true";
   for (const g of grupyWspolczynnikow) {
     if (!g.demo || (await p.konfiguracja.findUnique({ where: { klucz: g.klucz } }))) continue;
-    await p.konfiguracja.create({
-      data: { klucz: g.klucz, wartosc: { wartosc: g.demo, demo: true, szkic: null, notatka: "Wartości pokazowe fazy A – do zastąpienia przez nadzór techniczny." } as Prisma.InputJsonValue, zatwierdzil: "seed (demo)" },
-    });
+    const z = zapisWspolczynnikaZSeedu(g.demo, trybDemo);
+    await p.konfiguracja.create({ data: { klucz: g.klucz, wartosc: z.wartosc as unknown as Prisma.InputJsonValue, zatwierdzil: z.zatwierdzil } });
   }
 
-  // Schematy producentów: pokazowe reguły DemoTherm (demo = true) – tylko gdy tabela pusta.
+  // Schematy producentów: pokazowe reguły DemoTherm (demo = true) – tylko gdy tabela pusta. Zatwierdzone tylko przy DEMO_MODE=true.
   if ((await p.schematProducenta.count()) === 0) {
     for (const r of regulySchematowPokazowe) {
       await p.schematProducenta.create({
@@ -134,7 +135,8 @@ async function main() {
           nazwa: r.nazwa, producent: r.producent, kategorie: r.kategorie, produkty: r.produkty,
           warunki: r.warunki as Prisma.InputJsonValue, elementy: r.elementy as unknown as Prisma.InputJsonValue,
           zrodloDokument: r.zrodlo.dokument, zrodloStrona: r.zrodlo.strona, licencja: "CZERWONY",
-          status: r.status === "zatwierdzony" ? "ZATWIERDZONY" : "SZKIC", zatwierdzil: r.zatwierdzil, zatwierdzono: r.zatwierdzil ? new Date() : null,
+          // Poza trybem demo schematy pokazowe zostają szkicami (nieużywane w doborze do zatwierdzenia przez nadzór).
+          ...stanSchematuZSeedu(r, trybDemo),
           przygotowal: r.przygotowal, demo: true,
         },
       });

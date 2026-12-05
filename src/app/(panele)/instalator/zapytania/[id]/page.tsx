@@ -8,7 +8,7 @@ import { licznikCzasu, rodzajOdznaki } from "@/components/panel/instalator/pomoc
 import { pobierzSesje } from "@/lib/sesja";
 import { zapytanie, etykietaStatusu, instalator } from "@/lib/demo/operacje";
 import { kategoria } from "@/lib/demo/katalog";
-import { zbudujZestaw, etykietaKlasy } from "@/lib/zestawy";
+import { daneZestawuZZapytania, zbudujZestaw, etykietaKlasy } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { kwota, kw, dataGodzina, wartosc } from "@/lib/format";
 import { bazaDostepna } from "@/lib/db";
@@ -29,8 +29,13 @@ export default async function SzczegolyZapytania({ params }: { params: Promise<{
   const kat = kategoria(z.kategoria);
   const firma = instalator(instId);
   const doPrzyjecia = z.status === "przydzielone";
+  // Te same dane co u klienta: rodzaj ogrzewania (warunki schematu) i zasobnik C.W.U. z zapisanego doboru; brak = do weryfikacji.
   const zestaw = z.zapotrzebowanieKw != null && z.wersja
-    ? zbudujZestaw({ kategoria: z.kategoria, mocKw: z.zapotrzebowanieKw, klasa: z.wersja, woj: z.wojewodztwo, powiat: z.powiat, komin: "nie_wiem", instalatorId: instId, nazwaInstalatora: firma?.nazwa, stawki: await stawkiDoWyceny(z.wojewodztwo, instId), schematy: await schematyDoDoboru() })
+    ? zbudujZestaw({
+      kategoria: z.kategoria, mocKw: z.zapotrzebowanieKw, klasa: z.wersja, woj: z.wojewodztwo, powiat: z.powiat, komin: "nie_wiem", instalatorId: instId,
+      nazwaInstalatora: firma?.nazwa, stawki: await stawkiDoWyceny(z.wojewodztwo, instId), schematy: await schematyDoDoboru(),
+      ...daneZestawuZZapytania(z.daneDomu, z.wynikDoboru),
+    })
     : null;
   const historia = [
     { kto: "System Piecomat", kiedy: z.utworzono, co: "Utworzono zapytanie z kalkulatora" },

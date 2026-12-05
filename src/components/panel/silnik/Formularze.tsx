@@ -71,8 +71,10 @@ export interface PolaSchematu {
 }
 
 /** Formularz schematu producenta (nowy albo edycja). Każdy zapis tworzy/zostawia SZKIC – wymaga ponownego zatwierdzenia. */
-export function FormularzSchematu({ akcja, dane, kategorie, rodzaje }: {
+export function FormularzSchematu({ akcja, dane, kategorie, rodzaje, producenci = [] }: {
   akcja: Akcja; dane: PolaSchematu; kategorie: { slug: string; nazwa: string }[]; rodzaje: { w: string; e: string }[];
+  /** Podpowiedź producentów z katalogu (datalist) – nazwa musi odpowiadać producentowi urządzeń (wielkość liter bez znaczenia). */
+  producenci?: string[];
 }) {
   const [s, wyslij, trwa] = useActionState(akcja, undefined);
   const id = dane.id || "nowy";
@@ -80,8 +82,9 @@ export function FormularzSchematu({ akcja, dane, kategorie, rodzaje }: {
     <form action={wyslij} className="karta space-y-4 p-5">
       <input type="hidden" name="id" value={dane.id} />
       <div className="grid gap-3 md:grid-cols-2">
-        <div><label className="etykieta" htmlFor={`${id}-nazwa`}>Nazwa schematu</label><input id={`${id}-nazwa`} name="nazwa" className="pole" defaultValue={dane.nazwa} required /></div>
-        <div><label className="etykieta" htmlFor={`${id}-producent`}>Producent</label><input id={`${id}-producent`} name="producent" className="pole" defaultValue={dane.producent} required /></div>
+        <div><label className="etykieta" htmlFor={`${id}-nazwa`}>Nazwa schematu</label><input id={`${id}-nazwa`} name="nazwa" className="pole" defaultValue={dane.nazwa} required maxLength={200} /></div>
+        <div><label className="etykieta" htmlFor={`${id}-producent`}>Producent</label><input id={`${id}-producent`} name="producent" className="pole" defaultValue={dane.producent} required maxLength={120} list={`${id}-producenci`} autoComplete="off" />
+          <datalist id={`${id}-producenci`}>{producenci.map((p) => <option key={p} value={p} />)}</datalist></div>
       </div>
       <fieldset>
         <legend className="etykieta">Kategorie urządzeń</legend>

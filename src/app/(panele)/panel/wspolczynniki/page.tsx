@@ -78,7 +78,7 @@ export default async function Wspolczynniki() {
                     ))}
                   </dl>
                   <div className="mt-3 flex flex-wrap gap-3">
-                    <PrzyciskAkcji akcja={zatwierdzWspolczynnik} ukryte={{ klucz: g.klucz }} etykieta="Zatwierdź" />
+                    <PrzyciskAkcji akcja={zatwierdzWspolczynnik} ukryte={{ klucz: g.klucz, szkic: z.szkic.kiedy }} etykieta="Zatwierdź" />
                     <PrzyciskAkcji akcja={odrzucSzkicWspolczynnika} ukryte={{ klucz: g.klucz }} etykieta="Odrzuć szkic" drugi />
                   </div>
                 </div>

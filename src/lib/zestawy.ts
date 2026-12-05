@@ -82,6 +82,31 @@ export function dobierzOsprzet(el: ElementSchematu, klasa: Klasa, wymagana: numb
   return rodzaj.find((x) => x.klasa === klasa) ?? rodzaj[0] ?? null;
 }
 
+/**
+ * Sprawdzenie osprzętu narzuconego slugiem w schemacie: zgodny rodzaj i wymagana pojemność.
+ * Zwraca opis niezgodności (do weryfikacji) albo null. Nieznana pojemność przy wymaganej = niezgodność (brak danych).
+ */
+export function niezgodnoscNarzuconego(el: ElementSchematu, o: Osprzet, wymagana: number | null): string | null {
+  if (!el.osprzet) return null;
+  if (o.rodzaj !== el.rodzaj) return `Element narzucony w schemacie (${o.nazwa}) nie pasuje do rodzaju „${el.opis}” – do weryfikacji.`;
+  if (wymagana != null && (o.pojemnoscL == null || o.pojemnoscL < wymagana)) {
+    return `Element narzucony w schemacie (${o.nazwa}) ma ${o.pojemnoscL == null ? "nieznaną pojemność" : `pojemność ${o.pojemnoscL} l`}, a wymagane min. ${wymagana} l – do weryfikacji.`;
+  }
+  return null;
+}
+
+/**
+ * Dane doboru zapisane z zapytaniem (kolumny daneDomu i wynikDoboru) → te same argumenty zestawu, których użył klient:
+ * rodzaj ogrzewania i pojemność zasobnika C.W.U. Brak/niepoprawne dane = nieznane („do weryfikacji”), nic nie zgadujemy.
+ */
+export function daneZestawuZZapytania(daneDomu: unknown, wynikDoboru: unknown): { ogrzewanie?: Ogrzewanie; cwuZasobnikL: number | null } {
+  const obiekt = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
+  const og = obiekt(daneDomu).ogrzewanie;
+  const ogrzewanie = (["grzejniki", "podlogowka", "mieszane", "nie_wiem"] as const).find((o) => o === og);
+  const zas = obiekt(obiekt(wynikDoboru).cwu).zasobnikL;
+  return { ogrzewanie, cwuZasobnikL: typeof zas === "number" && Number.isFinite(zas) && zas > 0 ? zas : null };
+}
+
 export const OSTRZEZENIE_NIEDOZWOLONY =
   "Urządzenie niedozwolone w Twoim regionie (przepisy antysmogowe) – w tej wersji nie mamy dozwolonego odpowiednika. Pokazujemy je tylko informacyjnie.";
 
@@ -129,6 +154,12 @@ export function zbudujZestaw(args: {
       const o = dobierzOsprzet(el, args.klasa, wymagana);
       if (!o) {
         doWeryfikacji.push(`Brak w bazie elementu: ${el.opis}${wymagana ? ` (min. ${wymagana} l)` : ""}.`);
+        kompletny = false;
+        continue;
+      }
+      const niezgodnosc = niezgodnoscNarzuconego(el, o, wymagana);
+      if (niezgodnosc) {
+        doWeryfikacji.push(niezgodnosc);
         kompletny = false;
         continue;
       }

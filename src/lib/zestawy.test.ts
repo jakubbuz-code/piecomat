@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OSTRZEZENIE_NIEDOZWOLONY, trzyWersje, wybierzUrzadzenie, zbudujZestaw as zbuduj, regulaDla, dobierzOsprzet, wymaganaPojemnosc, zMontazemOd } from "@/lib/zestawy";
+import { daneZestawuZZapytania, niezgodnoscNarzuconego, OSTRZEZENIE_NIEDOZWOLONY, trzyWersje, wybierzUrzadzenie, zbudujZestaw as zbuduj, regulaDla, dobierzOsprzet, wymaganaPojemnosc, zMontazemOd } from "@/lib/zestawy";
 import { regulySchematowPokazowe as schematy, type RegulaSchematu } from "@/lib/silnik/schematy";
 import type { Produkt } from "@/lib/typy";
 import { DaneRegulyDotacji, type RegulaDotacjiWiersz } from "@/lib/dotacje/reguly";
@@ -198,5 +198,52 @@ describe("zestawy – reguły schematów i BOM", () => {
     expect(zMontazemOd(pellet, "małopolskie", "Kraków", stawki, schematy)).not.toBeNull();
     expect(zMontazemOd(gaz, "małopolskie", "Kraków", stawki, schematy)).toBeNull();
     expect(zMontazemOd(pellet, "małopolskie", "Kraków", stawki, [])).toBeNull();
+  });
+});
+
+describe("osprzęt narzucony slugiem w schemacie", () => {
+  const drewno = (osprzetSlug: string, rodzaj = "bufor"): RegulaSchematu[] => schematy.map((r) => r.id === "demo-s2"
+    ? { ...r, elementy: r.elementy.map((e) => (e.rodzaj === "bufor" ? { ...e, rodzaj, osprzet: osprzetSlug } : e)) }
+    : r);
+  const args = { kategoria: "kociol-zgazowujacy-drewno", mocKw: 16, klasa: "srednia" as const, woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem" as const, stawki };
+  it("zgodny rodzaj i wystarczająca pojemność → w BOM", () => {
+    const z = zbudujZestaw({ ...args, schematy: drewno("bufor-1000") })!;
+    expect(z.bom.some((b) => b.nazwa.includes("Bufor 1000"))).toBe(true);
+  });
+  it("za mała pojemność → do weryfikacji, bez automatycznej sumy", () => {
+    const z = zbudujZestaw({ ...args, schematy: drewno("sprzeglo") })!;
+    expect(z.bom.some((b) => b.nazwa.includes("Sprzęgło"))).toBe(false);
+    expect(z.doWeryfikacji.join(" ")).toContain("wymagane min.");
+    expect(z.kompletny).toBe(false);
+    expect(z.suma).toBeNull();
+  });
+  it("niezgodny rodzaj → do weryfikacji", () => {
+    const z = zbudujZestaw({ ...args, schematy: drewno("naczynie-25") })!;
+    expect(z.doWeryfikacji.join(" ")).toContain("nie pasuje do rodzaju");
+    expect(z.kompletny).toBe(false);
+  });
+  it("niezgodnoscNarzuconego: brak slugu = bez sprawdzania, nieznana pojemność przy wymaganej = niezgodność", () => {
+    const zawor = { slug: "z", nazwa: "Z", rodzaj: "zawor", klasa: "srednia" as const, cenaBrutto: 1, jednostka: "szt.", demo: true };
+    expect(niezgodnoscNarzuconego({ rodzaj: "bufor", ilosc: 1, opis: "b", pojemnoscL: null, osprzet: null }, zawor, null)).toBeNull();
+    expect(niezgodnoscNarzuconego({ rodzaj: "zawor", ilosc: 1, opis: "z", pojemnoscL: null, osprzet: "z" }, zawor, null)).toBeNull();
+    expect(niezgodnoscNarzuconego({ rodzaj: "zawor", ilosc: 1, opis: "z", pojemnoscL: null, osprzet: "z" }, zawor, 100)).toContain("nieznaną pojemność");
+  });
+});
+
+describe("zestaw dla instalatora z danych zapisanych w zapytaniu", () => {
+  it("ogrzewanie i zasobnik C.W.U. z daneDomu / wynikDoboru", () => {
+    expect(daneZestawuZZapytania({ ogrzewanie: "podlogowka" }, { cwu: { zasobnikL: 200 } })).toEqual({ ogrzewanie: "podlogowka", cwuZasobnikL: 200 });
+  });
+  it("brak lub niepoprawne dane → nieznane (do weryfikacji), bez zgadywania", () => {
+    expect(daneZestawuZZapytania(null, null)).toEqual({ ogrzewanie: undefined, cwuZasobnikL: null });
+    expect(daneZestawuZZapytania({ ogrzewanie: "kominek" }, { cwu: { zasobnikL: -5 } })).toEqual({ ogrzewanie: undefined, cwuZasobnikL: null });
+    expect(daneZestawuZZapytania([], { cwu: "x" }).cwuZasobnikL).toBeNull();
+  });
+  it("ten sam zestaw co u klienta: zasobnik z doboru C.W.U. wpływa na BOM", () => {
+    const baza = { kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia" as const, woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem" as const, stawki };
+    const klient = zbudujZestaw({ ...baza, ogrzewanie: "grzejniki", cwuZasobnikL: 300 })!;
+    const instalator = zbudujZestaw({ ...baza, ...daneZestawuZZapytania({ ogrzewanie: "grzejniki" }, { cwu: { zasobnikL: 300 } }) })!;
+    expect(instalator.bom).toEqual(klient.bom);
+    expect(instalator.doWeryfikacji).toEqual(klient.doWeryfikacji);
   });
 });

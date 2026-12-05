@@ -101,6 +101,9 @@ export function brakiDoZatwierdzenia(r: Pick<RegulaSchematu, "zrodlo" | "kategor
   return b;
 }
 
+/** Porównanie producentów: bez rozróżniania wielkości liter, z przycięciem i zwinięciem spacji. */
+export const normalizujProducenta = (x: string) => x.trim().replace(/\s+/g, " ").toLocaleLowerCase("pl");
+
 export interface KontekstSchematu {
   /** Rodzaj ogrzewania z doboru; undefined = nieznany (np. kalkulator). */
   ogrzewanie?: Ogrzewanie;
@@ -123,8 +126,9 @@ export const opisOgrzewan = (o: readonly (typeof ogrzewania)[number][]) => o.map
  * przed ogólnym dla producenta i kategorii. Schemat z niespełnionym warunkiem (np. tylko podłogówka) jest pomijany.
  */
 export function dopasujSchemat(p: Pick<Produkt, "slug" | "producent" | "kategoria">, schematy: RegulaSchematu[], k: KontekstSchematu = {}): DopasowanieSchematu {
+  const producent = normalizujProducenta(p.producent);
   const kandydaci = schematy
-    .filter((r) => zatwierdzony(r) && r.producent === p.producent && r.kategorie.includes(p.kategoria) && (r.produkty.length === 0 || r.produkty.includes(p.slug)))
+    .filter((r) => zatwierdzony(r) && normalizujProducenta(r.producent) === producent && r.kategorie.includes(p.kategoria) && (r.produkty.length === 0 || r.produkty.includes(p.slug)))
     .sort((a, b) => Number(b.produkty.length > 0) - Number(a.produkty.length > 0));
   let pominiete = 0;
   for (const r of kandydaci) {
@@ -188,12 +192,31 @@ export const regulySchematowPokazowe: RegulaSchematu[] = [
   },
 ];
 
+/** Status schematu pokazowego w seedzie: zatwierdzony tylko w trybie demo (DEMO_MODE=true), poza nim – szkic. */
+export function stanSchematuZSeedu(r: Pick<RegulaSchematu, "status" | "zatwierdzil">, trybDemo: boolean, teraz = new Date()):
+  { status: "ZATWIERDZONY" | "SZKIC"; zatwierdzil: string | null; zatwierdzono: Date | null } {
+  return trybDemo && r.status === "zatwierdzony" && r.zatwierdzil
+    ? { status: "ZATWIERDZONY", zatwierdzil: r.zatwierdzil, zatwierdzono: teraz }
+    : { status: "SZKIC", zatwierdzil: null, zatwierdzono: null };
+}
+
 // ───────── Formularz panelu nadzoru ─────────
 
+/** Limity pól formularza schematu (walidacja zod w akcjach panelu). */
+export const LIMITY_SCHEMATU = {
+  id: 64, nazwa: 200, producent: 120, kategorie: 30, slug: 120, produkty: 50, produktyTekst: 8000,
+  elementy: 50, elementyTekst: 20000, opisElementu: 200, warunkiOpis: 300, dokument: 300, url: 500, notatka: 500,
+} as const;
+
+/** Identyfikator schematu z formularza (cuid albo demo-…). */
+export const IdSchematu = z.string().trim().min(1, "Brak identyfikatora schematu.").max(LIMITY_SCHEMATU.id, "Niepoprawny identyfikator schematu.")
+  .regex(/^[A-Za-z0-9_-]+$/, "Niepoprawny identyfikator schematu.");
+
 /** Elementy z pola tekstowego: „rodzaj; ilość; opis; pojemność l (opcjonalnie); slug osprzętu (opcjonalnie)”. */
-export function elementyZTekstu(tekst: string): { ok: true; elementy: ElementSchematu[] } | { ok: false; blad: string } {
+export function elementyZTekstu(tekst: string, znanyOsprzet?: string[]): { ok: true; elementy: ElementSchematu[] } | { ok: false; blad: string } {
   const elementy: ElementSchematu[] = [];
   const linie = tekst.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (linie.length > LIMITY_SCHEMATU.elementy) return { ok: false, blad: `Maksymalnie ${LIMITY_SCHEMATU.elementy} elementów schematu.` };
   for (const [i, linia] of linie.entries()) {
     const [rodzaj = "", ilosc = "", opis = "", poj = "", osprzet = ""] = linia.split(";").map((x) => x.trim());
     const nr = `Wiersz ${i + 1}`;
@@ -201,6 +224,9 @@ export function elementyZTekstu(tekst: string): { ok: true; elementy: ElementSch
     const n = Number(ilosc);
     if (!Number.isInteger(n) || n <= 0) return { ok: false, blad: `${nr}: ilość musi być dodatnią liczbą całkowitą.` };
     if (!opis) return { ok: false, blad: `${nr}: brak opisu.` };
+    if (opis.length > LIMITY_SCHEMATU.opisElementu) return { ok: false, blad: `${nr}: opis może mieć maksymalnie ${LIMITY_SCHEMATU.opisElementu} znaków.` };
+    if (osprzet.length > LIMITY_SCHEMATU.slug) return { ok: false, blad: `${nr}: zbyt długi slug osprzętu.` };
+    if (osprzet && znanyOsprzet && !znanyOsprzet.includes(osprzet)) return { ok: false, blad: `${nr}: nie ma w bazie osprzętu „${osprzet}”.` };
     let pojemnoscL: number | null = null;
     if (poj) {
       pojemnoscL = Number(poj.replace(",", "."));
@@ -220,39 +246,67 @@ export interface DaneSchematuZFormularza {
   licencja: "ZIELONY" | "ZOLTY" | "CZERWONY"; notatka: string | null;
 }
 
+const tekstPola = (max: number, nazwa: string) =>
+  z.string().trim().max(max, `${nazwa}: maksymalnie ${max} znaków.`).optional().transform((v) => v ?? "");
+
+/** Surowe pola formularza schematu (zod): limity długości i liczności. */
+export const FormularzSchematuZ = z.object({
+  nazwa: tekstPola(LIMITY_SCHEMATU.nazwa, "Nazwa schematu"),
+  producent: tekstPola(LIMITY_SCHEMATU.producent, "Producent"),
+  kategorie: z.array(z.string().max(LIMITY_SCHEMATU.slug)).max(LIMITY_SCHEMATU.kategorie, "Zbyt wiele kategorii."),
+  produkty: tekstPola(LIMITY_SCHEMATU.produktyTekst, "Konkretne modele"),
+  ogrzewanie: z.array(z.string().max(20)).max(ogrzewania.length, "Niepoprawne warunki ogrzewania."),
+  uklad: tekstPola(20, "Układ instalacji"),
+  warunkiOpis: tekstPola(LIMITY_SCHEMATU.warunkiOpis, "Warunki – opis"),
+  elementy: tekstPola(LIMITY_SCHEMATU.elementyTekst, "Elementy"),
+  zrodloDokument: tekstPola(LIMITY_SCHEMATU.dokument, "Dokument źródłowy"),
+  zrodloUrl: tekstPola(LIMITY_SCHEMATU.url, "Adres dokumentu"),
+  zrodloStrona: tekstPola(10, "Strona"),
+  zrodloData: tekstPola(10, "Data dokumentu"),
+  licencja: tekstPola(10, "Licencja"),
+  notatka: tekstPola(LIMITY_SCHEMATU.notatka, "Notatka"),
+});
+export type PolaFormularzaSchematu = z.input<typeof FormularzSchematuZ>;
+
+/** Katalog do sprawdzenia slugów: urządzenia (lista modeli) i osprzęt (element narzucony). */
+export interface ZnanyKatalog { produkty: string[]; osprzet?: string[] }
+
 /** Walidacja pól formularza schematu. Braki źródła są dozwolone w szkicu, ale blokują zatwierdzenie. */
 export function schematZFormularza(
-  p: { nazwa?: string; producent?: string; kategorie: string[]; produkty?: string; ogrzewanie: string[]; uklad?: string; warunkiOpis?: string; elementy?: string;
-    zrodloDokument?: string; zrodloUrl?: string; zrodloStrona?: string; zrodloData?: string; licencja?: string; notatka?: string },
+  wejscie: PolaFormularzaSchematu,
   znaneKategorie: string[],
+  katalog: ZnanyKatalog,
 ): { ok: true; dane: DaneSchematuZFormularza } | { ok: false; blad: string } {
-  const t = (x?: string) => (x ?? "").trim();
-  if (!t(p.nazwa)) return { ok: false, blad: "Podaj nazwę schematu." };
-  if (!t(p.producent)) return { ok: false, blad: "Podaj producenta." };
+  const parsed = FormularzSchematuZ.safeParse(wejscie);
+  if (!parsed.success) return { ok: false, blad: parsed.error.issues[0]?.message ?? "Niepoprawne dane formularza." };
+  const p = parsed.data;
+  if (!p.nazwa) return { ok: false, blad: "Podaj nazwę schematu." };
+  if (!p.producent) return { ok: false, blad: "Podaj producenta." };
   const kategorie = p.kategorie.filter((k) => znaneKategorie.includes(k));
-  const el = elementyZTekstu(p.elementy ?? "");
+  const produkty = [...new Set(p.produkty.split(",").map((x) => x.trim()).filter(Boolean))];
+  if (produkty.length > LIMITY_SCHEMATU.produkty) return { ok: false, blad: `Maksymalnie ${LIMITY_SCHEMATU.produkty} modeli w jednym schemacie.` };
+  const nieznane = produkty.filter((x) => x.length > LIMITY_SCHEMATU.slug || !katalog.produkty.includes(x));
+  if (nieznane.length) return { ok: false, blad: `Nie ma w katalogu modeli: ${nieznane.slice(0, 5).map((x) => x.slice(0, 40)).join(", ")}${nieznane.length > 5 ? "…" : ""}.` };
+  const el = elementyZTekstu(p.elementy, katalog.osprzet);
   if (!el.ok) return el;
-  const strona = t(p.zrodloStrona);
-  const nStrona = strona ? Number(strona) : null;
+  const nStrona = p.zrodloStrona ? Number(p.zrodloStrona) : null;
   if (nStrona != null && (!Number.isInteger(nStrona) || nStrona <= 0)) return { ok: false, blad: "Strona dokumentu musi być dodatnią liczbą całkowitą." };
-  const url = t(p.zrodloUrl);
+  const url = p.zrodloUrl;
   if (url && !/^https?:\/\//i.test(url)) return { ok: false, blad: "Adres dokumentu musi zaczynać się od http:// lub https://." };
-  const data = t(p.zrodloData);
-  const d = data ? new Date(`${data}T00:00:00Z`) : null;
+  const d = p.zrodloData ? new Date(`${p.zrodloData}T00:00:00Z`) : null;
   if (d && Number.isNaN(d.getTime())) return { ok: false, blad: "Niepoprawna data dokumentu." };
   const licencja = (["ZIELONY", "ZOLTY", "CZERWONY"] as const).find((l) => l === p.licencja) ?? "CZERWONY";
   const warunki = WarunkiSchematu.parse({
     ogrzewanie: p.ogrzewanie.filter((o): o is (typeof ogrzewania)[number] => (ogrzewania as readonly string[]).includes(o)),
     uklad: p.uklad === "otwarty" || p.uklad === "zamkniety" ? p.uklad : null,
-    opis: t(p.warunkiOpis).slice(0, 300),
+    opis: p.warunkiOpis,
   });
   return {
     ok: true,
     dane: {
-      nazwa: t(p.nazwa).slice(0, 200), producent: t(p.producent).slice(0, 120), kategorie,
-      produkty: t(p.produkty).split(",").map((x) => x.trim()).filter(Boolean),
-      warunki, elementy: el.elementy, zrodloDokument: t(p.zrodloDokument) || null, zrodloUrl: url || null, zrodloStrona: nStrona, zrodloData: d,
-      licencja, notatka: t(p.notatka).slice(0, 500) || null,
+      nazwa: p.nazwa, producent: p.producent.replace(/\s+/g, " "), kategorie, produkty,
+      warunki, elementy: el.elementy, zrodloDokument: p.zrodloDokument || null, zrodloUrl: url || null, zrodloStrona: nStrona, zrodloData: d,
+      licencja, notatka: p.notatka || null,
     },
   };
 }

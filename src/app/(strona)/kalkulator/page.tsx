@@ -5,8 +5,10 @@ import { Demo } from "@/components/ui/Odznaka";
 import { kategoria, produkt as produktPoSlugu, produkty } from "@/lib/demo/katalog";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { rekomendowanyInstalator } from "@/lib/demo/operacje";
-import { domyslneKalkulatora, pozycjePrac, type KluczPracy } from "@/lib/demo/cenniki";
-import { stawka } from "@/lib/wycena";
+import { domyslneKalkulatora } from "@/lib/demo/cenniki";
+import { pozycjePrac, type KluczPracy } from "@/lib/cenniki/pozycje";
+import { wybierzStawke } from "@/lib/wycena";
+import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { zbudujZestaw, etykietaKlasy, type StanKomina } from "@/lib/zestawy";
 import { kwota } from "@/lib/format";
 import type { Klasa } from "@/lib/typy";
@@ -32,12 +34,16 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
     const powiat = lok?.powiat ?? "";
     const inst = lok ? rekomendowanyInstalator(woj, powiat, wybrany.kategoria) : null;
     const klasa: Klasa = wybrany.klasa ?? "srednia";
+    const wiersze = await stawkiDoWyceny(lok ? woj : null, inst?.id);
     const stawki = {} as DaneKalkulatora["stawki"];
-    for (const p of pozycjePrac) stawki[p.klucz as KluczPracy] = stawka(p.klucz, woj, powiat, inst?.id, inst?.nazwa);
+    for (const p of pozycjePrac) {
+      const s = wybierzStawke(wiersze, { pozycja: p.klucz, woj, powiat, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa });
+      stawki[p.klucz as KluczPracy] = { kwota: s.kwota, czyj: s.czyj };
+    }
     const zestawy = {} as DaneKalkulatora["zestawy"];
     let schemat: string | null = null;
     for (const s of stany) {
-      const z = zbudujZestaw({ kategoria: wybrany.kategoria, mocKw: wybrany.mocKw, klasa, woj, powiat, komin: s, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa });
+      const z = zbudujZestaw({ kategoria: wybrany.kategoria, mocKw: wybrany.mocKw, klasa, woj, powiat, komin: s, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa, stawki: wiersze });
       schemat = z?.schemat?.nazwa ?? schemat;
       zestawy[s] = {
         osprzet: z?.bom.filter((b) => b.rodzaj === "osprzet") ?? [],

@@ -1,26 +1,43 @@
 import { describe, expect, it } from "vitest";
 import { zbudujZestaw, regulaDla } from "@/lib/zestawy";
 import { produkty } from "@/lib/demo/katalog";
+import type { WierszStawki } from "@/lib/cenniki/wybor";
+
+// Fikstura: wiersze jak z bazy (wartości pokazowe z seeda, demo = true).
+const od = new Date("2026-01-01");
+const reg = (pozycja: string, kwota: number): WierszStawki => ({ pozycja, kwota, instalatorId: null, woj: "małopolskie", powiat: null, obowiazujeOd: od, demo: true });
+const stawki: WierszStawki[] = [reg("demontaz", 900), reg("montaz_kociol", 2800), reg("montaz_pc", 5500), reg("montaz_gaz", 2400), reg("przylaczenie", 1200), reg("uruchomienie", 600), reg("wklad", 1800)];
 
 describe("zestawy", () => {
   it("elementy kominowe „musi” trafiają do BOM automatycznie", () => {
-    const z = zbudujZestaw({ kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "bez_wkladu" })!;
+    const z = zbudujZestaw({ kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "bez_wkladu", stawki })!;
     expect(z.bom.some((b) => b.rodzaj === "komin" && b.nazwa.includes("Wkład"))).toBe(true);
     expect(z.zalecenia.some((b) => b.nazwa.includes("Regulator"))).toBe(true);
   });
   it("komin z wkładem → bez wkładu w BOM", () => {
-    const z = zbudujZestaw({ kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem" })!;
+    const z = zbudujZestaw({ kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem", stawki })!;
     expect(z.bom.some((b) => b.nazwa.includes("Wkład"))).toBe(false);
   });
   it("niezatwierdzony schemat producenta nie jest używany", () => {
     const gaz = produkty.find((p) => p.kategoria === "kociol-gazowy")!;
     expect(regulaDla(gaz)).toBeNull();
-    const z = zbudujZestaw({ kategoria: "kociol-gazowy", mocKw: 10, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem" })!;
+    const z = zbudujZestaw({ kategoria: "kociol-gazowy", mocKw: 10, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem", stawki })!;
     expect(z.schemat).toBeNull();
     expect(z.doWeryfikacji.join(" ")).toContain("schematu");
   });
   it("brak cennika w regionie → suma null (wycena po kontakcie)", () => {
-    const z = zbudujZestaw({ kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia", woj: "podlaskie", powiat: "białostocki", komin: "z_wkladem" })!;
+    const z = zbudujZestaw({ kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia", woj: "podlaskie", powiat: "białostocki", komin: "z_wkladem", stawki })!;
+    expect(z.suma).toBeNull();
+    expect(z.cennikMontazu).toContain("wycena po kontakcie");
+  });
+  it("cennik z bazy: montaż wyceniony i opisany, czyj cennik użyto", () => {
+    const z = zbudujZestaw({ kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem", stawki })!;
+    expect(z.bom.filter((b) => b.rodzaj === "montaz").every((b) => b.cena != null && b.demo)).toBe(true);
+    expect(z.cennikMontazu).toBe("cennik regionalny (małopolskie)");
+  });
+  it("bez wierszy cennika (np. brak bazy) → montaż null, nie liczba", () => {
+    const z = zbudujZestaw({ kategoria: "kociol-pellet", mocKw: 14, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "z_wkladem", stawki: [] })!;
+    expect(z.bom.filter((b) => b.rodzaj === "montaz").every((b) => b.cena === null)).toBe(true);
     expect(z.suma).toBeNull();
   });
   it("produkty z danych startowych nie mają wymyślonych wartości", () => {
@@ -32,7 +49,7 @@ describe("zestawy", () => {
     }
   });
   it("dotacja nie jest liczona bez reguł z dokumentów programu", () => {
-    const z = zbudujZestaw({ kategoria: "pompa-ciepla-powietrze-woda", mocKw: 9, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "brak" })!;
+    const z = zbudujZestaw({ kategoria: "pompa-ciepla-powietrze-woda", mocKw: 9, klasa: "srednia", woj: "małopolskie", powiat: "Kraków", komin: "brak", stawki })!;
     expect(z.dotacja).toBeNull();
   });
 });

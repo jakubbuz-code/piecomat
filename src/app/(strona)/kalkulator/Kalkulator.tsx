@@ -5,7 +5,7 @@ import Link from "next/link";
 import { kwota } from "@/lib/format";
 import { Demo, DoWeryfikacji } from "@/components/ui/Odznaka";
 import { Uwaga } from "@/components/ui/Sekcja";
-import type { KluczPracy } from "@/lib/demo/cenniki";
+import type { KluczPracy } from "@/lib/cenniki/pozycje";
 import type { PozycjaBom, StanKomina } from "@/lib/zestawy";
 import { etykietaKlasy } from "@/lib/zestawy";
 import type { Klasa } from "@/lib/typy";

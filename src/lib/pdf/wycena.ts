@@ -11,7 +11,7 @@ import { kategoria } from "@/lib/demo/katalog";
 import { etykietaKlasy } from "@/lib/zestawy";
 import type { wycenaZParametrow } from "@/lib/wycenaZParametrow";
 
-type Dane = ReturnType<typeof wycenaZParametrow>;
+type Dane = Awaited<ReturnType<typeof wycenaZParametrow>>;
 
 const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
 const K = { granat: hex(marka.kolory.granatNocy), zar: hex(marka.kolory.zar), szary: hex(marka.kolory.tekstPomocniczy), ramka: hex(marka.kolory.popiol), dotacja: hex(marka.kolory.dotacja), bursztyn: hex("#B45309") };

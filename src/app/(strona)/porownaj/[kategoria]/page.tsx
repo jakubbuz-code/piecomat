@@ -4,6 +4,7 @@ import Link from "next/link";
 import { atrybutyKategorii, kategoria as kat, produktyKategorii } from "@/lib/demo/katalog";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { zMontazemOd } from "@/lib/zestawy";
+import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import type { Produkt } from "@/lib/typy";
 import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
 import { Porownywarka } from "@/components/porownaj/Porownywarka";
@@ -81,7 +82,10 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
   });
 
   const zMontazem: Record<string, number | null> = {};
-  if (lok) for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat);
+  if (lok) {
+    const stawki = await stawkiDoWyceny(lok.wojewodztwo);
+    for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat, stawki);
+  }
 
   const poczatkowe = param(sp, "porownaj").split(",").filter((s) => lista.some((p) => p.slug === s)).slice(0, 4);
   const klasy = ["budzet", "srednia", "premium"] as const;

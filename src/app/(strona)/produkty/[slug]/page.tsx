@@ -4,6 +4,7 @@ import Link from "next/link";
 import { atrybutyKategorii, kategoria as kat, produkt as znajdz } from "@/lib/demo/katalog";
 import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { etykietaKlasy, zMontazemOd } from "@/lib/zestawy";
+import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, wartosc } from "@/lib/format";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
@@ -25,7 +26,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
   const k = kat(p.kategoria);
   const kod = param(sp, "kod");
   const lok = lokalizacjaZKodu(kod);
-  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat) : null;
+  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo)) : null;
   const atrybuty = atrybutyKategorii[p.kategoria] ?? [];
   const bezParametrow = p.mocKw == null && p.cenaBrutto == null;
   const doKodu = kod && lok ? `&kod=${encodeURIComponent(kod)}` : "";

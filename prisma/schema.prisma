@@ -109,6 +109,7 @@ model Wojewodztwo {
   nazwa   String
   powiaty Powiat[]
   przydzialy Przydzial[]
+  stawkiPrac StawkaPrac[]
 }
 
 model Powiat {
@@ -264,17 +265,33 @@ model PozycjaPrac {
   klucz    String @unique
   nazwa    String
   jednostka String // szt | mb | kpl
+  stawki   StawkaPrac[]
 }
 
+/**
+ * Stawka za pozycję prac. Historia: każda zmiana to nowy wiersz (obowiazujeOd, zmienil), bez nadpisywania.
+ * Obowiązuje najnowszy wiersz dla klucza (pozycja, instalator, województwo, powiat); kwotaNetto = null
+ * w najnowszym wierszu oznacza usunięcie stawki. instalatorId = null → cennik regionalny (nadzór).
+ */
 model StawkaPrac {
-  id            String   @id @default(cuid())
+  id            String       @id @default(cuid())
   pozycjaId     String
+  pozycja       PozycjaPrac  @relation(fields: [pozycjaId], references: [id])
   instalatorId  String? // null = cennik regionalny
-  wojewodztwoId String?
-  powiatId      String?
+  instalator    Instalator?  @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  wojewodztwoId String? // null = stawka ogólna instalatora
+  wojewodztwo   Wojewodztwo? @relation(fields: [wojewodztwoId], references: [id], onDelete: Restrict)
+  powiatId      String? // nazwa powiatu (do czasu importu TERYT, jak w Przydzial); powiat nadpisuje województwo
   kwotaNetto    Decimal?
-  obowiazujeOd  DateTime @default(now())
+  obowiazujeOd  DateTime     @default(now())
   zmienil       String?
+  demo          Boolean      @default(false)
+  doWyjasnienia Boolean      @default(false) // nadzór: odchylenie od cennika regionalnego do wyjaśnienia
+  notatkaNadzoru String?
+
+  @@index([pozycjaId, instalatorId, wojewodztwoId, powiatId, obowiazujeOd])
+  @@index([instalatorId])
+  @@index([wojewodztwoId])
 }
 
 // ───────── Reguły: dotacje, antysmog, współczynniki ─────────
@@ -326,6 +343,7 @@ model Instalator {
   kluczeApi     KluczApi[]
   zgloszenia    ZgloszenieNiepoprawne[]
   przydzialyZapytan PrzydzialZapytania[]
+  stawkiPrac    StawkaPrac[]
 }
 
 model ObszarDzialania {

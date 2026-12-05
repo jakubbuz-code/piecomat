@@ -6,6 +6,7 @@ import { lokalizacjaZKodu } from "@/lib/demo/regiony";
 import { produktyKategorii } from "@/lib/demo/katalog";
 import { daneZParametrow, kominZParametru, zParametrami } from "@/lib/parametry";
 import { zbudujZestaw, etykietaKlasy, type Zestaw } from "@/lib/zestawy";
+import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { kwota, kw, DO_WERYFIKACJI } from "@/lib/format";
 import type { Klasa } from "@/lib/typy";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
@@ -77,10 +78,11 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
   const spDom: SP = Object.fromEntries(Object.entries(sp).filter(([k]) => !k.startsWith("cena_") && k !== "lata" && k !== "kat"));
   const bazaDomu = zParametrami(spDom, {});
 
+  const stawki = await stawkiDoWyceny(lok ? woj : null);
   const wiersze = technologie.map((t) => {
     let zestaw: Zestaw | null = null;
     for (const klasa of klasy) {
-      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin });
+      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki });
       if (zestaw) break;
     }
     const wzor = zestaw?.produkt ?? produktyKategorii(t.kategoria).find((p) => typeof p.atrybuty[t.klucz === "pompa" ? (temp === "W35" ? "scop35" : "scop55") : "sprawnosc"] === "number") ?? null;

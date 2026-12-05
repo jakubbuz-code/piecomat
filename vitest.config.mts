@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { config } from "dotenv";
 import path from "node:path";
 
@@ -10,5 +10,6 @@ if (!process.env.DATABASE_URL && zPliku.DATABASE_URL) env.DATABASE_URL = zPliku.
 
 export default defineConfig({
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
-  test: { environment: "node", env },
+  // e2e/ (Playwright) uruchamia `npm run e2e`, nie vitest.
+  test: { environment: "node", env, exclude: [...configDefaults.exclude, "e2e/**"] },
 });

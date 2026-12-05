@@ -2,6 +2,8 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { StatusZapytania } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
+import { przekazDalej, zakonczPrzydzial } from "@/lib/czasReakcji/serwer";
+import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
 import { mozeZglosic, przejscie, sprawdzPowod, type Wynik } from "./przejscia";
 
 /**
@@ -26,16 +28,17 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   if (!w.ok) return w;
   if (nowy === "ODRZUCONE" && !powod?.trim()) return { ok: false, blad: "Odrzucenie wymaga powodu." };
 
+  if (nowy === "ODRZUCONE") {
+    await db().logAudytu.create({ data: { akcja: "zapytanie.odrzucenie", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto, instalatorId, powod } } });
+    // Odrzucone zapytanie przechodzi do kolejnego instalatora z regionu albo do kolejki ręcznej (moduł 15a).
+    await przekazDalej(z.id, "ODRZUCONY", zaleznosciProdukcyjne(), kto);
+    return { ok: true, poprzedni: z.status };
+  }
   await db().$transaction(async (tx) => {
-    if (nowy === "ODRZUCONE") {
-      // Odrzucone zapytanie wraca do kolejki ręcznej nadzoru (automatyczne przekazanie dalej: moduł czasu reakcji 15a).
-      await tx.zapytanie.update({ where: { id: z.id }, data: { status: "DO_RECZNEGO_PRZYDZIALU", instalatorId: null } });
-      await log(tx, "zapytanie.odrzucenie", z.id, { kto, instalatorId, powod });
-    } else {
-      const przyjeto = z.przyjeto ?? (z.status === "PRZYDZIELONE" ? new Date() : null);
-      await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
-      await log(tx, "zapytanie.status", z.id, { kto, przed: z.status, po: nowy, powod: powod ?? null });
-    }
+    const przyjeto = z.przyjeto ?? (z.status === "PRZYDZIELONE" ? new Date() : null);
+    if (z.status === "PRZYDZIELONE") await zakonczPrzydzial(tx, z.id, "PRZYJETY");
+    await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
+    await log(tx, "zapytanie.status", z.id, { kto, przed: z.status, po: nowy, powod: powod ?? null });
   });
   return { ok: true, poprzedni: z.status };
 }

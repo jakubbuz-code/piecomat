@@ -2,14 +2,18 @@ import { Demo } from "@/components/ui/Odznaka";
 import { TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, PolePoziom, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { raport } from "@/lib/demo/operacje";
+import { CzasReakcjiZBazy } from "@/components/panel/nadzor/CzasReakcjiZBazy";
 
-export default function Raporty() {
+export const dynamic = "force-dynamic";
+
+export default async function Raporty() {
   const maxL = raport.lejek[0].liczba;
   const maxW = Math.max(...raport.wojewodztwa.map((w) => w.zapytania));
   const maxT = Math.max(...raport.tygodnie.map((t) => t.zapytania));
   return (
     <>
-      <TytulPanelu tytul="Raporty" opis="Liczby pokazowe, nie z rzeczywistego ruchu." akcje={<div className="flex items-center gap-3"><Demo /><button type="button" disabled title="Eksport CSV będzie dostępny w fazie B" className="przycisk-drugi min-h-10 cursor-not-allowed px-4 text-sm opacity-60">Eksport CSV</button></div>} />
+      <TytulPanelu tytul="Raporty" opis="Sekcje oznaczone „z bazy” pokazują prawdziwe dane, pozostałe liczby są pokazowe." akcje={<div className="flex items-center gap-3"><Demo /><button type="button" disabled title="Eksport CSV będzie dostępny w fazie B" className="przycisk-drugi min-h-10 cursor-not-allowed px-4 text-sm opacity-60">Eksport CSV</button></div>} />
+      <CzasReakcjiZBazy />
       <KomunikatDemo>Eksport CSV jest nieaktywny w wersji pokazowej – pojawi się w fazie B.</KomunikatDemo>
       <Sekcja tytul="Lejek konwersji">
         <div className="karta space-y-3 p-5">

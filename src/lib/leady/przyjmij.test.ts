@@ -137,3 +137,21 @@ describe("przyjmowanie i dostarczanie zapytań", () => {
     expect(s.odebrane).toHaveLength(1);
   });
 });
+
+describe("przekazanie do kolejnego instalatora (15a)", () => {
+  it("start odliczania po przydziale i wysyłka bez CRM przy przekazaniu", async () => {
+    const s = await serwer(() => 200);
+    try {
+      const zal = zaleznosci(s.url);
+      const starty: string[] = [];
+      zal.poPrzydziale = async (_, inst) => { starty.push(inst); };
+      const w = await przyjmijZapytanie(dane({ telefon: "600 900 901" }), zal);
+      if (w.rodzaj !== "przyjete") throw new Error(w.rodzaj);
+      expect(starty).toEqual(["i1"]);
+      const przekazane = { ...w.zapytanie, instalatorId: "i3" };
+      const d = await dostarczZapytanie(przekazane, zal, { bezCrm: true });
+      expect(d.map((x) => x.cel)).toEqual(["i3"]);
+      expect(starty).toEqual(["i1", "i3"]);
+    } finally { s.zamknij(); }
+  });
+});

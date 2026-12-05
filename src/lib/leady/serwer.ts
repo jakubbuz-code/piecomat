@@ -6,6 +6,7 @@ import type { Zaleznosci } from "@/lib/leady/przyjmij";
 import { rekomendowanyInstalator } from "@/lib/demo/operacje";
 import { odszyfruj } from "@/lib/sekrety";
 import type { Kanal } from "@/lib/leady/typy";
+import { rozpocznijPrzydzial } from "@/lib/czasReakcji/serwer";
 
 /** Kanał instalatora z jego konfiguracji w panelu (PolaczenieCrm). Brak konfiguracji → e-mail (mock). */
 export async function kanalInstalatora(instalatorId: string): Promise<Kanal> {
@@ -31,5 +32,6 @@ export function zaleznosciProdukcyjne(): Zaleznosci {
       return nazwa === "email" ? kanalEmailMock(cel ?? "nadzor") : null;
     },
     mailAwaryjny: kanalEmailMock("awaria", "AWARIA dostarczenia zapytania"),
+    poPrzydziale: rozpocznijPrzydzial,
   };
 }

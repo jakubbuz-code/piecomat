@@ -22,7 +22,8 @@ CMD ["npx", "prisma", "migrate", "deploy"]
 
 # Obraz produkcyjny – tylko to, co potrzebne do działania
 FROM baza AS aplikacja
-ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
+# TZ: daty bez jawnej strefy (logi, domyślne formatowanie) w czasie polskim; kod i tak podaje Europe/Warsaw jawnie.
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 TZ=Europe/Warsaw
 RUN useradd --system --uid 1001 piecomat && mkdir -p /dane/pliki && chown piecomat /dane/pliki
 COPY --from=budowa --chown=piecomat /app/.next/standalone ./
 COPY --from=budowa --chown=piecomat /app/.next/static ./.next/static

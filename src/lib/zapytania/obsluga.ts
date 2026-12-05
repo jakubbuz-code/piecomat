@@ -8,6 +8,7 @@ import { BladPortfela, OPCJE_TX, pobierzOplate, zwrocOplate } from "@/lib/portfe
 import { wczytajPortfel } from "@/lib/portfel/serwer";
 import { cenaZapytania } from "@/lib/portfel/ustawienia";
 import { trybDemo } from "@/lib/portfel/tryb";
+import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 import { decyzjaKonfiguracji, mozeZglosic, przejscie, sprawdzPowod, type DecyzjaKonfiguracji, type Wynik } from "./przejscia";
 
 /**
@@ -64,6 +65,8 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
     }
     throw e;
   }
+  // Statystyka ścieżki po zatwierdzeniu transakcji – jej błąd nie cofa przyjęcia (zapiszZdarzenie ma własny try/catch).
+  if (przyjecie) await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo });
   return { ok: true, poprzedni: z.status };
 }
 

@@ -8,12 +8,13 @@ import { dataGodzina } from "@/lib/format";
 import type { StatusZapytania } from "@/generated/prisma/enums";
 import { ETYKIETY_KONFIGURACJI, ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeOplacic, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
 import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic, plikiKlientaWidoczne } from "@/lib/pliki/dostep";
+import { ObslugaPoPrzyjeciu } from "./ObslugaPoPrzyjeciu";
 import { OcenaPliku, PrzyjmijOdrzuc, WeryfikacjaKonfiguracji, ZmianaStatusu, ZglosNiepoprawne } from "./FormularzeZapytania";
 
 const POWODY_ODRZUCENIA = ["Poza obszarem działania", "Brak mocy przerobowych", "Kategoria poza ofertą", "Inny powód"];
 
 const odznaka = (s: StatusZapytania) =>
-  s === "WYGRANA" || s === "PRZYJETE" ? "ok" : s === "PRZEGRANA" || s === "ODRZUCONE" || s === "WYGASLE" ? "blad" : s === "PRZYDZIELONE" ? "weryfikacja" : "neutralna";
+  s === "WYGRANA" || s === "PRZYJETE" || s === "MONTAZ_ZAKONCZONY" ? "ok" : s === "PRZEGRANA" || s === "ODRZUCONE" || s === "WYGASLE" ? "blad" : s === "PRZYDZIELONE" ? "weryfikacja" : "neutralna";
 
 const czytelnie = (v: unknown) => (v == null || v === "" ? "brak danych" : v === "nie_wiem" ? "nie wiem" : String(v).replaceAll("_", " "));
 
@@ -123,6 +124,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
             )}
             </>)}
           </section>
+          {kontakt && <ObslugaPoPrzyjeciu zapytanieId={z.id} />}
           <section className="karta p-5">
             <h2 className="mb-3 text-lg">Historia</h2>
             <ol className="space-y-2 text-sm">
@@ -135,6 +137,15 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                   : h.akcja === "zapytanie.przekazanie" ? "przydzielono do Twojej firmy"
                   : h.akcja === "zapytanie.konfiguracja" ? `konfiguracja: ${ETYKIETY_KONFIGURACJI[m.po as keyof typeof ETYKIETY_KONFIGURACJI] ?? m.po}${m.uwagi ? ` – ${m.uwagi}` : ""} (${m.kto})`
                   : h.akcja === "zapytanie.plik" ? "klient przesłał plik"
+                  : h.akcja === "instalacja.zapis" ? `zapisano montaż: ${m.urzadzenie} (${m.kto})`
+                  : h.akcja.startsWith("wniosek.") ? `wniosek o dotację: ${({ "wniosek.utworzenie": "utworzono", "wniosek.zmiana": "zmiana", "wniosek.dokument": "dodano dokument", "wniosek.odhaczenie": "lista dokumentów" } as Record<string, string>)[h.akcja] ?? h.akcja} (${m.kto})`
+                  : h.akcja === "serwis.potwierdzenie" ? "klient potwierdził przegląd"
+                  : h.akcja === "serwis.status" ? `przegląd: ${m.po} (${m.kto})`
+                  : h.akcja === "opinia.wystawienie" ? "klient wystawił opinię"
+                  : h.akcja.startsWith("przeglady.przypomnienia.") ? (h.akcja.endsWith("wylaczone") ? "klient wyłączył przypomnienia" : "klient włączył przypomnienia")
+                  : h.akcja === "finansowanie.wniosek" ? "klient wysłał zapytanie o finansowanie"
+                  : h.akcja === "rodo.eksport" ? "eksport danych (RODO)" : h.akcja === "rodo.zadanie.klienta" ? "klient zgłosił żądanie usunięcia danych"
+                  : h.akcja === "strefa.nowyLink" ? "wysłano nowy link do strefy klienta"
                   : h.akcja === "plik.ocena" ? `plik${pliki ? ` ${m.nazwa}` : ""}: ${m.po === "ZIELONY" ? "sprawdzony" : "odrzucony"} (${m.kto})` : h.akcja;
                 return <li key={h.id}><span className="text-pomocniczy">{dataGodzina(h.kiedy)}</span> · {opis}</li>;
               })}

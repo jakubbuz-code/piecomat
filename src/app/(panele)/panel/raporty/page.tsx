@@ -4,6 +4,7 @@ import { KomunikatDemo, PolePoziom, Sekcja } from "@/components/panel/nadzor/Wsp
 import { raport } from "@/lib/demo/operacje";
 import { CzasReakcjiZBazy } from "@/components/panel/nadzor/CzasReakcjiZBazy";
 import { RaportZBazy } from "@/components/panel/nadzor/RaportZBazy";
+import { RaportObslugi } from "@/components/panel/nadzor/RaportObslugi";
 import { bazaDostepna } from "@/lib/db";
 import { zakresDat } from "@/lib/raporty/agregacje";
 
@@ -19,6 +20,7 @@ export default async function Raporty({ searchParams }: { searchParams: Promise<
     <>
       <TytulPanelu tytul="Raporty" opis="Sekcje oznaczone „z bazy” pokazują prawdziwe dane, pozostałe liczby są pokazowe." akcje={<div className="flex items-center gap-3"><Demo /></div>} />
       <RaportZBazy zakres={zakres} />
+      <RaportObslugi zakres={zakres} />
       <CzasReakcjiZBazy />
       {bazaDostepna() ? <h2 className="mt-10 text-xl">Dane pokazowe (demo)</h2> : <KomunikatDemo>Raporty z bazy pojawią się po podłączeniu bazy danych.</KomunikatDemo>}
       <Sekcja tytul="Lejek konwersji">

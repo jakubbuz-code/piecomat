@@ -6,6 +6,7 @@ import { sprawdzKodSms, wyslijKodSms } from "@/lib/antyspam/sms";
 import { dostarczZapytanie } from "@/lib/leady/przyjmij";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
 import { potwierdzKlientowi } from "@/lib/zapytania/potwierdzenie";
+import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 
 export interface StanPotwierdzenia { blad?: string; info?: string }
 
@@ -24,6 +25,7 @@ export async function potwierdzKod(numer: string, _: StanPotwierdzenia | undefin
   const zal = zaleznosciProdukcyjne();
   const zap = await zal.magazyn.pobierzZapytanie(z.id);
   if (zap) await dostarczZapytanie(zap, zal);
+  await zapiszZdarzenie("ZAPYTANIE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo });
   const t = await potwierdzKlientowi(z);
   redirect(`/zapytanie/dziekujemy?numer=${numer}&t=${t}`);
 }

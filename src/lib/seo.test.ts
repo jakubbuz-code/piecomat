@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
 import { breadcrumbJsonLd, czyNoindex, sciezkiPrywatne } from "@/lib/seo";
 import { poradniki } from "@/lib/tresci/poradniki";
 import sitemap from "@/app/sitemap";
@@ -25,8 +27,8 @@ describe("seo", () => {
     expect(dane.itemListElement[1]).not.toHaveProperty("item");
   });
 
-  it("sitemap nie zawiera ścieżek prywatnych ani wyników z parametrami", () => {
-    const adresy = sitemap().map((w) => w.url);
+  it("sitemap nie zawiera ścieżek prywatnych ani wyników z parametrami", async () => {
+    const adresy = (await sitemap()).map((w) => w.url);
     expect(adresy.length).toBeGreaterThan(0);
     for (const url of adresy) {
       for (const prywatna of sciezkiPrywatne) expect(url).not.toContain(`piecomat.pl${prywatna}`);
@@ -34,12 +36,12 @@ describe("seo", () => {
     }
   });
 
-  it("robots blokuje wszystko i nie podaje sitemap przy noindex", () => {
+  it("robots blokuje wszystko i nie podaje sitemap przy noindex", async () => {
     const stare = process.env.NOINDEX;
     process.env.NOINDEX = "true";
     try {
       expect(robots()).toEqual({ rules: { userAgent: "*", disallow: "/" } });
-      expect(sitemap()).toEqual([]);
+      expect(await sitemap()).toEqual([]);
     } finally {
       if (stare === undefined) delete process.env.NOINDEX;
       else process.env.NOINDEX = stare;

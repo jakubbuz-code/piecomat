@@ -7,7 +7,6 @@ import { marka } from "@/config/marka";
 import { kw, kwota } from "@/lib/format";
 import { etykietyDomu } from "@/lib/parametry";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
-import { kategoria } from "@/lib/demo/katalog";
 import { etykietaKlasy } from "@/lib/zestawy";
 import { etykietaDotacji } from "@/lib/dotacje/reguly";
 import type { wycenaZParametrow } from "@/lib/wycenaZParametrow";
@@ -120,7 +119,7 @@ export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array
   u.wiersz("Zasobnik C.W.U.", d.wynik.cwu.zasobnikL == null ? "do weryfikacji" : `${d.wynik.cwu.zasobnikL} l`);
   if (d.wynik.doWeryfikacji) u.tekst(`Do weryfikacji: ${d.wynik.powodyWeryfikacji.join(" ")}`, { rozmiar: 9, kolor: K.bursztyn });
 
-  u.naglowek(`Zestaw: ${kategoria(d.wybrana)?.nazwa ?? d.wybrana} – wersja ${etykietaKlasy[d.klasa]}`);
+  u.naglowek(`Zestaw: ${d.katalog.kategoria(d.wybrana)?.nazwa ?? d.wybrana} – wersja ${etykietaKlasy[d.klasa]}`);
   if (!z) {
     u.tekst("Brak urządzenia w bazie dla tej mocy i wersji. Wycena po kontakcie z instalatorem.", { kolor: K.szary });
   } else {

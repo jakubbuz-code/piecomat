@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { kategorie, produkty } from "@/lib/demo/katalog";
+import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { poradniki } from "@/lib/tresci/poradniki";
 import { adresSerwisu, czyNoindex } from "@/lib/seo";
 
@@ -22,8 +22,9 @@ const statyczne = [
   "/regulamin",
 ];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (czyNoindex()) return [];
+  const { kategorie, produkty } = await pobierzKatalog();
   const sciezki = [
     ...statyczne,
     ...kategorie.map((k) => `/porownaj/${k.slug}`),

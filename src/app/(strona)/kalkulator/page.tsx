@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
 import { Demo } from "@/components/ui/Odznaka";
-import { kategoria, produkt as produktPoSlugu, produkty } from "@/lib/demo/katalog";
+import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { lokalizacja } from "@/lib/regiony/serwer";
 import { rekomendowanyInstalator } from "@/lib/przydzialy/serwer";
 import { domyslneKalkulatora } from "@/lib/demo/cenniki";
@@ -32,8 +32,9 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
   const kod = pierwszy(sp.kod).trim();
   const klasaFiltr = (["budzet", "srednia", "premium"] as const).find((k) => k === pierwszy(sp.klasa)) ?? "";
   const lok = await lokalizacja(kod);
-  const wybrany = produktPoSlugu(pierwszy(sp.produkt));
-  const lista = produkty.filter((p) => p.cenaBrutto != null && p.mocKw != null && (!klasaFiltr || p.klasa === klasaFiltr));
+  const katalog = await pobierzKatalog();
+  const wybrany = katalog.produkt(pierwszy(sp.produkt));
+  const lista = katalog.produkty.filter((p) => p.cenaBrutto != null && p.mocKw != null && (!klasaFiltr || p.klasa === klasaFiltr));
 
   let dane: DaneKalkulatora | null = null;
   if (wybrany && wybrany.cenaBrutto != null && wybrany.mocKw != null) {
@@ -52,7 +53,7 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
     const zestawy = {} as DaneKalkulatora["zestawy"];
     let schemat: string | null = null;
     for (const s of stany) {
-      const z = zbudujZestaw({ kategoria: wybrany.kategoria, mocKw: wybrany.mocKw, klasa, woj, powiat, komin: s, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa, stawki: wiersze, schematy });
+      const z = zbudujZestaw({ kategoria: wybrany.kategoria, mocKw: wybrany.mocKw, klasa, woj, powiat, komin: s, instalatorId: inst?.id, nazwaInstalatora: inst?.nazwa, stawki: wiersze, schematy, katalog });
       schemat = z?.schemat?.nazwa ?? schemat;
       zestawy[s] = {
         osprzet: z?.bom.filter((b) => b.rodzaj === "osprzet") ?? [],
@@ -62,7 +63,7 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
       };
     }
     dane = {
-      produkt: { slug: wybrany.slug, nazwa: `${wybrany.producent} ${wybrany.model}`, kategoria: wybrany.kategoria, kategoriaNazwa: kategoria(wybrany.kategoria)?.nazwa ?? wybrany.kategoria, mocKw: wybrany.mocKw, cena: wybrany.cenaBrutto, klasa, demo: wybrany.demo },
+      produkt: { slug: wybrany.slug, nazwa: `${wybrany.producent} ${wybrany.model}`, kategoria: wybrany.kategoria, kategoriaNazwa: katalog.kategoria(wybrany.kategoria)?.nazwa ?? wybrany.kategoria, mocKw: wybrany.mocKw, cena: wybrany.cenaBrutto, klasa, demo: wybrany.demo },
       kod, woj, powiat, stawki, zestawy, schemat,
       pracaMontazu: wybrany.kategoria.startsWith("pompa") ? "montaz_pc" : wybrany.kategoria === "kociol-gazowy" ? "montaz_gaz" : "montaz_kociol",
       domyslne: { rurMb: domyslneKalkulatora.rurMb, zakres: domyslneKalkulatora.rurZakres, przebicia: domyslneKalkulatora.przebicia },

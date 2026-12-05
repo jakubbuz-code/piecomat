@@ -3,7 +3,7 @@ import Link from "next/link";
 import { dobierz } from "@/lib/dobor";
 import { konfiguracja } from "@/lib/konfiguracja";
 import { lokalizacja } from "@/lib/regiony/serwer";
-import { produktyKategorii } from "@/lib/demo/katalog";
+import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { daneZParametrow, kominZParametru, parametryPubliczne, zParametrami } from "@/lib/parametry";
 import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 import { etykietaDotacji, szacunekDotacji } from "@/lib/dotacje/reguly";
@@ -67,7 +67,7 @@ const liczba = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 1 });
 export default async function ZrodlaCiepla({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const dane = daneZParametrow(sp);
-  const [wsp, schematy] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru()]);
+  const [wsp, schematy, katalog] = await Promise.all([wspolczynnikiDoboru(), schematyDoDoboru(), pobierzKatalog()]);
   const wynik = dobierz(dane, wsp);
   const lok = await lokalizacja(dane.kodPocztowy);
   const komin = kominZParametru(sp);
@@ -94,10 +94,10 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
     let zestaw: Zestaw | null = null;
     for (const klasa of klasy) {
       if (wynik.mocKw == null) break;
-      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki, regulaDotacji, data: teraz, dozwolony, schematy, ogrzewanie: dane.ogrzewanie, cwuZasobnikL: wynik.cwu.zasobnikL });
+      zestaw = zbudujZestaw({ kategoria: t.kategoria, mocKw: wynik.mocKw, klasa, woj, powiat, komin, stawki, regulaDotacji, data: teraz, dozwolony, schematy, ogrzewanie: dane.ogrzewanie, cwuZasobnikL: wynik.cwu.zasobnikL, katalog });
       if (zestaw) break;
     }
-    const wzor = zestaw?.produkt ?? produktyKategorii(t.kategoria).find((p) => typeof p.atrybuty[t.klucz === "pompa" ? (temp === "W35" ? "scop35" : "scop55") : "sprawnosc"] === "number") ?? null;
+    const wzor = zestaw?.produkt ?? katalog.produktyKategorii(t.kategoria).find((p) => typeof p.atrybuty[t.klucz === "pompa" ? (temp === "W35" ? "scop35" : "scop55") : "sprawnosc"] === "number") ?? null;
     const kluczSprawnosci = t.klucz === "pompa" ? (temp === "W35" ? "scop35" : "scop55") : "sprawnosc";
     const surowa = wzor?.atrybuty[kluczSprawnosci];
     const sprawnosc = typeof surowa === "number" ? (t.klucz === "pompa" ? surowa : surowa / 100) : null;

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { SlotReklamowy } from "@/components/reklamy/SlotReklamowy";
-import { atrybutyKategorii, kategoria as kat, produktyKategorii } from "@/lib/demo/katalog";
+import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { lokalizacja } from "@/lib/regiony/serwer";
 import { zMontazemOd } from "@/lib/zestawy";
 import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
@@ -19,7 +19,7 @@ import { breadcrumbJsonLd } from "@/lib/seo";
 
 export async function generateMetadata({ params }: { params: Promise<{ kategoria: string }> }): Promise<Metadata> {
   const { kategoria } = await params;
-  const k = kat(kategoria);
+  const k = (await pobierzKatalog()).kategoria(kategoria);
   return k ? { title: `Porównywarka: ${k.nazwa}`, description: `Porównaj ${k.nazwa.toLowerCase()}: moc, cena, koszt z montażem i gwarancja. Dane oznaczone jako do weryfikacji, ranking bez wpływu reklam.` } : { title: "Nie znaleziono kategorii" };
 }
 
@@ -41,7 +41,8 @@ function porownajLiczby(a: number | null, b: number | null, malejaco: boolean): 
 
 export default async function Porownywarka_({ params, searchParams }: { params: Promise<{ kategoria: string }>; searchParams: Promise<SP> }) {
   const { kategoria } = await params;
-  const k = kat(kategoria);
+  const katalog = await pobierzKatalog();
+  const k = katalog.kategoria(kategoria);
   if (!k) notFound();
   const sp = await searchParams;
 
@@ -58,7 +59,7 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
   const kod = param(sp, "kod");
   const lok = await lokalizacja(kod);
 
-  const wszystkie = produktyKategorii(k.slug);
+  const wszystkie = katalog.produktyKategorii(k.slug);
   const producenci = [...new Set(wszystkie.map((p) => p.producent))].sort((a, b) => a.localeCompare(b, "pl"));
 
   // Filtry. Urządzenia bez znanej wartości (np. dane startowe) zostają na liście i są oznaczone „do weryfikacji”.
@@ -102,7 +103,7 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
   const zMontazem: Record<string, number | null> = {};
   if (lok) {
     const [stawki, schematy] = await Promise.all([stawkiDoWyceny(lok.wojewodztwo), schematyDoDoboru()]);
-    for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat, stawki, schematy);
+    for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat, stawki, schematy, katalog);
   }
 
   const poczatkowe = param(sp, "porownaj").split(",").filter((s) => lista.some((p) => p.slug === s)).slice(0, 4);
@@ -189,7 +190,7 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
           produkty={lista}
           zMontazem={zMontazem}
           maLokalizacje={!!lok}
-          atrybuty={atrybutyKategorii[k.slug] ?? []}
+          atrybuty={katalog.atrybutyKategorii[k.slug] ?? []}
           poczatkowe={poczatkowe}
           kod={lok ? kod : ""}
           mocZDoboru={moc}

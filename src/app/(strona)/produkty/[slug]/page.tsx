@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { atrybutyKategorii, kategoria as kat, produkt as znajdz } from "@/lib/demo/katalog";
+import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { lokalizacja } from "@/lib/regiony/serwer";
 import { etykietaKlasy, zMontazemOd } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
@@ -16,7 +16,7 @@ import { schematyDoDoboru } from "@/lib/silnik/serwer";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const p = znajdz(slug);
+  const p = (await pobierzKatalog()).produkt(slug);
   if (!p) return { title: "Nie znaleziono produktu" };
   return {
     title: `${p.producent} ${p.model}`,
@@ -29,13 +29,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function KartaProduktu({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<SP> }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const p = znajdz(slug);
+  const katalog = await pobierzKatalog();
+  const p = katalog.produkt(slug);
   if (!p) notFound();
-  const k = kat(p.kategoria);
+  const k = katalog.kategoria(p.kategoria);
   const kod = param(sp, "kod");
   const lok = await lokalizacja(kod);
-  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru()) : null;
-  const atrybuty = atrybutyKategorii[p.kategoria] ?? [];
+  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru(), katalog) : null;
+  const atrybuty = katalog.atrybutyKategorii[p.kategoria] ?? [];
   const bezParametrow = p.mocKw == null && p.cenaBrutto == null;
   const doKodu = kod && lok ? `&kod=${encodeURIComponent(kod)}` : "";
 
@@ -78,9 +79,13 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
             {k && <p className="mt-2 text-pomocniczy">{k.nazwa}</p>}
           </header>
 
-          {p.licencjaZdjec === "zielony" ? (
-            // Zdjęcie wolno pokazać wyłącznie przy licencji „zielony”. Model nie ma jeszcze pola z adresem pliku – podłączymy w fazie B.
-            <div className="karta flex h-64 items-center justify-center bg-biel text-pomocniczy"><Ikona nazwa="zdjecie" className="h-10 w-10" /><span className="ml-3">Zdjęcie producenta (licencja zielona)</span></div>
+          {p.zdjecie ? (
+            // Zdjęcie wolno pokazać wyłącznie przy licencji „zielony” (zatwierdzona grafika w panelu producentów).
+            <figure className="karta overflow-hidden bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element -- adres z zewnętrznego źródła producenta, bez optymalizacji */}
+              <img src={p.zdjecie.url} alt={`${p.producent} ${p.model}`} className="h-64 w-full object-contain" loading="lazy" />
+              {p.zdjecie.wlasciciel && <figcaption className="px-4 py-2 text-xs text-pomocniczy">Zdjęcie: {p.zdjecie.wlasciciel}</figcaption>}
+            </figure>
           ) : (
             <div className="karta flex h-64 flex-col items-center justify-center gap-2 bg-biel text-center text-pomocniczy">
               <Ikona nazwa="zdjecie" className="h-12 w-12" />

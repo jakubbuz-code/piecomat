@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { kategorie } from "@/lib/demo/katalog";
-import { produktyKategorii } from "@/lib/demo/katalog";
+import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
 import { Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
@@ -11,7 +10,8 @@ export const metadata: Metadata = {
   description: "Porównaj urządzenia tej samej kategorii albo różne technologie ogrzewania dla swojego domu. Ranking nie zależy od reklam.",
 };
 
-export default function Porownaj() {
+export default async function Porownaj() {
+  const { kategorie, produktyKategorii } = await pobierzKatalog();
   const grupy = [...new Set(kategorie.map((k) => k.grupa))];
   return (
     <>

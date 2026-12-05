@@ -51,6 +51,8 @@ export interface Produkt {
   wady: string[];
   ocena: number | null;
   licencjaZdjec: Licencja;
+  /** Zdjęcie do publikacji – tylko grafika z licencją „zielony”; brak = placeholder. */
+  zdjecie?: { url: string; wlasciciel: string | null } | null;
   status: "do_weryfikacji" | "zweryfikowane";
   demo: boolean;
 }

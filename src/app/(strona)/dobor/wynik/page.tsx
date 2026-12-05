@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { KATEGORIE_WYNIKU, wycenaZParametrow } from "@/lib/wycenaZParametrow";
-import { kategorie } from "@/lib/demo/katalog";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
 import { etykietyDomu, parametryPubliczne, zParametrami } from "@/lib/parametry";
 import { regulaDlaKlienta } from "@/lib/dotacje/reguly";
@@ -23,8 +22,8 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Wynik({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const { dane, wynik, lok, wybrana, rekomendowana, klasa, komin, inst, zestaw, przepisyKategorii, przepisyWybranej, regulaDotacji } = await wycenaZParametrow(sp);
-  const kategorieA = kategorie.filter((k) => (KATEGORIE_WYNIKU as readonly string[]).includes(k.slug));
+  const { dane, wynik, lok, wybrana, rekomendowana, klasa, komin, inst, zestaw, przepisyKategorii, przepisyWybranej, regulaDotacji, katalog } = await wycenaZParametrow(sp);
+  const kategorieA = katalog.kategorie.filter((k) => (KATEGORIE_WYNIKU as readonly string[]).includes(k.slug));
   const niedozwolona = przepisyWybranej.status === "niedozwolone";
   const paliwoStale = !wybrana.startsWith("pompa");
   const rok = przedzialyRokuBudowy.find((p) => p.klucz === dane.rokBudowy)?.etykieta ?? "nie wiem";

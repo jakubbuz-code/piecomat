@@ -5,6 +5,7 @@ import { KomunikatDemo, OdznakaStatusu, Pigulki } from "@/components/panel/nadzo
 import { etykietaStatusu, instalator, zapytania } from "@/lib/demo/operacje";
 import { kategoria } from "@/lib/demo/katalog";
 import { dataGodzina, kwota } from "@/lib/format";
+import { ZapytaniaZBazy } from "@/components/panel/nadzor/ZapytaniaZBazy";
 
 export default async function Zapytania({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { status } = await searchParams;
@@ -14,6 +15,8 @@ export default async function Zapytania({ searchParams }: { searchParams: Promis
   return (
     <>
       <TytulPanelu tytul="Zapytania i dostarczenia" opis={`${lista.length} z ${zapytania.length} zapytań`} akcje={<Demo />} />
+      <ZapytaniaZBazy />
+      <h2 className="mb-3 text-lg">Zapytania pokazowe</h2>
       <Pigulki pozycje={[{ href: "/panel/zapytania", etykieta: "Wszystkie", aktywna: !status }, ...uzyte.map((s) => ({ href: `/panel/zapytania?status=${s}`, etykieta: etykietaStatusu[s as keyof typeof etykietaStatusu], aktywna: status === s }))]} />
       <KomunikatDemo />
       <div className="mt-4">

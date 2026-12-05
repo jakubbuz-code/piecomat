@@ -403,6 +403,7 @@ model Zapytanie {
   kodSms        KodSms?
   przyjeto      DateTime?
   terminPrzyjecia DateTime?
+  zanonimizowano DateTime? // RODO: dane osobowe usunięte, statystyka zostaje
   zgloszenie    ZgloszenieNiepoprawne?
   przydzialy    PrzydzialZapytania[]
 

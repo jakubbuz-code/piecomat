@@ -7,6 +7,7 @@ import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
 import { BladPortfela, OPCJE_TX, pobierzOplate, zwrocOplate } from "@/lib/portfel/ksiega";
 import { wczytajPortfel } from "@/lib/portfel/serwer";
 import { cenaZapytania } from "@/lib/portfel/ustawienia";
+import { trybDemo } from "@/lib/portfel/tryb";
 import { mozeZglosic, przejscie, sprawdzPowod, type Wynik } from "./przejscia";
 
 /**
@@ -39,9 +40,6 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   }
   // Przyjęcie zapytania (wyjście ze statusu PRZYDZIELONE) pobiera opłatę z portfela (15i), gdy rozliczenia są włączone.
   const przyjecie = z.status === "PRZYDZIELONE";
-  const [u, inst] = przyjecie
-    ? await Promise.all([wczytajPortfel(), db().instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } })])
-    : [null, null];
   try {
     await db().$transaction(async (tx) => {
       const przyjeto = z.przyjeto ?? (przyjecie ? new Date() : null);
@@ -50,8 +48,11 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
         const n = await tx.zapytanie.updateMany({ where: { id: z.id, status: "PRZYDZIELONE", instalatorId }, data: { status: nowy, przyjeto } });
         if (!n.count) throw new BladPortfela("KONFLIKT_KLUCZA", "Zapytanie zostało już przyjęte albo przekazane dalej.");
         await zakonczPrzydzial(tx, z.id, "PRZYJETY");
-        const op = await pobierzOplate(tx, { zapytanieId: z.id, numer: z.numer, instalatorId, cenaGrosze: cenaZapytania(u!, inst?.cenaZapytaniaGrosze), blokadaUjemnegoSalda: u!.blokadaUjemnegoSalda, kto });
-        if (op?.nowy) await log(tx, "portfel.oplata", z.id, { kto, instalatorId, kwotaGrosze: op.wpis.kwotaGrosze, saldoPoGrosze: op.wpis.saldoPoGrosze });
+        // Ustawienia i cena firmy czytane w tej samej transakcji co opłata (spójność ze zmianą ceny w trakcie).
+        const u = await wczytajPortfel(tx);
+        const inst = await tx.instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } });
+        const op = await pobierzOplate(tx, { zapytanieId: z.id, numer: z.numer, instalatorId, cenaGrosze: cenaZapytania(u, inst?.cenaZapytaniaGrosze), blokadaUjemnegoSalda: u.blokadaUjemnegoSalda, kto, demo: trybDemo() });
+        if (op?.nowy) await log(tx, "portfel.oplata", z.id, { kto, instalatorId, kwotaGrosze: op.wpis.kwotaGrosze, saldoPoGrosze: String(op.wpis.saldoPoGrosze) });
       } else {
         await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
       }

@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import { kwotyZBrutto, mozliwePrzejscie, numerFaktury, type DaneFakturyKsef, type Nabywca, type PozycjaFaktury, type StatusFaktury } from "./faktury";
+import { dataPolska, kwotyZBrutto, mozliwePrzejscie, numerFaktury, seriaFaktury, type DaneFakturyKsef, type Nabywca, type PozycjaFaktury, type StatusFaktury } from "./faktury";
 import type { AdapterKsef } from "./ksef";
 import { brakiSprzedawcy, type UstawieniaFaktur } from "./ustawienia";
 
@@ -59,29 +59,39 @@ export const daneDoKsef = (f: FakturaZBazy): DaneFakturyKsef => ({
 export async function wyslijDoKsef(p: PrismaClient, id: string, u: UstawieniaFaktur, ksef: AdapterKsef, kto: string, teraz = new Date()): Promise<Wynik> {
   const braki = brakiSprzedawcy(u.sprzedawca);
   if (braki.length) return { ok: false, blad: `Uzupełnij dane sprzedawcy w ustawieniach (${braki.join(", ")}).` };
+  const przed = await p.faktura.findUnique({ where: { id }, select: { demo: true } });
+  if (przed && zablokowanaTestowa(przed, ksef)) return { ok: false, blad: BLAD_TESTOWEJ };
   const f = await p.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`faktura:${id}`}))`;
     const f = await tx.faktura.findUnique({ where: { id } });
     if (!f || f.status !== "ROBOCZA") return f;
-    const rok = teraz.getFullYear();
-    const l = await tx.licznikFaktur.upsert({ where: { rok }, update: { ostatni: { increment: 1 } }, create: { rok, ostatni: 1 } });
-    const numer = numerFaktury(rok, l.ostatni);
+    // Rok numeracji w strefie polskiej, niezależnie od strefy serwera (1.01 00:30 w Polsce to w UTC jeszcze 31.12).
+    const { rok } = dataPolska(teraz);
+    const seria = seriaFaktury(f.demo);
+    const l = await tx.licznikFaktur.upsert({ where: { seria_rok: { seria, rok } }, update: { ostatni: { increment: 1 } }, create: { seria, rok, ostatni: 1 } });
+    const numer = numerFaktury(rok, l.ostatni, seria);
     const n = await tx.faktura.update({ where: { id }, data: { numer, dataWystawienia: teraz, sprzedawca: { ...u.sprzedawca }, status: "WYSLANA", wyslano: teraz, srodowiskoKsef: ksef.srodowisko } });
     await audyt(tx, "faktura.wyslana", id, { kto, numer, srodowisko: ksef.srodowisko });
     return n;
   }, OPCJE_TX);
   if (!f) return { ok: false, blad: "Nie znaleziono faktury." };
   if (f.numerReferencyjnyKsef || f.status !== "WYSLANA") return { ok: true };
+  if (zablokowanaTestowa(f, ksef)) return { ok: false, blad: BLAD_TESTOWEJ };
   const { numerReferencyjny } = await ksef.wyslij(daneDoKsef(f));
   await p.faktura.update({ where: { id }, data: { numerReferencyjnyKsef: numerReferencyjny } });
   return { ok: true };
 }
+
+/** Faktura z płatności testowej (demo) może trafić wyłącznie do atrapy KSeF. */
+const BLAD_TESTOWEJ = "Faktura z płatności testowej nie może być wysłana do KSeF (dozwolona tylko atrapa).";
+const zablokowanaTestowa = (f: { demo: boolean }, ksef: AdapterKsef) => f.demo && ksef.srodowisko !== "atrapa";
 
 /** Odpytanie KSeF o status wysłanej faktury: PRZYJETA (z numerem KSeF) albo ODRZUCONA (z komunikatem). */
 export async function sprawdzStatusKsef(p: PrismaClient, id: string, ksef: AdapterKsef, kto: string): Promise<Wynik<{ status: StatusFaktury }>> {
   const f = await p.faktura.findUnique({ where: { id } });
   if (!f) return { ok: false, blad: "Nie znaleziono faktury." };
   if (f.status !== "WYSLANA") return { ok: true, status: f.status };
+  if (zablokowanaTestowa(f, ksef)) return { ok: false, blad: BLAD_TESTOWEJ };
   if (!f.numerReferencyjnyKsef) {
     // Wysyłka przerwana po nadaniu numeru – ponawiamy samą wysyłkę.
     const { numerReferencyjny } = await ksef.wyslij(daneDoKsef(f));

@@ -564,7 +564,7 @@ model WpisPortfela {
   instalator        Instalator          @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
   rodzaj            RodzajWpisuPortfela
   kwotaGrosze       Int
-  saldoPoGrosze     Int // saldo po wpisie (dla historii); źródłem prawdy jest suma kwot
+  saldoPoGrosze     BigInt // saldo po wpisie (dla historii, w puli wpisu: demo albo rzeczywistej); źródłem prawdy jest suma kwot
   kluczIdempotencji String              @unique
   zapytanieId       String?
   zgloszenieId      String?
@@ -648,6 +648,9 @@ model Faktura {
 
 /** Licznik numerów faktur w roku (numeracja ciągła, nadawana w transakcji). */
 model LicznikFaktur {
-  rok     Int @id
-  ostatni Int @default(0)
+  seria   String @default("FV") // "FV" – faktury rzeczywiste, "TEST" – faktury z płatności testowych (osobna numeracja)
+  rok     Int // rok w strefie Europe/Warsaw
+  ostatni Int    @default(0)
+
+  @@id([seria, rok])
 }

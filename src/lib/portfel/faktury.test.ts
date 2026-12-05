@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kwotyZBrutto, mozliwePrzejscie, numerFaktury, type DaneFakturyKsef } from "./faktury";
+import { dataPolska, kwotyZBrutto, mozliwePrzejscie, numerFaktury, seriaFaktury, type DaneFakturyKsef } from "./faktury";
 import { atrapaKsef, bledyFaktury } from "./ksef";
 
 // Stawki w testach są parametrami wejściowymi funkcji, nie wartościami konfiguracji aplikacji.
@@ -32,6 +32,16 @@ describe("numeracja i statusy", () => {
   it("numer z rokiem i kolejnym numerem", () => {
     expect(numerFaktury(2026, 7)).toBe("FV/2026/00007");
   });
+  it("faktury z płatności testowych mają osobną serię TEST", () => {
+    expect(seriaFaktury(true)).toBe("TEST");
+    expect(seriaFaktury(false)).toBe("FV");
+    expect(numerFaktury(2026, 3, seriaFaktury(true))).toBe("TEST/2026/00003");
+  });
+  it("data i rok w strefie Europe/Warsaw (31.12 23:30 PL i 1.01 00:30 PL)", () => {
+    expect(dataPolska(new Date("2026-12-31T22:30:00Z"))).toEqual({ rok: 2026, iso: "2026-12-31" }); // 23:30 PL
+    expect(dataPolska(new Date("2026-12-31T23:30:00Z"))).toEqual({ rok: 2027, iso: "2027-01-01" }); // 00:30 PL
+    expect(dataPolska(new Date("2026-06-30T22:30:00Z"))).toEqual({ rok: 2026, iso: "2026-07-01" }); // czas letni, UTC+2
+  });
   it("robocza → wysłana → przyjęta / odrzucona; przyjęta jest ostateczna", () => {
     expect(mozliwePrzejscie("ROBOCZA", "WYSLANA")).toBe(true);
     expect(mozliwePrzejscie("ROBOCZA", "PRZYJETA")).toBe(false);
@@ -55,6 +65,13 @@ describe("atrapa KSeF", () => {
     expect(s.status).toBe("PRZYJETA");
     if (s.status === "PRZYJETA") expect(s.numerKsef).toMatch(/^1111111111-20261206-ATRAPA-[0-9A-F]{12}$/);
     expect((await atrapaKsef.wyslij(f)).numerReferencyjny).toBe(numerReferencyjny);
+  });
+
+  it("numer KSeF atrapy zawiera datę wystawienia w strefie polskiej", async () => {
+    const g = { ...f, dataWystawienia: new Date("2026-12-31T23:30:00Z") }; // 1.01.2027 00:30 w Polsce
+    const s = await atrapaKsef.status((await atrapaKsef.wyslij(g)).numerReferencyjny, g);
+    if (s.status !== "PRZYJETA") throw new Error("oczekiwano przyjęcia");
+    expect(s.numerKsef).toMatch(/^1111111111-20270101-ATRAPA-/);
   });
 
   it("odrzuca fakturę z błędnym NIP nabywcy", async () => {

@@ -21,7 +21,8 @@ export interface WierszWpisu {
   id: string;
   rodzaj: keyof typeof ETYKIETY_WPISU;
   kwotaGrosze: number;
-  saldoPoGrosze: number;
+  saldoPoGrosze: bigint;
+  demo: boolean;
   opis: string | null;
   uzasadnienie: string | null;
   kto: string;
@@ -42,7 +43,7 @@ export function HistoriaPortfela({ wpisy, pokazKto = false }: { wpisy: WierszWpi
             <tr key={w.id}>
               <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(w.utworzono)}</td>
               <td className="px-4 py-3">
-                <span className="font-semibold">{ETYKIETY_WPISU[w.rodzaj]}</span>
+                <span className="font-semibold">{ETYKIETY_WPISU[w.rodzaj]}</span>{w.demo && <> <Odznaka rodzaj="weryfikacja">demo</Odznaka></>}
                 {w.opis && <span className="block text-pomocniczy">{w.opis}</span>}
                 {w.uzasadnienie && <span className="block text-pomocniczy">Uzasadnienie: {w.uzasadnienie}</span>}
               </td>

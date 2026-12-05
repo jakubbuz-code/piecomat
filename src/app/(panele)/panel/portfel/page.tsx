@@ -6,6 +6,7 @@ import { Demo, Odznaka } from "@/components/ui/Odznaka";
 import { bazaDostepna, db } from "@/lib/db";
 import { wymagajRoli } from "@/lib/sesja";
 import { salda } from "@/lib/portfel/ksiega";
+import { trybDemo } from "@/lib/portfel/tryb";
 import { wczytajFaktury, wczytajPortfel } from "@/lib/portfel/serwer";
 import { brakiSprzedawcy, cenaZapytania, doPola, KLUCZ_FAKTUR, KLUCZ_PORTFELA, niskieSaldo, stacNaZapytanie, zlote } from "@/lib/portfel/ustawienia";
 import { zapiszUstawieniaFaktur, zapiszUstawieniaPortfela } from "./akcje";
@@ -30,9 +31,9 @@ export default async function PortfelNadzor() {
         <span className="rounded-full border border-granat bg-granat px-4 py-2 text-sm font-semibold text-biel">Salda i ustawienia</span>
         <Link href="/panel/portfel/faktury" className="rounded-full border border-popiol bg-white px-4 py-2 text-sm font-semibold">Faktury i KSeF</Link>
       </nav>
-      <KomunikatDemo>Płatności działają wyłącznie w trybie testowym (atrapa operatora), a faktury trafiają do atrapy KSeF – bez połączenia z prawdziwym systemem. Sposób fakturowania doładowań (np. faktura zaliczkowa czy przy rozliczeniu) czeka na potwierdzenie księgowej.</KomunikatDemo>
+      <KomunikatDemo>Płatności działają wyłącznie w trybie testowym (atrapa operatora, tylko przy DEMO_MODE=true albo PLATNOSCI_TRYB=test; w innym razie doładowanie jest niedostępne). Doładowania testowe są wpisami demo – poza trybem demo nie pokrywają opłat i nie liczą się do salda poniżej. Faktury z nich mają serię TEST, a faktury trafiają do atrapy KSeF – bez połączenia z prawdziwym systemem. Sposób fakturowania doładowań (np. faktura zaliczkowa czy przy rozliczeniu) czeka na potwierdzenie księgowej.</KomunikatDemo>
 
-      <Sekcja tytul="Salda firm" opis="Saldo = suma wpisów księgi. Kliknij firmę, by zobaczyć historię, płatności i zrobić korektę.">
+      <Sekcja tytul="Salda firm" opis={`Saldo = suma wpisów księgi${trybDemo() ? " (tryb demo: z wpisami demo)" : " (bez wpisów demo)"}. Kliknij firmę, by zobaczyć historię, płatności i zrobić korektę.`}>
         <div className="karta overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-ramka text-pomocniczy">
@@ -40,12 +41,12 @@ export default async function PortfelNadzor() {
             </thead>
             <tbody className="divide-y divide-ramka">
               {firmy.map((i) => {
-                const saldo = s.get(i.id) ?? 0;
+                const saldo = s.get(i.id) ?? 0n;
                 const cena = cenaZapytania(u, i.cenaZapytaniaGrosze);
                 return (
                   <tr key={i.id}>
                     <td className="px-4 py-3"><Link className="link" href={`/panel/portfel/${i.id}`}>{i.nazwa}</Link> {i.demo && <Demo />}</td>
-                    <td className={`px-4 py-3 text-right font-semibold ${saldo < 0 ? "text-red-700" : ""}`}>{zlote(saldo)}</td>
+                    <td className={`px-4 py-3 text-right font-semibold ${saldo < 0n ? "text-red-700" : ""}`}>{zlote(saldo)}</td>
                     <td className="px-4 py-3">{u.wlaczony ? zlote(cena) : "rozliczenia wyłączone"}{i.cenaZapytaniaGrosze != null && <span className="block text-xs text-pomocniczy">cena firmy</span>}</td>
                     <td className="px-4 py-3 space-x-1">
                       {!stacNaZapytanie(u, i.cenaZapytaniaGrosze, saldo) && <Odznaka rodzaj="blad">brak środków – pomijana w przydziale</Odznaka>}

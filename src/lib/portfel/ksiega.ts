@@ -1,11 +1,14 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { RodzajWpisuPortfela } from "@/generated/prisma/enums";
+import { trybDemo } from "./tryb";
 
 /**
  * Księga portfela instalatora (15i). Bez „server-only”, żeby testy mogły użyć własnego klienta bazy.
  * Zasady:
  * - każda operacja to nowy, niezmienialny wpis (UPDATE/DELETE blokuje trigger w bazie),
- * - saldo = suma kwot wpisów,
+ * - saldo = suma kwot wpisów (BIGINT – suma wielu operacji nie mieści się w INTEGER),
+ * - pule: wpisy demo (płatności testowe, instancja pokazowa) i rzeczywiste. Poza DEMO_MODE saldo liczy tylko
+ *   wpisy rzeczywiste, więc środki testowe nie pokrywają opłat za zapytania. Wpis demo liczy się w puli „wszystko”.
  * - zapis w transakcji z blokadą doradczą na instalatora (równoległe obciążenia nie „przeskoczą” salda),
  * - klucz idempotencji: powtórzenie tej samej operacji zwraca istniejący wpis zamiast tworzyć nowy.
  */
@@ -13,7 +16,7 @@ import type { RodzajWpisuPortfela } from "@/generated/prisma/enums";
 type Tx = Prisma.TransactionClient;
 
 export class BladPortfela extends Error {
-  constructor(public kod: "BRAK_SRODKOW" | "KONFLIKT_KLUCZA" | "ZLA_KWOTA", komunikat: string) {
+  constructor(public kod: "BRAK_SRODKOW" | "KONFLIKT_KLUCZA" | "ZLA_KWOTA" | "NIEDOSTEPNE", komunikat: string) {
     super(komunikat);
     this.name = "BladPortfela";
   }
@@ -47,14 +50,18 @@ export async function zablokujPortfel(tx: Tx, instalatorId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`portfel:${instalatorId}`}))`;
 }
 
-export async function saldo(tx: Tx | PrismaClient, instalatorId: string): Promise<number> {
-  const a = await tx.wpisPortfela.aggregate({ where: { instalatorId }, _sum: { kwotaGrosze: true } });
-  return a._sum.kwotaGrosze ?? 0;
+/**
+ * Saldo portfela w groszach (BigInt). zDemo = true → wszystkie wpisy (także demo); false → tylko rzeczywiste.
+ * Domyślnie według trybu: w DEMO_MODE wszystkie, poza nim tylko rzeczywiste.
+ */
+export async function saldo(tx: Tx | PrismaClient, instalatorId: string, zDemo = trybDemo()): Promise<bigint> {
+  const [r] = await tx.$queryRaw<{ s: bigint }[]>`SELECT COALESCE(SUM("kwotaGrosze"), 0)::bigint AS s FROM "WpisPortfela" WHERE "instalatorId" = ${instalatorId} AND (${zDemo} OR NOT "demo")`;
+  return BigInt(r?.s ?? 0);
 }
 
-export async function salda(tx: Tx | PrismaClient): Promise<Map<string, number>> {
-  const g = await tx.wpisPortfela.groupBy({ by: ["instalatorId"], _sum: { kwotaGrosze: true } });
-  return new Map(g.map((x) => [x.instalatorId, x._sum.kwotaGrosze ?? 0]));
+export async function salda(tx: Tx | PrismaClient, zDemo = trybDemo()): Promise<Map<string, bigint>> {
+  const r = await tx.$queryRaw<{ id: string; s: bigint }[]>`SELECT "instalatorId" AS id, COALESCE(SUM("kwotaGrosze"), 0)::bigint AS s FROM "WpisPortfela" WHERE (${zDemo} OR NOT "demo") GROUP BY "instalatorId"`;
+  return new Map(r.map((x) => [x.id, BigInt(x.s)]));
 }
 
 /**
@@ -71,9 +78,10 @@ export async function zapiszWpis(tx: Tx, w: NowyWpis) {
     }
     return { wpis: byl, nowy: false as const };
   }
-  const przed = await saldo(tx, w.instalatorId);
-  const po = przed + w.kwotaGrosze;
-  if (w.kwotaGrosze < 0 && !w.pozwolUjemne && po < 0) {
+  // Pula wpisu: wpis demo liczy się do sumy wszystkich wpisów, rzeczywisty – tylko do rzeczywistych.
+  const przed = await saldo(tx, w.instalatorId, w.demo ?? false);
+  const po = przed + BigInt(w.kwotaGrosze);
+  if (w.kwotaGrosze < 0 && !w.pozwolUjemne && po < 0n) {
     throw new BladPortfela("BRAK_SRODKOW", "Brak wystarczających środków w portfelu.");
   }
   const wpis = await tx.wpisPortfela.create({
@@ -86,12 +94,15 @@ export async function zapiszWpis(tx: Tx, w: NowyWpis) {
   return { wpis, nowy: true as const };
 }
 
-/** Opłata za przyjęte zapytanie. cenaGrosze = null → rozliczenia wyłączone, nic nie pobieramy. */
-export async function pobierzOplate(tx: Tx, o: { zapytanieId: string; numer: string; instalatorId: string; cenaGrosze: number | null; blokadaUjemnegoSalda: boolean; kto: string }) {
+/**
+ * Opłata za przyjęte zapytanie. cenaGrosze = null → rozliczenia wyłączone, nic nie pobieramy.
+ * demo = tryb pokazowy (DEMO_MODE): opłata demo może być pokryta środkami demo; rzeczywista – tylko rzeczywistymi.
+ */
+export async function pobierzOplate(tx: Tx, o: { zapytanieId: string; numer: string; instalatorId: string; cenaGrosze: number | null; blokadaUjemnegoSalda: boolean; kto: string; demo: boolean }) {
   if (o.cenaGrosze == null) return null;
   return zapiszWpis(tx, {
     instalatorId: o.instalatorId, rodzaj: "OPLATA_ZAPYTANIE", kwotaGrosze: -o.cenaGrosze, kluczIdempotencji: kluczOplaty(o.zapytanieId, o.instalatorId),
-    kto: o.kto, zapytanieId: o.zapytanieId, opis: `Opłata za przyjęte zapytanie ${o.numer}`, pozwolUjemne: !o.blokadaUjemnegoSalda,
+    kto: o.kto, zapytanieId: o.zapytanieId, opis: `Opłata za przyjęte zapytanie ${o.numer}`, pozwolUjemne: !o.blokadaUjemnegoSalda, demo: o.demo,
   });
 }
 
@@ -105,31 +116,57 @@ export async function zwrocOplate(tx: Tx, o: { zapytanieId: string; numer: strin
   if (!oplata) return null;
   return zapiszWpis(tx, {
     instalatorId: o.instalatorId, rodzaj: "ZWROT_ZAPYTANIE", kwotaGrosze: -oplata.kwotaGrosze, kluczIdempotencji: kluczZwrotu(o.zapytanieId, o.instalatorId),
-    kto: o.kto, zapytanieId: o.zapytanieId, zgloszenieId: o.zgloszenieId, opis: `Zwrot za uznane zgłoszenie zapytania ${o.numer}`,
+    kto: o.kto, zapytanieId: o.zapytanieId, zgloszenieId: o.zgloszenieId, opis: `Zwrot za uznane zgłoszenie zapytania ${o.numer}`, demo: oplata.demo,
   });
 }
 
 /** Korekta nadzoru: wymaga uzasadnienia; klucz z formularza chroni przed podwójnym wysłaniem. */
-export async function korekta(tx: Tx, o: { instalatorId: string; kwotaGrosze: number; uzasadnienie: string; kto: string; klucz: string; pozwolUjemne?: boolean }) {
+export async function korekta(tx: Tx, o: { instalatorId: string; kwotaGrosze: number; uzasadnienie: string; kto: string; klucz: string; pozwolUjemne?: boolean; demo: boolean }) {
   if (o.uzasadnienie.trim().length < 5) throw new BladPortfela("ZLA_KWOTA", "Korekta wymaga uzasadnienia (min. 5 znaków).");
   return zapiszWpis(tx, {
     instalatorId: o.instalatorId, rodzaj: "KOREKTA", kwotaGrosze: o.kwotaGrosze, kluczIdempotencji: `korekta:${o.klucz}`,
-    kto: o.kto, uzasadnienie: o.uzasadnienie.trim(), opis: "Korekta nadzoru", pozwolUjemne: o.pozwolUjemne,
+    kto: o.kto, uzasadnienie: o.uzasadnienie.trim(), opis: "Korekta nadzoru", pozwolUjemne: o.pozwolUjemne, demo: o.demo,
   });
 }
 
+/** Warunki doładowania: moduł portfela włączony i dostępny operator płatności (atrapa tylko w trybie testowym). */
+export interface WarunkiDoladowania {
+  modulWlaczony: boolean;
+  atrapaDozwolona: boolean;
+}
+
+export function bladDoladowania(w: WarunkiDoladowania, testowa: boolean): string | null {
+  if (!w.modulWlaczony) return "Portfel jest wyłączony – doładowanie niedostępne.";
+  if (testowa && !w.atrapaDozwolona) return "Doładowanie niedostępne: brak operatora płatności.";
+  return null;
+}
+
 /**
- * Potwierdzenie płatności doładowania: płatność → OPLACONA i wpis DOLADOWANIE w jednej transakcji.
+ * Potwierdzenie płatności doładowania: płatność → OPLACONA i wpis DOLADOWANIE w jednej transakcji, pod blokadą portfela.
+ * Zmiana statusu warunkowa (tylko z OCZEKUJE), więc równoległe anulowanie i potwierdzenie się wykluczają.
  * Powtórne potwierdzenie (np. podwójne kliknięcie, ponowione powiadomienie operatora) nie dubluje środków.
+ * Wpis z płatności testowej (atrapa) jest oznaczony jako demo – poza DEMO_MODE nie pokrywa opłat.
  */
-export async function zaksiegujDoladowanie(tx: Tx, platnoscId: string, kto: string) {
+export async function zaksiegujDoladowanie(tx: Tx, platnoscId: string, kto: string, warunki: WarunkiDoladowania) {
   const p = await tx.platnoscPortfela.findUniqueOrThrow({ where: { id: platnoscId } });
   await zablokujPortfel(tx, p.instalatorId);
-  const teraz = await tx.platnoscPortfela.findUniqueOrThrow({ where: { id: platnoscId } });
-  if (teraz.status === "ANULOWANA") throw new BladPortfela("KONFLIKT_KLUCZA", "Płatność została anulowana.");
-  if (teraz.status === "OCZEKUJE") await tx.platnoscPortfela.update({ where: { id: platnoscId }, data: { status: "OPLACONA", oplacono: new Date() } });
+  const n = await tx.platnoscPortfela.updateMany({ where: { id: platnoscId, status: "OCZEKUJE" }, data: { status: "OPLACONA", oplacono: new Date() } });
+  if (n.count) {
+    const blad = bladDoladowania(warunki, p.testowa);
+    if (blad) throw new BladPortfela("NIEDOSTEPNE", blad); // wycofuje zmianę statusu (transakcja)
+  } else {
+    const teraz = await tx.platnoscPortfela.findUniqueOrThrow({ where: { id: platnoscId } });
+    if (teraz.status !== "OPLACONA") throw new BladPortfela("KONFLIKT_KLUCZA", "Płatność została anulowana.");
+  }
   return zapiszWpis(tx, {
     instalatorId: p.instalatorId, rodzaj: "DOLADOWANIE", kwotaGrosze: p.kwotaGrosze, kluczIdempotencji: kluczDoladowania(p.id),
-    kto, platnoscId: p.id, opis: `Doładowanie portfela (${p.testowa ? "płatność testowa – atrapa" : p.operator})`,
+    kto, platnoscId: p.id, opis: `Doładowanie portfela (${p.testowa ? "płatność testowa – atrapa" : p.operator})`, demo: p.testowa,
   });
+}
+
+/** Anulowanie oczekującej płatności – pod tą samą blokadą portfela co potwierdzenie. */
+export async function anulujPlatnoscTx(tx: Tx, platnoscId: string, instalatorId: string): Promise<boolean> {
+  await zablokujPortfel(tx, instalatorId);
+  const n = await tx.platnoscPortfela.updateMany({ where: { id: platnoscId, instalatorId, status: "OCZEKUJE" }, data: { status: "ANULOWANA" } });
+  return n.count > 0;
 }

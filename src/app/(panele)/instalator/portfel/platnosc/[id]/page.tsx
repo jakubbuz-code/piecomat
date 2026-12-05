@@ -6,6 +6,7 @@ import { ETYKIETY_PLATNOSCI } from "@/components/panel/portfel/Wspolne";
 import { bazaDostepna, db } from "@/lib/db";
 import { wymagajRoli } from "@/lib/sesja";
 import { zlote } from "@/lib/portfel/ustawienia";
+import { atrapaPlatnosciDozwolona, BRAK_OPERATORA } from "@/lib/portfel/tryb";
 import { anuluj, zaplacTestowo } from "../../akcje";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,10 @@ export default async function PlatnoscTestowa({ params }: { params: Promise<{ id
         <p className="text-sm font-semibold tracking-wide text-amber-800 uppercase">Tryb testowy · atrapa</p>
         <p>Doładowanie portfela: <strong className="text-2xl">{zlote(p.kwotaGrosze)}</strong></p>
         <p className="text-sm text-pomocniczy">Status: {ETYKIETY_PLATNOSCI[p.status]}</p>
-        {p.status === "OCZEKUJE" ? (
+        {p.status === "OCZEKUJE" && !atrapaPlatnosciDozwolona() ? (
+          <div className="space-y-3"><p className="text-sm font-semibold text-red-700">{BRAK_OPERATORA}</p>
+            <FormularzAkcji akcja={anuluj.bind(null, p.id)} przycisk="Anuluj płatność" drugi className="" /></div>
+        ) : p.status === "OCZEKUJE" ? (
           <div className="flex flex-wrap gap-3">
             <FormularzAkcji akcja={zaplacTestowo.bind(null, p.id)} przycisk="Zapłać (test)" className="" />
             <FormularzAkcji akcja={anuluj.bind(null, p.id)} przycisk="Anuluj" drugi className="" />

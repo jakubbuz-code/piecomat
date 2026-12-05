@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DaneFakturyKsef } from "./faktury";
+import { dataPolska, type DaneFakturyKsef } from "./faktury";
 import { poprawnyNip } from "./ustawienia";
 
 /**
@@ -43,7 +43,7 @@ export const atrapaKsef: AdapterKsef = {
   async status(ref, f) {
     const bledy = bledyFaktury(f);
     if (bledy.length) return { status: "ODRZUCONA", komunikat: `Atrapa KSeF odrzuciła fakturę: ${bledy.join(", ")}.` };
-    const d = f.dataWystawienia.toISOString().slice(0, 10).replace(/-/g, "");
+    const d = dataPolska(f.dataWystawienia).iso.replace(/-/g, ""); // data w strefie Europe/Warsaw, nie UTC
     return { status: "PRZYJETA", numerKsef: `${f.sprzedawca.nip.replace(/\D/g, "")}-${d}-ATRAPA-${skrot(ref, 12)}` };
   },
 };

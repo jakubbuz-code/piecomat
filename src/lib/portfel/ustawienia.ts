@@ -61,14 +61,14 @@ export function cenaZapytania(u: UstawieniaPortfela, cenaFirmyGrosze: number | n
 }
 
 /** Czy firma może dostać kolejne płatne zapytanie (15i: brak środków → zapytanie trafia do kolejnej firmy). */
-export function stacNaZapytanie(u: UstawieniaPortfela, cenaFirmyGrosze: number | null | undefined, saldoGrosze: number): boolean {
+export function stacNaZapytanie(u: UstawieniaPortfela, cenaFirmyGrosze: number | null | undefined, saldoGrosze: bigint | number): boolean {
   const cena = cenaZapytania(u, cenaFirmyGrosze);
   if (cena == null || !u.blokadaUjemnegoSalda) return true;
-  return saldoGrosze - cena >= 0;
+  return BigInt(saldoGrosze) - BigInt(cena) >= 0n;
 }
 
-export function niskieSaldo(u: UstawieniaPortfela, saldoGrosze: number): boolean {
-  return u.progNiskiegoSaldaGrosze != null && saldoGrosze < u.progNiskiegoSaldaGrosze;
+export function niskieSaldo(u: UstawieniaPortfela, saldoGrosze: bigint | number): boolean {
+  return u.progNiskiegoSaldaGrosze != null && BigInt(saldoGrosze) < BigInt(u.progNiskiegoSaldaGrosze);
 }
 
 /** Maksymalna kwota pojedynczej operacji – granica techniczna typu Int w bazie, nie limit biznesowy. */
@@ -90,9 +90,12 @@ export function naGrosze(tekst: string | null | undefined, { ujemne = false } = 
 
 const zl = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Grosze → „1 234,56 zł”. Dzielenie tylko do wyświetlenia. null = „do ustalenia”. */
-export function zlote(grosze: number | null | undefined, gdyBrak = DO_USTALENIA): string {
-  return grosze == null ? gdyBrak : zl.format(grosze / 100);
+/** Grosze → „1 234,56 zł”. Formatowanie z zapisu dziesiętnego (bez dzielenia float), też dla BigInt. null = „do ustalenia”. */
+export function zlote(grosze: number | bigint | null | undefined, gdyBrak = DO_USTALENIA): string {
+  if (grosze == null) return gdyBrak;
+  const g = BigInt(grosze), a = g < 0n ? -g : g;
+  const dziesietnie = `${g < 0n ? "-" : ""}${a / 100n}.${String(a % 100n).padStart(2, "0")}`;
+  return zl.format(dziesietnie as unknown as number); // Intl.NumberFormat przyjmuje dokładny zapis dziesiętny jako tekst
 }
 
 /** Grosze → wartość do pola formularza („123,45”). */

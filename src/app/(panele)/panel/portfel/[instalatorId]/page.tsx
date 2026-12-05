@@ -32,7 +32,7 @@ export default async function PortfelFirmy({ params }: { params: Promise<{ insta
       <TytulPanelu tytul={`Portfel: ${i.nazwa}`} opis={`NIP ${i.nip}`} akcje={i.demo ? <Demo /> : undefined} />
       <p className="mb-4"><Link className="link" href="/panel/portfel">← Wszystkie salda</Link></p>
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="karta p-5"><p className="text-sm text-pomocniczy">Saldo</p><p className={`text-2xl font-bold ${s < 0 ? "text-red-700" : ""}`}>{zlote(s)}</p>
+        <div className="karta p-5"><p className="text-sm text-pomocniczy">Saldo</p><p className={`text-2xl font-bold ${s < 0n ? "text-red-700" : ""}`}>{zlote(s)}</p>
           {niskieSaldo(u, s) && <Odznaka rodzaj="weryfikacja">niskie saldo</Odznaka>}</div>
         <div className="karta p-5"><p className="text-sm text-pomocniczy">Cena zapytania dla firmy</p><p className="text-2xl font-bold">{u.wlaczony ? zlote(cenaZapytania(u, i.cenaZapytaniaGrosze)) : "wyłączone"}</p></div>
         <div className="karta p-5"><p className="text-sm text-pomocniczy">Liczba operacji</p><p className="text-2xl font-bold">{wpisy.length}</p></div>

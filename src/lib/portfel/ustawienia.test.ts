@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { cenaZapytania, doPola, domyslneFaktur, domyslnePortfela, naGrosze, niskieSaldo, poprawnyNip, scalFaktury, scalPortfel, sprawdzFaktury, sprawdzPortfel, stacNaZapytanie, zlote } from "./ustawienia";
+import { bladDoladowania } from "./ksiega";
+import { operatorPlatnosci } from "./platnosci";
+import { atrapaPlatnosciDozwolona, trybDemo } from "./tryb";
 
 describe("ustawienia portfela – bez wymyślonych kwot", () => {
   it("domyślnie rozliczenia i faktury są wyłączone, cena i stawka VAT puste", () => {
@@ -71,5 +74,36 @@ describe("kwoty w groszach", () => {
     expect(poprawnyNip("111-111-11-11")).toBe(true);
     expect(poprawnyNip("1111111112")).toBe(false);
     expect(poprawnyNip("123")).toBe(false);
+  });
+});
+
+describe("operator płatności i warunki doładowania", () => {
+  it("atrapa tylko przy DEMO_MODE=true albo PLATNOSCI_TRYB=test; w innym razie brak operatora", () => {
+    expect(operatorPlatnosci({})).toBeNull();
+    expect(operatorPlatnosci({ DEMO_MODE: "false", PLATNOSCI_TRYB: "produkcja" })).toBeNull();
+    expect(operatorPlatnosci({ DEMO_MODE: "true" })?.nazwa).toBe("atrapa");
+    expect(operatorPlatnosci({ PLATNOSCI_TRYB: "test" })?.testowy).toBe(true);
+    expect(trybDemo({ PLATNOSCI_TRYB: "test" })).toBe(false);
+    expect(atrapaPlatnosciDozwolona({})).toBe(false);
+  });
+
+  it("doładowanie niemożliwe przy wyłączonym module albo bez operatora", () => {
+    expect(bladDoladowania({ modulWlaczony: false, atrapaDozwolona: true }, true)).toMatch(/wyłączony/);
+    expect(bladDoladowania({ modulWlaczony: true, atrapaDozwolona: false }, true)).toMatch(/brak operatora płatności/);
+    expect(bladDoladowania({ modulWlaczony: true, atrapaDozwolona: true }, true)).toBeNull();
+  });
+});
+
+describe("kwoty BigInt", () => {
+  it("formatuje saldo BigInt ponad zakres INTEGER bez float", () => {
+    expect(zlote(4_000_000_005n).replace(/\s/g, " ")).toBe("40 000 000,05 zł");
+    expect(zlote(-150n).replace(/\s/g, " ")).toBe("-1,50 zł");
+    expect(zlote(12345).replace(/\s/g, " ")).toBe("123,45 zł");
+  });
+  it("blokada i próg niskiego salda działają na BigInt", () => {
+    const u = { ...domyslnePortfela, wlaczony: true, cenaZapytaniaGrosze: 500, progNiskiegoSaldaGrosze: 1000 };
+    expect(stacNaZapytanie(u, null, 499n)).toBe(false);
+    expect(stacNaZapytanie(u, null, 3_000_000_000n)).toBe(true);
+    expect(niskieSaldo(u, 999n)).toBe(true);
   });
 });

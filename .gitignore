@@ -14,3 +14,4 @@ src/generated/
 deploy/.env
 deploy/kopie/
 !deploy/.env.przyklad
+deploy/.haslo-staging

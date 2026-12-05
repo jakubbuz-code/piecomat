@@ -13,5 +13,6 @@ export async function rozpatrz(id: string, _: Stan, f: FormData): Promise<Stan> 
   const w = await rozpatrzZgloszenie(id, decyzja, String(f.get("uzasadnienie") ?? ""), s.email);
   if (!w.ok) return { blad: w.blad };
   revalidatePath("/panel/zgloszenia");
-  return { ok: decyzja === "UZNANE" ? "Zgłoszenie uznane." : "Zgłoszenie nieuznane." };
+  revalidatePath("/panel/portfel");
+  return { ok: decyzja === "UZNANE" ? "Zgłoszenie uznane. Pobrana opłata (jeśli była) wróciła do portfela instalatora." : "Zgłoszenie nieuznane." };
 }

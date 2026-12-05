@@ -361,6 +361,10 @@ model Instalator {
   zgloszenia    ZgloszenieNiepoprawne[]
   przydzialyZapytan PrzydzialZapytania[]
   stawkiPrac    StawkaPrac[]
+  cenaZapytaniaGrosze Int? // cena zapytania dla tej firmy (nadpisuje cenę ogólną z Konfiguracja); null = cena ogólna
+  wpisyPortfela WpisPortfela[]
+  platnosci     PlatnoscPortfela[]
+  faktury       Faktura[]
 }
 
 model ObszarDzialania {
@@ -538,4 +542,112 @@ model PrzydzialZapytania {
   @@index([wynik, termin])
   @@index([instalatorId, wynik])
   @@index([zapytanieId])
+}
+
+// ───────── Portfel instalatora i faktury przez KSeF (15i) ─────────
+
+enum RodzajWpisuPortfela {
+  DOLADOWANIE
+  OPLATA_ZAPYTANIE
+  ZWROT_ZAPYTANIE
+  KOREKTA
+}
+
+/**
+ * Księga portfela: każdy wpis jest niezmienialny (trigger w bazie blokuje UPDATE i DELETE).
+ * Saldo = suma kwot wpisów instalatora. Kwoty w groszach: dodatnia = uznanie, ujemna = obciążenie.
+ * kluczIdempotencji: ta sama operacja zapisana dwa razy daje jeden wpis.
+ */
+model WpisPortfela {
+  id                String              @id @default(cuid())
+  instalatorId      String
+  instalator        Instalator          @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  rodzaj            RodzajWpisuPortfela
+  kwotaGrosze       Int
+  saldoPoGrosze     Int // saldo po wpisie (dla historii); źródłem prawdy jest suma kwot
+  kluczIdempotencji String              @unique
+  zapytanieId       String?
+  zgloszenieId      String?
+  platnoscId        String?
+  opis              String?
+  uzasadnienie      String? // korekta nadzoru: wymagane
+  kto               String
+  utworzono         DateTime            @default(now())
+  demo              Boolean             @default(false)
+
+  @@index([instalatorId, utworzono])
+  @@index([zapytanieId])
+}
+
+enum StatusPlatnosci {
+  OCZEKUJE
+  OPLACONA
+  ANULOWANA
+}
+
+/** Doładowanie portfela przez operatora płatności. Na start wyłącznie atrapa (tryb testowy). */
+model PlatnoscPortfela {
+  id           String          @id @default(cuid())
+  instalatorId String
+  instalator   Instalator      @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  kwotaGrosze  Int
+  status       StatusPlatnosci @default(OCZEKUJE)
+  operator     String // "atrapa" – operator płatności do wyboru
+  testowa      Boolean         @default(true)
+  zewnetrzneId String?
+  kto          String
+  utworzono    DateTime        @default(now())
+  oplacono     DateTime?
+  faktura      Faktura?
+
+  @@index([instalatorId, utworzono])
+}
+
+enum StatusFaktury {
+  ROBOCZA
+  WYSLANA
+  PRZYJETA
+  ODRZUCONA
+}
+
+/**
+ * Faktura. Numer nadawany przy wysyłce do KSeF (robocza nie ma numeru). Dane sprzedawcy i nabywcy
+ * zapisywane jako kopia z chwili wystawienia. Kwoty w groszach, stawka VAT z Konfiguracja (null = faktury wyłączone).
+ */
+model Faktura {
+  id                    String            @id @default(cuid())
+  numer                 String?           @unique
+  status                StatusFaktury     @default(ROBOCZA)
+  rodzaj                String // doladowanie | zapytania | reklama | partner
+  instalatorId          String?
+  instalator            Instalator?       @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  platnoscId            String?           @unique
+  platnosc              PlatnoscPortfela? @relation(fields: [platnoscId], references: [id], onDelete: Restrict)
+  sprzedawca            Json
+  nabywca               Json
+  pozycje               Json
+  stawkaVatProc         Int
+  nettoGrosze           Int
+  vatGrosze             Int
+  bruttoGrosze          Int
+  dataWystawienia       DateTime?
+  numerReferencyjnyKsef String?
+  numerKsef             String?
+  komunikatKsef         String?
+  srodowiskoKsef        String? // "atrapa" | "test" | "produkcja"
+  wyslano               DateTime?
+  rozstrzygnieto        DateTime?
+  utworzyl              String
+  utworzono             DateTime          @default(now())
+  zmieniono             DateTime          @updatedAt
+  demo                  Boolean           @default(false)
+
+  @@index([status])
+  @@index([instalatorId])
+}
+
+/** Licznik numerów faktur w roku (numeracja ciągła, nadawana w transakcji). */
+model LicznikFaktur {
+  rok     Int @id
+  ostatni Int @default(0)
 }

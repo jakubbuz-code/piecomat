@@ -8,6 +8,7 @@ import { dataGodzina } from "@/lib/format";
 import type { StatusZapytania } from "@/generated/prisma/enums";
 import { ETYKIETY_KONFIGURACJI, ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeOplacic, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
 import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic, plikiKlientaWidoczne } from "@/lib/pliki/dostep";
+import { KontaktCentralka } from "./Centralka";
 import { OcenaPliku, PrzyjmijOdrzuc, WeryfikacjaKonfiguracji, ZmianaStatusu, ZglosNiepoprawne } from "./FormularzeZapytania";
 
 const POWODY_ODRZUCENIA = ["Poza obszarem działania", "Brak mocy przerobowych", "Kategoria poza ofertą", "Inny powód"];
@@ -134,6 +135,9 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                   : h.akcja === "zapytanie.zgloszenie" ? `zgłoszono jako niepoprawne (${m.powod})`
                   : h.akcja === "zapytanie.przekazanie" ? "przydzielono do Twojej firmy"
                   : h.akcja === "zapytanie.konfiguracja" ? `konfiguracja: ${ETYKIETY_KONFIGURACJI[m.po as keyof typeof ETYKIETY_KONFIGURACJI] ?? m.po}${m.uwagi ? ` – ${m.uwagi}` : ""} (${m.kto})`
+                  : h.akcja === "centralka.polaczenie" ? "połączenie przez centralkę"
+                  : h.akcja === "centralka.status" ? `centralka: ${m.po === "ZAKONCZONE" ? "rozmowa zakończona" : String(m.po).toLowerCase()}`
+                  : h.akcja === "centralka.numer" ? "przypisano numer pośredniczący"
                   : h.akcja === "zapytanie.plik" ? "klient przesłał plik"
                   : h.akcja === "plik.ocena" ? `plik${pliki ? ` ${m.nazwa}` : ""}: ${m.po === "ZIELONY" ? "sprawdzony" : "odrzucony"} (${m.kto})` : h.akcja;
                 return <li key={h.id}><span className="text-pomocniczy">{dataGodzina(h.kiedy)}</span> · {opis}</li>;
@@ -151,6 +155,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
               <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} />
             </section>
           )}
+          {kontakt && !z.zanonimizowano && <KontaktCentralka zapytanieId={z.id} numer={z.numer} zamkniete={z.status === "WYGRANA" || z.status === "PRZEGRANA"} />}
           {kontakt && (
             <section className="karta p-5">
               <h2 className="mb-2 text-lg">Weryfikacja konfiguracji</h2>

@@ -143,6 +143,20 @@ async function main() {
     }
   }
 
+  // Oferty dodatkowe (15f): kategorie z przykładów specyfikacji – wyłączone, bez partnera i bez adresu (uzupełnia właściciel).
+  const pompy = ["pompa-ciepla-powietrze-woda", "pompa-ciepla-gruntowa", "pompa-ciepla-powietrze-powietrze"];
+  const oferty = [
+    { slug: "fotowoltaika", nazwa: "Fotowoltaika", pokazPrzyKategoriach: pompy, pokazGdyBrakOcieplenia: false },
+    { slug: "pellet-abonament", nazwa: "Pellet w abonamencie", pokazPrzyKategoriach: ["kociol-pellet", "kociol-drewno-pellet"], pokazGdyBrakOcieplenia: false },
+    { slug: "termomodernizacja", nazwa: "Termomodernizacja", pokazPrzyKategoriach: [], pokazGdyBrakOcieplenia: true },
+    { slug: "okna", nazwa: "Okna", pokazPrzyKategoriach: [], pokazGdyBrakOcieplenia: true },
+    { slug: "drzwi", nazwa: "Drzwi", pokazPrzyKategoriach: [], pokazGdyBrakOcieplenia: true },
+    { slug: "audyt-energetyczny", nazwa: "Audyt energetyczny", pokazPrzyKategoriach: [], pokazGdyBrakOcieplenia: true },
+  ];
+  for (const [i, o] of oferty.entries()) {
+    await p.kategoriaOferty.upsert({ where: { slug: o.slug }, update: {}, create: { ...o, kanal: "email", aktywna: false, kolejnosc: i, demo: true } });
+  }
+
   // Reguł antysmogowych nie seedujemy – treść uzupełnia właściciel w /panel/przepisy.
 
   console.log("Seed zakończony:", await p.produkt.count(), "produktów,", await p.instalator.count(), "instalatorów");

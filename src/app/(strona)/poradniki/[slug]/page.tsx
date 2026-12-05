@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import { SlotReklamowy } from "@/components/reklamy/SlotReklamowy";
 import { notFound } from "next/navigation";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Odznaka } from "@/components/ui/Odznaka";
@@ -41,6 +43,7 @@ export default async function StronaPoradnika({ params }: { params: Promise<{ sl
       </div>
 
       {/* Slot partnera: „wyróżnienie w poradniku” (sekcja 15g). Slot bez zatwierdzonej kampanii jest niewidoczny. Reklama zawsze oznaczona „Partner”. */}
+      <Suspense fallback={null}><SlotReklamowy slot="poradnik-wyroznienie" className="mt-10" /></Suspense>
 
       <div className="karta mt-10 p-6">
         <h2 className="text-xl">Przejdź do doboru</h2>

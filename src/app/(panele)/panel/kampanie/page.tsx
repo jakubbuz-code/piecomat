@@ -1,43 +1,69 @@
+import Link from "next/link";
 import { Demo, Odznaka } from "@/components/ui/Odznaka";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
-import { KomunikatDemo, PrzyciskDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
+import { KomunikatDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
+import { FormularzAkcji } from "@/components/panel/portfel/FormularzAkcji";
+import { bazaDostepna, db } from "@/lib/db";
+import { wymagajRoli } from "@/lib/sesja";
+import { dataGodzina } from "@/lib/format";
+import { KLUCZ_REKLAM, scalFlage } from "@/lib/moduly/flagi";
+import { LISTA_SLOTOW, SLOTY, type IdSlotu } from "@/lib/reklamy/sloty";
+import { ETYKIETY_KAMPANII } from "@/lib/reklamy/przejscia";
+import { zlote } from "@/lib/portfel/ustawienia";
+import { przelaczModul } from "./akcje";
 
-const sloty = [
-  { id: "strona-glowna-pas", opis: "Pas na stronie głównej", rozmiar: "do ustalenia" },
-  { id: "kategoria-baner", opis: "Baner w kategorii", rozmiar: "do ustalenia" },
-  { id: "wynik-partner", opis: "Partner w wyniku doboru", rozmiar: "do ustalenia" },
-  { id: "poradnik-wyroznienie", opis: "Wyróżnienie w poradniku", rozmiar: "do ustalenia" },
-  { id: "email-sekcja", opis: "Sekcja w e-mailu", rozmiar: "do ustalenia" },
-  { id: "pdf-sekcja", opis: "Sekcja w PDF", rozmiar: "do ustalenia" },
-];
-const kampanie = [
-  { n: "Kampania pokazowa 1 (demo)", slot: "strona-glowna-pas", status: "oczekuje na akceptację" },
-  { n: "Kampania pokazowa 2 (demo)", slot: "wynik-partner", status: "szkic" },
-];
-const partnerzy = [{ n: "Partner finansowania (mock)", rodzaj: "finansowanie" }, { n: "Partner ofert dodatkowych (mock)", rodzaj: "oferty dodatkowe" }];
+export const dynamic = "force-dynamic";
 
-export default function Kampanie() {
+export default async function Kampanie() {
+  await wymagajRoli("nadzor", "admin");
+  const naglowek = <TytulPanelu tytul="Kampanie reklamowe" opis="Sloty reklamowe, kampanie i akceptacja nadzoru (15g). Reklamy nie wpływają na dobór, ranking, ocenę ani rekomendowanego instalatora." akcje={<div className="flex gap-2"><Link href="/panel/oferty" className="przycisk-drugi">Oferty dodatkowe</Link><Link href="/panel/kampanie/nowa" className="przycisk">Nowa kampania</Link></div>} />;
+  if (!bazaDostepna()) return <>{naglowek}<KomunikatDemo>Kampanie wymagają bazy danych.</KomunikatDemo></>;
+  const [flaga, lista, sumy] = await Promise.all([
+    db().konfiguracja.findUnique({ where: { klucz: KLUCZ_REKLAM } }),
+    db().kampaniaReklamowa.findMany({ orderBy: { utworzono: "desc" }, take: 200 }),
+    db().statystykaKampanii.groupBy({ by: ["kampaniaId"], _sum: { wyswietlenia: true, klikniecia: true } }),
+  ]);
+  const wlaczony = scalFlage(flaga?.wartosc).wlaczony;
+  const stat = new Map(sumy.map((s) => [s.kampaniaId, s._sum]));
   return (
     <>
-      <TytulPanelu tytul="Kampanie i partnerzy" opis="Moduł reklam (15g) jest wyłączony – ekran służy do przygotowania slotów." akcje={<Demo />} />
-      <KomunikatDemo />
-      <Sekcja tytul="Sloty reklamowe">
-        <Tabela naglowki={["Slot", "Opis", "Rozmiar"]}>
-          {sloty.map((s) => <tr key={s.id}><td className="px-4 py-3 font-mono text-xs">{s.id}</td><td className="px-4 py-3">{s.opis}</td><td className="px-4 py-3 text-pomocniczy">{s.rozmiar}</td></tr>)}
-        </Tabela>
+      {naglowek}
+      <Sekcja tytul="Moduł reklam" opis="Wyłączony moduł = żaden slot nic nie pokazuje. Pomiar wyświetleń i kliknięć działa tylko u osób, które zgodziły się na cookies statystyczne (zbiorcze liczniki dzienne, bez identyfikatorów).">
+        <FormularzAkcji akcja={przelaczModul.bind(null, KLUCZ_REKLAM)} przycisk="Zapisz" className="karta flex flex-wrap items-center gap-4 p-5">
+          <label className="flex items-center gap-3 font-semibold"><input type="checkbox" name="wlaczony" defaultChecked={wlaczony} className="h-5 w-5" /> Reklamy włączone</label>
+          {flaga?.zatwierdzil && <span className="text-xs text-pomocniczy">Ostatnia zmiana: {flaga.zatwierdzil}</span>}
+        </FormularzAkcji>
       </Sekcja>
-      <Sekcja tytul="Kampanie" opis="Reklama trafia na stronę dopiero po akceptacji nadzoru i musi być oznaczona jako reklama.">
-        <Tabela naglowki={["Kampania", "Slot", "Status", ""]}>
-          {kampanie.map((k) => (
-            <tr key={k.n}><td className="px-4 py-3">{k.n}</td><td className="px-4 py-3 font-mono text-xs">{k.slot}</td><td className="px-4 py-3"><Odznaka rodzaj="weryfikacja">{k.status}</Odznaka></td>
-              <td className="px-4 py-3"><div className="flex gap-2"><PrzyciskDemo>Akceptuj</PrzyciskDemo><PrzyciskDemo drugi>Odrzuć</PrzyciskDemo></div></td></tr>
+      <Sekcja tytul="Sloty reklamowe (zdefiniowane w kodzie)" opis="Slot bez aktywnej kampanii jest niewidoczny.">
+        <Tabela naglowki={["Slot", "Gdzie", "Oznaczenie", "Rozmiar kreacji", "Stan"]}>
+          {LISTA_SLOTOW.map((s) => (
+            <tr key={s.id}>
+              <td className="px-4 py-3"><span className="font-semibold">{s.nazwa}</span><span className="block font-mono text-xs text-pomocniczy">{s.id}</span></td>
+              <td className="px-4 py-3">{s.gdzie}<span className="block text-xs text-pomocniczy">{s.zasady}</span></td>
+              <td className="px-4 py-3">{s.oznaczenie}</td>
+              <td className="px-4 py-3 whitespace-nowrap">{s.szerokosc}×{s.wysokosc} px</td>
+              <td className="px-4 py-3">{s.osadzony ? <Odznaka rodzaj="ok">osadzony</Odznaka> : <Odznaka rodzaj="weryfikacja">do osadzenia</Odznaka>}</td>
+            </tr>
           ))}
         </Tabela>
       </Sekcja>
-      <Sekcja tytul="Partnerzy ofert dodatkowych i finansowania">
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {partnerzy.map((p) => <li key={p.n} className="karta flex items-center justify-between p-4"><span><span className="font-semibold">{p.n}</span><span className="block text-xs text-pomocniczy">{p.rodzaj}</span></span><Demo /></li>)}
-        </ul>
+      <Sekcja tytul={`Kampanie (${lista.length})`}>
+        <Tabela naglowki={["Kampania", "Slot", "Okres", "Cena", "Wyświetlenia / kliknięcia", "Status"]}>
+          {lista.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-pomocniczy">Brak kampanii.</td></tr>}
+          {lista.map((k) => {
+            const s = stat.get(k.id);
+            return (
+              <tr key={k.id}>
+                <td className="px-4 py-3"><Link className="link font-semibold" href={`/panel/kampanie/${k.id}`}>{k.nazwa}</Link> {k.demo && <Demo />}<span className="block text-xs text-pomocniczy">{k.reklamodawca} · utworzono {dataGodzina(k.utworzono)}</span></td>
+                <td className="px-4 py-3">{SLOTY[k.slot as IdSlotu]?.nazwa ?? k.slot}</td>
+                <td className="px-4 py-3 whitespace-nowrap">{k.od.toISOString().slice(0, 10)} – {k.do.toISOString().slice(0, 10)}</td>
+                <td className="px-4 py-3">{zlote(k.cenaGrosze)}</td>
+                <td className="px-4 py-3">{s?.wyswietlenia ?? 0} / {s?.klikniecia ?? 0}{k.limitWyswietlen != null && <span className="block text-xs text-pomocniczy">limit {k.limitWyswietlen}</span>}</td>
+                <td className="px-4 py-3"><Odznaka rodzaj={k.status === "ZAAKCEPTOWANA" ? "ok" : k.status === "ODRZUCONA" ? "blad" : k.status === "DO_AKCEPTACJI" ? "weryfikacja" : "neutralna"}>{ETYKIETY_KAMPANII[k.status]}</Odznaka></td>
+              </tr>
+            );
+          })}
+        </Tabela>
       </Sekcja>
     </>
   );

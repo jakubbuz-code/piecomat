@@ -1,5 +1,6 @@
 "use server";
 
+import { adresKlienta } from "@/lib/ip";
 import { randomInt } from "node:crypto";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -63,7 +64,7 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
     { rodzaj: "marketing_email", udzielona: tekst(f, "zgodaMarketing") === "tak", wersjaTresci: 1 },
     { rodzaj: "przypomnienia_przeglady", udzielona: tekst(f, "zgodaPrzeglady") === "tak", wersjaTresci: 1 },
   ];
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = adresKlienta(h);
   const t0 = Number(tekst(f, "t0"));
   const ryzyko = ocenRyzyko({
     telefon: normalizujTelefon(wynik.data.telefon), imie: wynik.data.imie, email: wynik.data.email || null,

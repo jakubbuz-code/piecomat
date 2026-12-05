@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mozeOcenic, mozePobrac, mozeWyswietlic, type OpisPliku } from "@/lib/pliki/dostep";
+import { mozeOcenic, mozePobrac, mozeWyswietlic, plikiKlientaWidoczne, type OpisPliku } from "@/lib/pliki/dostep";
 
-const zdjecie = (o: Partial<OpisPliku> = {}): OpisPliku => ({ status: "ZOLTY", typ: "image/jpeg", instalatorId: null, zapytanie: { instalatorId: "i1" }, usunieto: null, ...o });
+const zdjecie = (o: Partial<OpisPliku> = {}): OpisPliku => ({ status: "ZOLTY", typ: "image/jpeg", instalatorId: null, zapytanie: { instalatorId: "i1", status: "PRZYJETE" }, usunieto: null, ...o });
 
 describe("dostęp do plików", () => {
   it("instalator widzi tylko zdjęcia swoich zapytań, bez odrzuconych", () => {
@@ -9,6 +9,19 @@ describe("dostęp do plików", () => {
     expect(mozePobrac({ rola: "instalator", instalatorId: "i2" }, zdjecie())).toBe(false);
     expect(mozePobrac({ rola: "instalator", instalatorId: "i1" }, zdjecie({ status: "CZERWONY" }))).toBe(false);
     expect(mozePobrac({ rola: "instalator" }, zdjecie())).toBe(false);
+  });
+  it("przed przyjęciem zapytania instalator nie pobiera ani nie ocenia plików klienta", () => {
+    for (const status of ["PRZYDZIELONE", "NOWE", "DO_RECZNEGO_PRZYDZIALU", "ODRZUCONE", "WYGASLE"] as const) {
+      const p = zdjecie({ zapytanie: { instalatorId: "i1", status } });
+      expect(mozePobrac({ rola: "instalator", instalatorId: "i1" }, p)).toBe(false);
+      expect(mozeOcenic({ rola: "instalator", instalatorId: "i1" }, p)).toBe(false);
+      expect(plikiKlientaWidoczne(status)).toBe(false);
+    }
+    for (const status of ["PRZYJETE", "KONTAKT", "OFERTA", "WYGRANA"] as const) {
+      expect(mozePobrac({ rola: "instalator", instalatorId: "i1" }, zdjecie({ zapytanie: { instalatorId: "i1", status } }))).toBe(true);
+      expect(plikiKlientaWidoczne(status)).toBe(true);
+    }
+    expect(mozePobrac({ rola: "nadzor" }, zdjecie({ zapytanie: { instalatorId: "i1", status: "PRZYDZIELONE" } }))).toBe(true);
   });
   it("dokumenty firmy: właściciel i nadzór; usunięte (RODO) dla nikogo", () => {
     const dok = zdjecie({ instalatorId: "i1", zapytanie: null, typ: "application/pdf" });

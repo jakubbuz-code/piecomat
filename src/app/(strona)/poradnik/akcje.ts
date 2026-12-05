@@ -6,11 +6,14 @@ import { z } from "zod";
 import { bazaDostepna, db } from "@/lib/db";
 import { wyslijEmail } from "@/lib/email/serwer";
 import { poradnik } from "@/lib/email/szablony";
+import { adresKlienta, limitDlaIp } from "@/lib/ip";
 
 export interface StanPoradnika { ok?: boolean; blad?: string; komunikat?: string; email?: string }
 
 const schemat = z.object({ email: z.email("Podaj poprawny adres e-mail.").max(120) });
 const LIMIT_Z_IP_NA_GODZ = 5;
+/** Żądania bez rozpoznanego IP (brak X-Real-IP z nginx) dzielą jeden wspólny limit. */
+const LIMIT_BEZ_IP_NA_GODZ = 20;
 const OK = "Gotowe. Poradnik wyślemy na podany adres.";
 
 /**
@@ -24,9 +27,10 @@ export async function pobierzPoradnik(_: StanPoradnika | undefined, f: FormData)
   if (!w.success) return { blad: w.error.issues[0]?.message ?? "Niepoprawny adres e-mail.", email };
   if (!bazaDostepna()) return { ok: true, email, komunikat: "Wersja pokazowa: poradnik nie został wysłany, a adres nie został zapisany." };
 
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const ip = adresKlienta(await headers());
   const godzine = new Date(Date.now() - 3600_000);
-  if (ip && (await db().odbiorcaPoradnika.count({ where: { ip, utworzono: { gte: godzine } } })) >= LIMIT_Z_IP_NA_GODZ) {
+  const lim = limitDlaIp(ip, { naIp: LIMIT_Z_IP_NA_GODZ, globalnyBezIp: LIMIT_BEZ_IP_NA_GODZ });
+  if ((await db().odbiorcaPoradnika.count({ where: { ip: ip ?? null, utworzono: { gte: godzine } } })) >= lim.limit) {
     return { blad: "Za dużo zgłoszeń. Spróbuj za godzinę.", email };
   }
   const marketing = f.get("zgodaMarketing") === "tak";

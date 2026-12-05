@@ -132,8 +132,8 @@ export async function InstalatorZBazy({ id }: { id: string }) {
               <div className="space-y-3 text-sm">
                 <p>{konto.email} · {konto.hasloHash ? <Odznaka rodzaj="ok">hasło ustawione</Odznaka> : <Odznaka rodzaj="weryfikacja">czeka na ustawienie hasła</Odznaka>}</p>
                 {konto.tokeny[0] && <p className="text-pomocniczy">Ostatni link: {dataGodzina(konto.tokeny[0].utworzono)}, {konto.tokeny[0].uzyto ? "wykorzystany/nieważny" : `ważny do ${dataGodzina(konto.tokeny[0].wygasa)}`}</p>}
-                {i.statusKonta === "AKTYWNY" && <NowyLink id={i.id} />}
-                <p className="text-xs text-pomocniczy">E-maile (atrapa) zobaczysz w <Link className="link" href="/panel/emaile">skrzynce nadawczej</Link>.</p>
+                {i.statusKonta === "AKTYWNY" && <NowyLink id={i.id} maHaslo={!!konto.hasloHash} />}
+                <p className="text-xs text-pomocniczy">E-maile (atrapa) zobaczysz w <Link className="link" href="/panel/emaile">skrzynce nadawczej</Link> – tokeny w linkach są tam ukryte.</p>
               </div>
             )}
           </section>

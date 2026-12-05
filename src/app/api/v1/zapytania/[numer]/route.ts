@@ -4,6 +4,7 @@ import { instalatorZKlucza } from "@/lib/api/autoryzacja";
 import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import { zbudujLead } from "@/lib/leady/przyjmij";
 import { widocznyKontakt } from "@/lib/zapytania/przejscia";
+import { plikiKlientaWidoczne } from "@/lib/pliki/dostep";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ numer: s
     status: z.status.toLowerCase(),
     konfiguracja: z.konfiguracjaStatus.toLowerCase(),
     terminPrzyjecia: z.terminPrzyjecia?.toISOString() ?? null,
-    plikiSprawdzone: z._count.pliki,
+    plikiSprawdzone: plikiKlientaWidoczne(z.status) ? z._count.pliki : null, // jak w panelu: po przyjęciu
     zanonimizowano: !!z.zanonimizowano,
   }, { headers: { "cache-control": "no-store" } });
 }

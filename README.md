@@ -29,6 +29,14 @@ KONTO_HASLO='…' npm run konto:utworz -- --email admin@firma.pl --zmien-haslo
 
 Nadzór i admin przy pierwszym logowaniu muszą włączyć 2FA (kod z aplikacji, TOTP); do tego czasu widzą tylko stronę konfiguracji. Po 5 nieudanych próbach w 15 minut logowanie na dane konto jest blokowane. Konta demo działają tylko przy `DEMO_MODE=true`.
 
+Konto firmy instalatorskiej działa tylko, gdy firma ma status „aktywny”: zawieszenie lub odrzucenie przez nadzór wyłącza od razu logowanie, otwarte sesje (status sprawdzany w bazie, pamięć podręczna do 15 s) i klucze API.
+
+## E-maile (atrapa) i linki z tokenami
+
+Dostawca e-mail nie jest wybrany, więc wiadomości trafiają tylko do skrzynki nadawczej (`/panel/emaile`, tabela `WiadomoscEmail`). Jednorazowe linki z tokenami (aktywacja konta, zmiana hasła, dosyłanie zdjęć) dostaje wyłącznie dostawca wysyłki; w bazie i w podglądzie nadzoru token jest zamaskowany (`…/konto/aktywuj/[ukryto]`, `…/zdjecia?t=[ukryto]`). Nadzór nie może więc użyć linku za klienta ani instalatora. Dopóki działa atrapa, link aktywacyjny nie dociera do firmy – do testów hasło konta utworzonego przy aktywacji ustawia się poleceniem `konto:utworz -- --email … --zmien-haslo` (wyżej).
+
+Link do zmiany hasła konta, które ma już hasło (cel tokenu „haslo”, ważny 24 h), nadzór wysyła dopiero po zaznaczeniu potwierdzenia, że firma o to prosiła; dotychczasowe hasło działa do ustawienia nowego.
+
 ## Zasady
 
 - Nie wymyślamy danych technicznych, cen, stawek ani kwot dotacji. Brak danych = `null` i status „do weryfikacji”; publicznie „wycena po kontakcie”.

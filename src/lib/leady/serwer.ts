@@ -5,7 +5,7 @@ import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import type { Zaleznosci } from "@/lib/leady/przyjmij";
 import { kolejkaZBazy } from "@/lib/przydzialy/serwer";
 import { odszyfruj } from "@/lib/sekrety";
-import { sprawdzUrlWebhooka } from "@/lib/leady/bezpiecznyUrl";
+import { rozwiazAdresWebhooka } from "@/lib/leady/bezpiecznyUrl";
 import type { Kanal } from "@/lib/leady/typy";
 import { rozpocznijPrzydzial } from "@/lib/czasReakcji/serwer";
 import { adresStrony, wyslijEmail } from "@/lib/email/serwer";
@@ -39,7 +39,7 @@ function kanalEmail(adres: string | null | undefined, rodzaj: "instalator" | "na
 export async function kanalInstalatora(instalatorId: string): Promise<Kanal> {
   const pol = await db().polaczenieCrm.findFirst({ where: { instalatorId, aktywne: true, rodzaj: "webhook" }, orderBy: { zmieniono: "desc" } });
   const url = (pol?.konfiguracja as { url?: string } | null)?.url;
-  if (pol && url && pol.sekret) return kanalWebhook({ url, sekret: odszyfruj(pol.sekret), sprawdzUrl: sprawdzUrlWebhooka });
+  if (pol && url && pol.sekret) return kanalWebhook({ url, sekret: odszyfruj(pol.sekret), rozwiazAdres: rozwiazAdresWebhooka });
   const inst = await db().instalator.findUnique({ where: { id: instalatorId } });
   return kanalEmail(inst?.email, "instalator", instalatorId);
 }

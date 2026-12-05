@@ -5,6 +5,7 @@ import { kategorie } from "@/lib/demo/katalog";
 import { poleZgloszenia, schematZgloszenia, MAKS_CERTYFIKATOW } from "@/lib/instalatorzy/zgloszenie";
 import { zarejestrujInstalatora } from "@/lib/instalatorzy/serwer";
 import { LIMIT_DOKUMENTU, MB } from "@/lib/pliki/sygnatury";
+import { adresKlienta } from "@/lib/ip";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
   if (!bazaDostepna()) return NextResponse.json({ ok: true, demo: true });
 
   const oc = f.get("ocPlik");
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const ip = adresKlienta(req.headers); // X-Real-IP z naszego nginx; brak → wspólny limit globalny
   const r = await zarejestrujInstalatora(w.data, { oc: oc instanceof File && oc.size > 0 ? oc : null, certyfikaty: surowe.indeksyCertyfikatow.map((i) => plikiCert[i] ?? null) }, ip);
   if (!r.ok) return NextResponse.json({ blad: r.blad }, { status: r.status ?? 422 });
   return NextResponse.json({ ok: true });

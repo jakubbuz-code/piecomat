@@ -7,7 +7,7 @@ import { Ikona } from "@/components/ui/Ikona";
 import { dataGodzina } from "@/lib/format";
 import type { StatusZapytania } from "@/generated/prisma/enums";
 import { ETYKIETY_KONFIGURACJI, ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeOplacic, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
-import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic } from "@/lib/pliki/dostep";
+import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic, plikiKlientaWidoczne } from "@/lib/pliki/dostep";
 import { OcenaPliku, PrzyjmijOdrzuc, WeryfikacjaKonfiguracji, ZmianaStatusu, ZglosNiepoprawne } from "./FormularzeZapytania";
 
 const POWODY_ODRZUCENIA = ["Poza obszarem działania", "Brak mocy przerobowych", "Kategoria poza ofertą", "Inny powód"];
@@ -64,6 +64,8 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
     );
   }
   const kontakt = widocznyKontakt(z.status);
+  // Pliki klienta (nawet nazwy i liczba) dopiero po przyjęciu – ta sama reguła co dane kontaktowe.
+  const pliki = plikiKlientaWidoczne(z.status) ? z.pliki : null;
   const dom = (z.daneDomu ?? {}) as Record<string, unknown>;
   const historia = await db().logAudytu.findMany({ where: { obiekt: "Zapytanie", obiektId: z.id }, orderBy: { kiedy: "asc" } });
   const zglos = mozeZglosic(z.status, Boolean(z.zgloszenie));
@@ -100,11 +102,12 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
             </dl>
           </section>
           <section className="karta p-5">
-            <h2 className="mb-1 text-lg">Zdjęcia i pliki od klienta ({z.pliki.length})</h2>
+            <h2 className="mb-1 text-lg">Zdjęcia i pliki od klienta{pliki ? ` (${pliki.length})` : ""}</h2>
+            {!pliki ? <p className="text-sm text-pomocniczy">Zdjęcia i pliki od klienta zobaczysz po przyjęciu zapytania.</p> : (<>
             <p className="mb-3 text-xs text-pomocniczy">Nowe pliki pobierasz do sprawdzenia; podgląd w panelu pojawia się dopiero po oznaczeniu pliku jako sprawdzony (zielony). Odrzucone znikają z listy.</p>
-            {z.pliki.length === 0 ? <p className="text-sm text-pomocniczy">Klient nie przesłał plików.</p> : (
+            {pliki.length === 0 ? <p className="text-sm text-pomocniczy">Klient nie przesłał plików.</p> : (
               <ul className="grid gap-3 sm:grid-cols-2">
-                {z.pliki.map((p) => (
+                {pliki.map((p) => (
                   <li key={p.id} className="rounded-xl border border-ramka p-3 text-sm">
                     {mozeWyswietlic(p) && (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -118,6 +121,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                 ))}
               </ul>
             )}
+            </>)}
           </section>
           <section className="karta p-5">
             <h2 className="mb-3 text-lg">Historia</h2>
@@ -131,7 +135,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                   : h.akcja === "zapytanie.przekazanie" ? "przydzielono do Twojej firmy"
                   : h.akcja === "zapytanie.konfiguracja" ? `konfiguracja: ${ETYKIETY_KONFIGURACJI[m.po as keyof typeof ETYKIETY_KONFIGURACJI] ?? m.po}${m.uwagi ? ` – ${m.uwagi}` : ""} (${m.kto})`
                   : h.akcja === "zapytanie.plik" ? "klient przesłał plik"
-                  : h.akcja === "plik.ocena" ? `plik ${m.nazwa}: ${m.po === "ZIELONY" ? "sprawdzony" : "odrzucony"} (${m.kto})` : h.akcja;
+                  : h.akcja === "plik.ocena" ? `plik${pliki ? ` ${m.nazwa}` : ""}: ${m.po === "ZIELONY" ? "sprawdzony" : "odrzucony"} (${m.kto})` : h.akcja;
                 return <li key={h.id}><span className="text-pomocniczy">{dataGodzina(h.kiedy)}</span> · {opis}</li>;
               })}
             </ol>

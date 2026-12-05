@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bazaDostepna } from "@/lib/db";
-import { pobierzSesje } from "@/lib/sesja";
+import { pobierzSesje, sesjaWazna } from "@/lib/sesja";
 import { plikDlaSesji } from "@/lib/pliki/serwer";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ const nieZnaleziono = () => NextResponse.json({ blad: "nie znaleziono" }, { stat
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!bazaDostepna()) return nieZnaleziono();
   const s = await pobierzSesje();
-  if (!s || s.ustaw2fa) return NextResponse.json({ blad: "zaloguj się" }, { status: 401 });
+  if (!s || s.ustaw2fa || !(await sesjaWazna(s))) return NextResponse.json({ blad: "zaloguj się" }, { status: 401 });
   const { id } = await params;
   if (!/^[a-z0-9]{20,40}$/.test(id)) return nieZnaleziono();
   const podglad = new URL(req.url).searchParams.get("podglad") === "1";

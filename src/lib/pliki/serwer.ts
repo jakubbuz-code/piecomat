@@ -9,33 +9,53 @@ import { mozeOcenic, mozePobrac, mozeWyswietlic } from "./dostep";
 import { MB, oczyscNazwe, sprawdzPlik, type TypPliku } from "./sygnatury";
 
 export type WynikZapisu = { ok: true; id: string } | { ok: false; blad: string };
+export interface PlikSprawdzony { nazwa: string; bajty: Uint8Array; typ: TypPliku }
+export type WynikPrzygotowania = { ok: true; plik: PlikSprawdzony } | { ok: false; blad: string };
 
-/** Sprawdza plik (sygnatura, rozmiar), zapisuje na dysku poza public/ i dodaje wpis Plik ze statusem żółtym. */
-export async function zapiszPlik(p: {
-  plik: File; rodzaj: "zdjecie" | "certyfikat" | "polisa_oc"; dozwolone: TypPliku[]; maksBajtow: number;
-  zapytanieId?: string; instalatorId?: string; tx?: Prisma.TransactionClient;
-}): Promise<WynikZapisu> {
-  if (p.plik.size > p.maksBajtow) return { ok: false, blad: `${oczyscNazwe(p.plik.name)}: plik większy niż ${Math.round(p.maksBajtow / MB)} MB.` };
-  const bajty = new Uint8Array(await p.plik.arrayBuffer());
-  const s = sprawdzPlik({ nazwa: p.plik.name, bajty }, p);
+/** Pełne sprawdzenie pliku (rozmiar, sygnatura) bez zapisu – np. przed jakąkolwiek decyzją zależną od bazy. */
+export async function przygotujPlik(plik: File, o: { dozwolone: TypPliku[]; maksBajtow: number }): Promise<WynikPrzygotowania> {
+  if (plik.size > o.maksBajtow) return { ok: false, blad: `${oczyscNazwe(plik.name)}: plik większy niż ${Math.round(o.maksBajtow / MB)} MB.` };
+  const bajty = new Uint8Array(await plik.arrayBuffer());
+  const s = sprawdzPlik({ nazwa: plik.name, bajty }, o);
   if (!s.ok) return s;
+  return { ok: true, plik: { nazwa: oczyscNazwe(plik.name), bajty, typ: s.typ } };
+}
+
+/** Zapis sprawdzonego pliku na dysku poza public/ i wpis Plik ze statusem żółtym. */
+export async function zapiszSprawdzony(p: {
+  plik: PlikSprawdzony; rodzaj: "zdjecie" | "certyfikat" | "polisa_oc"; zapytanieId?: string; instalatorId?: string; tx?: Prisma.TransactionClient;
+}): Promise<{ id: string }> {
+  const { bajty } = p.plik;
   const klucz = await zapiszNaDysku(bajty);
   try {
     const r = await (p.tx ?? db()).plik.create({
       data: {
-        rodzaj: p.rodzaj, nazwa: oczyscNazwe(p.plik.name), typ: s.typ, rozmiar: bajty.length, klucz,
+        rodzaj: p.rodzaj, nazwa: p.plik.nazwa, typ: p.plik.typ, rozmiar: bajty.length, klucz,
         sha256: createHash("sha256").update(bajty).digest("hex"), zapytanieId: p.zapytanieId ?? null, instalatorId: p.instalatorId ?? null,
       },
     });
-    return { ok: true, id: r.id };
+    return { id: r.id };
   } catch (e) {
     await usunZDysku(klucz);
     throw e;
   }
 }
 
+/** Sprawdza plik (sygnatura, rozmiar), zapisuje na dysku poza public/ i dodaje wpis Plik ze statusem żółtym. */
+export async function zapiszPlik(p: {
+  plik: File; rodzaj: "zdjecie" | "certyfikat" | "polisa_oc"; dozwolone: TypPliku[]; maksBajtow: number;
+  zapytanieId?: string; instalatorId?: string; tx?: Prisma.TransactionClient;
+}): Promise<WynikZapisu> {
+  const w = await przygotujPlik(p.plik, p);
+  if (!w.ok) return w;
+  return { ok: true, ...(await zapiszSprawdzony({ ...p, plik: w.plik })) };
+}
+
+/** Status Plik zapytania liczony do limitu: bez plików usuniętych (RODO). */
+export const PLIKI_LICZONE = { usunieto: null } as const;
+
 const ktoZSesji = (s: Sesja) => ({ rola: s.rola, instalatorId: s.instalatorId });
-const zZapytaniem = { zapytanie: { select: { instalatorId: true } } } as const;
+const zZapytaniem = { zapytanie: { select: { instalatorId: true, status: true } } } as const;
 
 /** Plik do wysłania przeglądarce – null, gdy brak uprawnień (wygląda jak „nie znaleziono”). */
 export async function plikDlaSesji(id: string, s: Sesja, podglad: boolean) {
@@ -56,12 +76,23 @@ export async function ocenPlik(id: string, status: StatusLicencji, s: Sesja, not
   return { ok: true };
 }
 
-/** RODO: usunięcie treści plików zapytania z dysku; wpis zostaje jako ślad (bez nazwy pliku). */
-export async function usunPlikiZapytania(zapytanieId: string, teraz = new Date()): Promise<number> {
+/**
+ * RODO: usunięcie treści plików zapytania z dysku; wpis zostaje jako ślad (bez nazwy pliku).
+ * Plik oznaczamy jako usunięty dopiero po skutecznym usunięciu z dysku – błąd nie gubi go (kolejna retencja ponowi próbę).
+ */
+export async function usunPlikiZapytania(zapytanieId: string, teraz = new Date(), usun: (klucz: string) => Promise<void> = usunZDysku): Promise<{ usuniete: number; bledy: number }> {
   const pliki = await db().plik.findMany({ where: { zapytanieId, usunieto: null } });
+  let usuniete = 0, bledy = 0;
   for (const p of pliki) {
-    await usunZDysku(p.klucz);
+    try {
+      await usun(p.klucz);
+    } catch (e) {
+      bledy++;
+      console.error(`RODO: nie usunięto pliku ${p.id} z dysku:`, e instanceof Error ? e.message : e);
+      continue;
+    }
     await db().plik.update({ where: { id: p.id }, data: { usunieto: teraz, nazwa: "(usunięto)", notatka: null } });
+    usuniete++;
   }
-  return pliki.length;
+  return { usuniete, bledy };
 }

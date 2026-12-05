@@ -65,6 +65,32 @@ Jeśli link wygaśnie, napisz do nas – wyślemy nowy. Nie przekazuj tego linku
   };
 }
 
+export function linkZmianyHasla(d: { firma: string; link: string; waznyGodz: number }): TrescEmaila {
+  return {
+    szablon: "link_zmiany_hasla",
+    temat: bezpiecznyTemat(`Zmiana hasła do panelu instalatora ${marka.nazwa}`),
+    tekst: `Dzień dobry,
+
+na prośbę firmy ${linia(d.firma)} wysyłamy link do ustawienia nowego hasła w panelu instalatora ${marka.nazwa}
+(link jednorazowy, ważny ${d.waznyGodz} godzin):
+${d.link}
+
+Dotychczasowe hasło działa do chwili ustawienia nowego. Jeśli nie prosiłeś o zmianę hasła, odpisz na tę wiadomość.
+Nie przekazuj tego linku innym osobom.${stopka}`,
+  };
+}
+
+/**
+ * Maskowanie jednorazowych tokenów w linkach (aktywacja konta, zmiana hasła, dosyłanie zdjęć).
+ * Prawdziwy link dostaje tylko dostawca wysyłki; w skrzynce nadawczej (baza, podgląd nadzoru) zostaje wersja zamaskowana.
+ */
+export const ZAMASKOWANY_TOKEN = "[ukryto]";
+export function maskujTokeny(tekst: string): string {
+  return tekst
+    .replace(/(\/konto\/aktywuj\/)[A-Za-z0-9_-]+/g, `$1${ZAMASKOWANY_TOKEN}`)
+    .replace(/(\/zdjecia\?(?:[^\s]*&)?t=)[A-Za-z0-9_.-]+/g, `$1${ZAMASKOWANY_TOKEN}`);
+}
+
 export function zgloszenieInstalatoraPrzyjete(d: { firma: string }): TrescEmaila {
   return {
     szablon: "zgloszenie_instalatora",

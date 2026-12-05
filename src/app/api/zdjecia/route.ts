@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bazaDostepna, db } from "@/lib/db";
 import { zapytanieZTokenu } from "@/lib/pliki/token";
-import { zapiszPlik } from "@/lib/pliki/serwer";
+import { PLIKI_LICZONE, przygotujPlik, zapiszSprawdzony } from "@/lib/pliki/serwer";
 import { LIMIT_ZDJECIA, MAKS_PLIKOW_ZAPYTANIA, TYPY_ZDJEC } from "@/lib/pliki/sygnatury";
 
 export const dynamic = "force-dynamic";
@@ -21,12 +21,21 @@ export async function POST(req: Request) {
   const plik = f.get("plik");
   if (!(plik instanceof File)) return blad("Wybierz plik.");
 
-  const z = await db().zapytanie.findUnique({ where: { id: zapytanieId }, select: { id: true, zanonimizowano: true, _count: { select: { pliki: true } } } });
-  if (!z || z.zanonimizowano) return blad("Link do przesyłania zdjęć jest nieważny lub wygasł.", 403);
-  if (z._count.pliki >= MAKS_PLIKOW_ZAPYTANIA) return blad(`Do zapytania można dodać maksymalnie ${MAKS_PLIKOW_ZAPYTANIA} plików.`, 409);
+  // Pełne sprawdzenie pliku przed transakcją (czytanie bajtów nie trzyma blokady).
+  const p = await przygotujPlik(plik, { dozwolone: TYPY_ZDJEC, maksBajtow: LIMIT_ZDJECIA });
+  if (!p.ok) return blad(p.blad, 422);
 
-  const w = await zapiszPlik({ plik, rodzaj: "zdjecie", dozwolone: TYPY_ZDJEC, maksBajtow: LIMIT_ZDJECIA, zapytanieId: z.id });
-  if (!w.ok) return blad(w.blad, 422);
-  await db().logAudytu.create({ data: { akcja: "zapytanie.plik", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto: "klient", plikId: w.id } } });
+  // Limit plików liczony w transakcji z blokadą wiersza zapytania (równoległe przesyłanie nie przekroczy limitu); usunięte (RODO) się nie liczą.
+  const w = await db().$transaction(async (tx): Promise<{ ok: true; id: string } | { ok: false; blad: string; status: number }> => {
+    const zablokowane = await tx.$queryRaw<{ id: string; zanonimizowano: Date | null }[]>`SELECT id, zanonimizowano FROM "Zapytanie" WHERE id = ${zapytanieId!} FOR UPDATE`;
+    const z = zablokowane[0];
+    if (!z || z.zanonimizowano) return { ok: false, blad: "Link do przesyłania zdjęć jest nieważny lub wygasł.", status: 403 };
+    const ile = await tx.plik.count({ where: { zapytanieId: z.id, ...PLIKI_LICZONE } });
+    if (ile >= MAKS_PLIKOW_ZAPYTANIA) return { ok: false, blad: `Do zapytania można dodać maksymalnie ${MAKS_PLIKOW_ZAPYTANIA} plików.`, status: 409 };
+    const zapis = await zapiszSprawdzony({ plik: p.plik, rodzaj: "zdjecie", zapytanieId: z.id, tx });
+    await tx.logAudytu.create({ data: { akcja: "zapytanie.plik", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto: "klient", plikId: zapis.id } } });
+    return { ok: true, id: zapis.id };
+  });
+  if (!w.ok) return blad(w.blad, w.status);
   return NextResponse.json({ ok: true, id: w.id });
 }

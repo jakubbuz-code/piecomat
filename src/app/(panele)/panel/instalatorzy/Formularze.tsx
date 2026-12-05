@@ -33,9 +33,20 @@ export function DecyzjaKonta({ id, opcje }: { id: string; opcje: [string, string
   );
 }
 
-export function NowyLink({ id }: { id: string }) {
+export function NowyLink({ id, maHaslo }: { id: string; maHaslo: boolean }) {
   const [s, akcja, trwa] = useActionState(akcjaLinkAktywacyjny.bind(null, id), undefined);
-  return <form action={akcja}><button className="przycisk-drugi" disabled={trwa}>Wyślij nowy link do ustawienia hasła</button><Komunikat s={s} /></form>;
+  return (
+    <form action={akcja} className="space-y-2">
+      {maHaslo && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="potwierdz" value="tak" required className="mt-1" />
+          <span>Potwierdzam: firma prosiła o zmianę hasła, a tożsamość osoby zgłaszającej została sprawdzona.</span>
+        </label>
+      )}
+      <button className="przycisk-drugi" disabled={trwa}>{maHaslo ? "Wyślij link do zmiany hasła" : "Wyślij nowy link do ustawienia hasła"}</button>
+      <Komunikat s={s} />
+    </form>
+  );
 }
 
 export function OcenaDokumentu({ instalatorId, plikId }: { instalatorId: string; plikId: string }) {

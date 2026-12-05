@@ -86,7 +86,7 @@ export async function anonimizujOsobe(fraza: string, kto: string, podstawa: stri
       if (await anonimizujWTransakcji(tx, z.id, teraz)) ile++;
       await tx.logAudytu.create({ data: { akcja: "rodo.anonimizacja.zadanie", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto, podstawa, numer: z.numer } } });
     });
-    await usunPlikiZapytania(z.id, teraz); // pliki na dysku – poza transakcją bazy
+    await usunPlikiZapytania(z.id, teraz); // pliki na dysku – poza transakcją bazy; nieusunięte dokończy retencja
   }
   // Zapisy na poradnik i skrzynka nadawcza dla adresu e-mail.
   if (fraza.includes("@")) {
@@ -110,18 +110,30 @@ async function anonimizujPoradnik(gdzie: { email?: string; utworzono?: { lt: Dat
   return lista.length;
 }
 
+/** Zapytania zanonimizowane, które wciąż mają pliki bez znacznika usunięcia. */
+export async function zapytaniaZPlikamiDoUsuniecia(limit: number): Promise<string[]> {
+  const pliki = await db().plik.findMany({
+    where: { usunieto: null, zapytanieId: { not: null }, zapytanie: { zanonimizowano: { not: null } } },
+    select: { zapytanieId: true }, distinct: ["zapytanieId"], take: limit,
+  });
+  return pliki.map((p) => p.zapytanieId!).filter(Boolean);
+}
+
 /** Uruchamiane z crona: anonimizacja i usuwanie danych po upływie okresów przechowywania. */
 export async function wykonajRetencje(teraz = new Date(), limit = 500) {
   const u = await wczytajRetencje();
-  const wynik = { zanonimizowane: 0, usunieteDostarczenia: 0, usunieteKodySms: 0, usunieteEmaile: 0, zanonimizowanyPoradnik: 0 };
+  const wynik = { zanonimizowane: 0, usunietePliki: 0, bledyPlikow: 0, usunieteDostarczenia: 0, usunieteKodySms: 0, usunieteEmaile: 0, zanonimizowanyPoradnik: 0 };
+  const dodajPliki = (w: { usuniete: number; bledy: number }) => { wynik.usunietePliki += w.usuniete; wynik.bledyPlikow += w.bledy; };
   const gZap = granica(teraz, u.zapytaniaMies, "mies");
   if (gZap) {
     const stare = await db().zapytanie.findMany({ where: { utworzono: { lt: gZap }, zanonimizowano: null }, select: { id: true }, take: limit });
     for (const z of stare) {
       await db().$transaction(async (tx) => { if (await anonimizujWTransakcji(tx, z.id, teraz)) wynik.zanonimizowane++; });
-      await usunPlikiZapytania(z.id, teraz);
+      dodajPliki(await usunPlikiZapytania(z.id, teraz));
     }
   }
+  // Zapytania już zanonimizowane, których pliki zostały (np. błąd dysku przy poprzedniej próbie albo anonimizacja sprzed plików).
+  for (const id of await zapytaniaZPlikamiDoUsuniecia(limit)) dodajPliki(await usunPlikiZapytania(id, teraz));
   const gDost = granica(teraz, u.dostarczeniaMies, "mies");
   if (gDost) wynik.usunieteDostarczenia = (await db().dostarczenie.deleteMany({ where: { kiedy: { lt: gDost }, status: { in: ["DOSTARCZONE", "BLAD", "MAIL_AWARYJNY"] } } })).count;
   const gSms = granica(teraz, u.kodySmsDni, "dni");

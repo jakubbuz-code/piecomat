@@ -22,3 +22,18 @@ describe("szablony e-maili", () => {
     expect(poradnik({ maPlik: false, dataAktualizacji: null }).tekst).toContain("w przygotowaniu");
   });
 });
+
+describe("maskowanie tokenów w skrzynce nadawczej", () => {
+  it("ukrywa token aktywacji/zmiany hasła i link do zdjęć, zostawia resztę treści", async () => {
+    const { maskujTokeny } = await import("@/lib/email/szablony");
+    const jawny = "Abc_def-123".padEnd(43, "x");
+    const a = maskujTokeny(linkAktywacyjny({ firma: "Instal", link: `https://piecomat.pl/konto/aktywuj/${jawny}`, waznyGodz: 72 }).tekst);
+    expect(a).not.toContain(jawny);
+    expect(a).toContain("https://piecomat.pl/konto/aktywuj/[ukryto]");
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJ6aWQiOiJ4In0.sig-_x";
+    const z = maskujTokeny(potwierdzenieZapytania({ numer: "PCM-1", imie: "Jan", linkZdjec: `https://piecomat.pl/zdjecia?t=${jwt}`, godziny: { od: "8", do: "16", dni: "pn–pt" } }).tekst);
+    expect(z).not.toContain(jwt);
+    expect(z).toContain("/zdjecia?t=[ukryto]");
+    expect(z).toContain("PCM-1");
+  });
+});

@@ -107,7 +107,7 @@ export default async function Dokumentacja() {
           <Kod>{`GET /api/v1/zapytania/{numer}
 Authorization: Bearer pcm_xxxxxxxx_...
 
-200 → format z punktu 3 oraz: "status", "konfiguracja", "terminPrzyjecia", "plikiSprawdzone".
+200 → format z punktu 3 oraz: "status", "konfiguracja", "terminPrzyjecia", "plikiSprawdzone" (liczba sprawdzonych plików klienta; null przed przyjęciem zapytania).
 Przed przyjęciem zapytania klient.telefon i klient.email mają wartość null.`}</Kod>
           <p className="font-semibold">Zmiana statusu</p>
           <Kod>{`PATCH /api/v1/zapytania/{numer}/status

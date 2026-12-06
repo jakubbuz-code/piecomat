@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Komunikat, type StanCennika } from "@/components/panel/cenniki/FormularzStawek";
 import type { DefinicjaPola, PolaGrupy } from "@/lib/silnik/wspolczynniki";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 type Akcja = (s: StanCennika, f: FormData) => Promise<StanCennika>;
 const pole = (v: number | string | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
@@ -11,7 +12,7 @@ const pole = (v: number | string | null | undefined) => (v == null ? "" : String
 export function FormularzWspolczynnika({ akcja, klucz, pola, wartosci }: { akcja: Akcja; klucz: string; pola: DefinicjaPola[]; wartosci: PolaGrupy }) {
   const [s, wyslij, trwa] = useActionState(akcja, undefined);
   return (
-    <form action={wyslij} className="space-y-3">
+    <FormularzBezResetu action={wyslij} stan={s} className="space-y-3">
       <input type="hidden" name="klucz" value={klucz} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {pola.map((p) => (
@@ -36,7 +37,7 @@ export function FormularzWspolczynnika({ akcja, klucz, pola, wartosci }: { akcja
         <button className="przycisk-drugi" disabled={trwa}>{trwa ? "Zapisywanie…" : "Zapisz jako szkic do zatwierdzenia"}</button>
         <Komunikat s={s} />
       </div>
-    </form>
+    </FormularzBezResetu>
   );
 }
 
@@ -44,11 +45,11 @@ export function FormularzWspolczynnika({ akcja, klucz, pola, wartosci }: { akcja
 export function PrzyciskAkcji({ akcja, ukryte, etykieta, drugi, potwierdzenie }: { akcja: Akcja; ukryte: Record<string, string>; etykieta: string; drugi?: boolean; potwierdzenie?: string }) {
   const [s, wyslij, trwa] = useActionState(akcja, undefined);
   return (
-    <form action={wyslij} className="inline-flex flex-wrap items-center gap-2" onSubmit={(e) => { if (potwierdzenie && !window.confirm(potwierdzenie)) e.preventDefault(); }}>
+    <FormularzBezResetu action={wyslij} stan={s} className="inline-flex flex-wrap items-center gap-2" onSubmit={(e) => { if (potwierdzenie && !window.confirm(potwierdzenie)) e.preventDefault(); }}>
       {Object.entries(ukryte).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <button className={drugi ? "przycisk-drugi" : "przycisk"} disabled={trwa}>{trwa ? "…" : etykieta}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
@@ -79,7 +80,7 @@ export function FormularzSchematu({ akcja, dane, kategorie, rodzaje, producenci 
   const [s, wyslij, trwa] = useActionState(akcja, undefined);
   const id = dane.id || "nowy";
   return (
-    <form action={wyslij} className="karta space-y-4 p-5">
+    <FormularzBezResetu action={wyslij} stan={s} className="karta space-y-4 p-5">
       <input type="hidden" name="id" value={dane.id} />
       <div className="grid gap-3 md:grid-cols-2">
         <div><label className="etykieta" htmlFor={`${id}-nazwa`}>Nazwa schematu</label><input id={`${id}-nazwa`} name="nazwa" className="pole" defaultValue={dane.nazwa} required maxLength={200} /></div>
@@ -130,6 +131,6 @@ export function FormularzSchematu({ akcja, dane, kategorie, rodzaje, producenci 
         <button className="przycisk-drugi" disabled={trwa}>{trwa ? "Zapisywanie…" : dane.id ? "Zapisz zmiany (wraca do szkicu)" : "Dodaj szkic schematu"}</button>
         <Komunikat s={s} />
       </div>
-    </form>
+    </FormularzBezResetu>
   );
 }

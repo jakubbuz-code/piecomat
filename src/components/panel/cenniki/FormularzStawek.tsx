@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 export type StanCennika = { ok?: string; blad?: string } | undefined;
 type Akcja = (s: StanCennika, f: FormData) => Promise<StanCennika>;
@@ -34,7 +35,7 @@ export function FormularzStawek({ akcja, pozycje, ukryte, kolumnaOdniesienia }: 
 }) {
   const [s, wyslij, trwa] = useActionState(akcja, undefined);
   return (
-    <form action={wyslij} className="space-y-3">
+    <FormularzBezResetu action={wyslij} stan={s} className="space-y-3">
       {Object.entries(ukryte).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div className="karta relative overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
@@ -74,7 +75,7 @@ export function FormularzStawek({ akcja, pozycje, ukryte, kolumnaOdniesienia }: 
         <button className="przycisk" disabled={trwa}>{trwa ? "Zapisywanie…" : "Zapisz stawki"}</button>
         <Komunikat s={s} />
       </div>
-    </form>
+    </FormularzBezResetu>
   );
 }
 

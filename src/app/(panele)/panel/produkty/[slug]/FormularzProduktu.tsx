@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { zapiszProdukt, zatwierdzProdukt, type StanFormularza } from "./akcje";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 export interface DaneFormularza {
   slug: string;
@@ -64,11 +65,11 @@ export function FormularzProduktu({ d }: { d: DaneFormularza }) {
           <p className="font-semibold">{d.status === "ZWERYFIKOWANE" ? `zweryfikowane (${d.zweryfikowal})` : "do weryfikacji"}</p>
         </div>
         {d.mozeZatwierdzac && (
-          <form action={zatwierdz}><button className="przycisk-drugi" disabled={zatwierdza}>{zatwierdza ? "Sprawdzam…" : "Zatwierdź (nadzór)"}</button></form>
+          <FormularzBezResetu action={zatwierdz} stan={stanZ}><button className="przycisk-drugi" disabled={zatwierdza}>{zatwierdza ? "Sprawdzam…" : "Zatwierdź (nadzór)"}</button></FormularzBezResetu>
         )}
       </div>
       <Komunikat s={stanZ} />
-      <form action={zapisz} className="space-y-6">
+      <FormularzBezResetu action={zapisz} stan={stan} className="space-y-6">
         <section className="karta p-5">
           <h2 className="text-lg">Pola wspólne</h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -123,7 +124,7 @@ export function FormularzProduktu({ d }: { d: DaneFormularza }) {
 
         <Komunikat s={stan} />
         <button className="przycisk" disabled={zapisuje}>{zapisuje ? "Zapisywanie…" : "Zapisz zmiany"}</button>
-      </form>
+      </FormularzBezResetu>
 
       <div className="grid gap-4 md:grid-cols-2">
         <section className="karta p-5">

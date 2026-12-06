@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { uruchomTeraz, zapiszUstawienia, type Stan } from "./akcje";
 import type { UstawieniaSystemu } from "@/lib/system/ustawienia";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 const Kom = ({ s }: { s: Stan }) => s?.blad ? <p role="alert" className="text-sm font-semibold text-red-700">{s.blad}</p> : s?.ok ? <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{s.ok}</p> : null;
 
@@ -18,7 +19,7 @@ function Pole({ id, et, v, jedn, pusty, min = 1 }: { id: keyof UstawieniaSystemu
 export function UstawieniaKontroli({ u, zatwierdzil }: { u: UstawieniaSystemu; zatwierdzil: string | null }) {
   const [s, akcja, trwa] = useActionState(zapiszUstawienia, undefined);
   return (
-    <form action={akcja} className="karta space-y-4 p-5">
+    <FormularzBezResetu action={akcja} stan={s} className="karta space-y-4 p-5">
       <fieldset className="grid gap-4 md:grid-cols-3 [&>*]:min-w-0">
         <legend className="mb-2 font-semibold">Zadania kontrolne</legend>
         <Pole id="linkiCoIleDni" et="Linki producentów: sprawdzaj co" v={u.linkiCoIleDni} jedn="dni" pusty="wyłączone" />
@@ -45,16 +46,16 @@ export function UstawieniaKontroli({ u, zatwierdzil }: { u: UstawieniaSystemu; z
       </p>
       <button className="przycisk" disabled={trwa}>Zapisz ustawienia</button>
       <Kom s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
 export function UruchomKontrole() {
   const [s, akcja, trwa] = useActionState(uruchomTeraz, undefined);
   return (
-    <form action={akcja} className="space-y-2">
+    <FormularzBezResetu action={akcja} stan={s} className="space-y-2">
       <button className="przycisk-drugi" disabled={trwa}>{trwa ? "Sprawdzam… (może potrwać do kilku minut)" : "Uruchom kontrole teraz"}</button>
       <Kom s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }

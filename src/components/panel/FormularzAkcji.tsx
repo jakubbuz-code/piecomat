@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 type Stan = { ok?: string; blad?: string } | undefined;
 
@@ -13,11 +14,11 @@ export function FormularzAkcji({ akcja, przycisk, children, drugi, potwierdz, cl
 }) {
   const [s, wykonaj, trwa] = useActionState(akcja, undefined);
   return (
-    <form action={wykonaj} className={className} onSubmit={potwierdz ? (e) => { if (!confirm(potwierdz)) e.preventDefault(); } : undefined}>
+    <FormularzBezResetu action={wykonaj} stan={s} className={className} onSubmit={potwierdz ? (e) => { if (!confirm(potwierdz)) e.preventDefault(); } : undefined}>
       {children}
       <button className={drugi ? "przycisk-drugi" : "przycisk"} disabled={trwa}>{trwa ? "Zapisuję…" : przycisk}</button>
       {s?.blad && <p role="alert" className="text-sm font-semibold text-red-700">{s.blad}</p>}
       {s?.ok && <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{s.ok}</p>}
-    </form>
+    </FormularzBezResetu>
   );
 }

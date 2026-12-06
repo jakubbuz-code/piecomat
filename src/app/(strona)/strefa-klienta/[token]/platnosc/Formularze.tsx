@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { zlote } from "@/lib/portfel/ustawienia";
 import { akcjaAnulujPlatnosc, akcjaOdstap, akcjaPlatnosc, akcjaZaplacTestowo, type Stan } from "../akcje";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 function Komunikat({ s }: { s: Stan }) {
   if (s?.blad) return <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{s.blad}</p>;
@@ -19,7 +20,7 @@ export function FormularzPlatnosci({ token, opcje, nowe, domyslne, wersjaRegulam
 }) {
   const [s, akcja, trwa] = useActionState(akcjaPlatnosc.bind(null, token), undefined);
   return (
-    <form action={akcja} className="space-y-4">
+    <FormularzBezResetu action={akcja} stan={s} className="space-y-4">
       <input type="hidden" name="nowe" value={nowe ? "tak" : "nie"} />
       {nowe && (
         <fieldset className="space-y-3">
@@ -54,7 +55,7 @@ export function FormularzPlatnosci({ token, opcje, nowe, domyslne, wersjaRegulam
       </fieldset>
       <button className="przycisk w-full" disabled={trwa}>{trwa ? "Chwilę…" : "Przejdź do płatności"}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
@@ -63,8 +64,8 @@ export function BramkaTestowa({ token, platnoscId }: { token: string; platnoscId
   const [s2, anuluj, t2] = useActionState(akcjaAnulujPlatnosc.bind(null, token, platnoscId), undefined);
   return (
     <div className="flex flex-wrap gap-3">
-      <form action={zaplac}><button className="przycisk" disabled={t1 || t2}>{t1 ? "Chwilę…" : "Zapłać (test)"}</button><Komunikat s={s1} /></form>
-      <form action={anuluj}><button className="przycisk-drugi" disabled={t1 || t2}>Anuluj</button><Komunikat s={s2} /></form>
+      <FormularzBezResetu action={zaplac} stan={s1}><button className="przycisk" disabled={t1 || t2}>{t1 ? "Chwilę…" : "Zapłać (test)"}</button><Komunikat s={s1} /></FormularzBezResetu>
+      <FormularzBezResetu action={anuluj} stan={s2}><button className="przycisk-drugi" disabled={t1 || t2}>Anuluj</button><Komunikat s={s2} /></FormularzBezResetu>
     </div>
   );
 }
@@ -73,13 +74,13 @@ export function Odstapienie({ token }: { token: string }) {
   const [s, akcja, trwa] = useActionState(akcjaOdstap.bind(null, token), undefined);
   if (s?.ok) return <Komunikat s={s} />;
   return (
-    <form action={akcja} className="mt-3 space-y-2">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-3 space-y-2">
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="potwierdzam" value="tak" required className="mt-1" />
         <span>Oświadczam, że odstępuję od umowy sprzedaży tego zestawu.</span>
       </label>
       <button className="przycisk-drugi" disabled={trwa}>{trwa ? "Wysyłam…" : "Odstępuję od umowy"}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }

@@ -91,3 +91,23 @@ test("logowanie: złe hasło daje komunikat, bez wpuszczenia do panelu", async (
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page).toHaveURL(/\/logowanie/);
 });
+
+test("formularz panelu: po błędzie walidacji wybory list i wpisany tekst zostają (bez resetu React 19)", async ({ page }) => {
+  const bledy = zbierajBledy(page);
+  await zaloguj(page, KONTA.nadzor);
+  await page.goto("/panel/przydzialy");
+  const firma = page.locator("#instalatorId");
+  const woj = page.locator("#wojewodztwoId");
+  await firma.selectOption({ index: 1 });
+  await woj.selectOption({ index: 1 });
+  const wybranaFirma = await firma.inputValue();
+  const wybraneWoj = await woj.inputValue();
+  // Niepoprawna nazwa powiatu – walidacja po stronie serwera.
+  await page.locator("#powiat").fill("powiat 123");
+  await page.getByRole("button", { name: "Dodaj" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Nazwa powiatu" })).toBeVisible();
+  await expect(firma).toHaveValue(wybranaFirma);
+  await expect(woj).toHaveValue(wybraneWoj);
+  await expect(page.locator("#powiat")).toHaveValue("powiat 123");
+  expect(bledy).toEqual([]);
+});

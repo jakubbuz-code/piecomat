@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { akcjaKonfiguracja, akcjaOcenPlik, akcjaStatus, akcjaZglos, type Stan } from "@/app/(panele)/instalator/zapytania/[id]/akcje";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 const Komunikat = ({ s }: { s: Stan }) =>
   s?.blad ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{s.blad}</p>
@@ -11,11 +12,11 @@ export function PrzyjmijOdrzuc({ numer, powody }: { numer: string; powody: strin
   const [s, akcja, trwa] = useActionState(akcjaStatus.bind(null, numer), undefined);
   return (
     <div className="space-y-4">
-      <form action={akcja}>
+      <FormularzBezResetu action={akcja} stan={s}>
         <input type="hidden" name="status" value="PRZYJETE" />
         <button className="przycisk w-full" disabled={trwa}>Przyjmij zapytanie</button>
-      </form>
-      <form action={akcja} className="space-y-2 border-t border-popiol pt-4">
+      </FormularzBezResetu>
+      <FormularzBezResetu action={akcja} stan={s} className="space-y-2 border-t border-popiol pt-4">
         <input type="hidden" name="status" value="ODRZUCONE" />
         <label className="etykieta" htmlFor="powod-odrzucenia">Powód odrzucenia</label>
         <select id="powod-odrzucenia" name="powod" className="pole" required defaultValue="">
@@ -23,7 +24,7 @@ export function PrzyjmijOdrzuc({ numer, powody }: { numer: string; powody: strin
           {powody.map((p) => <option key={p}>{p}</option>)}
         </select>
         <button className="przycisk-drugi w-full" disabled={trwa}>Odrzuć</button>
-      </form>
+      </FormularzBezResetu>
       <Komunikat s={s} />
     </div>
   );
@@ -32,7 +33,7 @@ export function PrzyjmijOdrzuc({ numer, powody }: { numer: string; powody: strin
 export function ZmianaStatusu({ numer, statusy }: { numer: string; statusy: [string, string][] }) {
   const [s, akcja, trwa] = useActionState(akcjaStatus.bind(null, numer), undefined);
   return (
-    <form action={akcja} className="space-y-2">
+    <FormularzBezResetu action={akcja} stan={s} className="space-y-2">
       <label className="etykieta" htmlFor="status">Nowy status</label>
       <select id="status" name="status" className="pole" required defaultValue="">
         <option value="" disabled>Wybierz…</option>
@@ -40,7 +41,7 @@ export function ZmianaStatusu({ numer, statusy }: { numer: string; statusy: [str
       </select>
       <button className="przycisk w-full" disabled={trwa}>{trwa ? "Zapisuję…" : "Zmień status"}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
@@ -48,7 +49,7 @@ export function ZglosNiepoprawne({ numer, powody }: { numer: string; powody: rea
   const [s, akcja, trwa] = useActionState(akcjaZglos.bind(null, numer), undefined);
   if (s?.ok) return <Komunikat s={s} />;
   return (
-    <form action={akcja} className="space-y-2">
+    <FormularzBezResetu action={akcja} stan={s} className="space-y-2">
       <label className="etykieta" htmlFor="powod-zgloszenia">Powód</label>
       <select id="powod-zgloszenia" name="powod" className="pole" required defaultValue="">
         <option value="" disabled>Wybierz…</option>
@@ -58,7 +59,7 @@ export function ZglosNiepoprawne({ numer, powody }: { numer: string; powody: rea
       <textarea id="opis-zgloszenia" name="opis" className="pole min-h-24" maxLength={1000} placeholder="Np. numer nieaktywny, trzy próby kontaktu 5.12." />
       <button className="przycisk-drugi w-full" disabled={trwa}>{trwa ? "Wysyłam…" : "Zgłoś jako niepoprawne"}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
@@ -69,7 +70,7 @@ export function WeryfikacjaKonfiguracji({ numer, bom, zablokowana }: { numer: st
   const [s, akcja, trwa] = useActionState(akcjaKonfiguracja.bind(null, numer), undefined);
   if (zablokowana) return <p className="text-sm text-pomocniczy">Klient wpłacił już za zestaw – konfiguracji nie można zmienić. Zmiany uzgodnij z nadzorem Piecomatu.</p>;
   return (
-    <form action={akcja} className="space-y-2">
+    <FormularzBezResetu action={akcja} stan={s} className="space-y-2">
       {bom.length > 0 && (
         <details className="rounded-xl border border-ramka p-3 text-sm">
           <summary className="cursor-pointer font-semibold">Pozycje zestawu (BOM) – poprawka</summary>
@@ -101,20 +102,20 @@ export function WeryfikacjaKonfiguracji({ numer, bom, zablokowana }: { numer: st
       </div>
       <p className="text-xs text-pomocniczy">Zmiana konfiguracji przed płatnością anuluje nieopłacone zamówienie klienta (klient przygotuje je ponownie).</p>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
 export function OcenaPliku({ numer, plikId }: { numer: string; plikId: string }) {
   const [s, akcja, trwa] = useActionState(akcjaOcenPlik.bind(null, numer, plikId), undefined);
   return (
-    <form action={akcja} className="mt-2 space-y-1">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-2 space-y-1">
       <input name="notatka" className="pole h-9 py-1 text-xs" placeholder="Powód odrzucenia" aria-label="Powód odrzucenia pliku" maxLength={500} />
       <div className="flex gap-2">
         <button name="status" value="ZIELONY" className="przycisk-drugi px-3 py-1 text-xs" disabled={trwa}>OK</button>
         <button name="status" value="CZERWONY" className="przycisk-drugi px-3 py-1 text-xs" disabled={trwa}>Odrzuć</button>
       </div>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }

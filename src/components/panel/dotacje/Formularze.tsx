@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Komunikat, type StanCennika } from "@/components/panel/cenniki/FormularzStawek";
 import { DO_UZUPELNIENIA, etykietyPoziomow, poziomy, type DaneRegulyDotacji } from "@/lib/dotacje/reguly";
 import { etykietyPaliw, paliwa, type TrescRegulyAntysmogowej } from "@/lib/antysmog/reguly";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 type Akcja = (s: StanCennika, f: FormData) => Promise<StanCennika>;
 const pole = (v: number | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
@@ -14,7 +15,7 @@ export function FormularzDotacji({ akcja, dane, od, do: doDnia, kategorie, klucz
 }) {
   const [s, wyslij, trwa] = useActionState(akcja, undefined);
   return (
-    <form action={wyslij} className="space-y-6" key={klucz}>
+    <FormularzBezResetu action={wyslij} stan={s} className="space-y-6" key={klucz}>
       <div className="karta grid gap-4 p-5 md:grid-cols-2">
         <div><label className="etykieta" htmlFor="obowiazujeOd">Obowiązuje od</label><input id="obowiazujeOd" name="obowiazujeOd" type="date" className="pole" defaultValue={od} /></div>
         <div><label className="etykieta" htmlFor="obowiazujeDo">Obowiązuje do (wyłącznie)</label><input id="obowiazujeDo" name="obowiazujeDo" type="date" className="pole" defaultValue={doDnia} /></div>
@@ -82,7 +83,7 @@ export function FormularzDotacji({ akcja, dane, od, do: doDnia, kategorie, klucz
         <button className="przycisk" disabled={trwa}>{trwa ? "Zapisuję…" : "Zapisz jako nową wersję"}</button>
         <Komunikat s={s} />
       </div>
-    </form>
+    </FormularzBezResetu>
   );
 }
 
@@ -93,7 +94,7 @@ export function FormularzPrzepisow({ akcja, grupa, tresc, od, do: doDnia, wojewo
 }) {
   const [s, wyslij, trwa] = useActionState(akcja, undefined);
   return (
-    <form action={wyslij} className="karta space-y-5 p-5" key={grupa ?? "nowa"}>
+    <FormularzBezResetu action={wyslij} stan={s} className="karta space-y-5 p-5" key={grupa ?? "nowa"}>
       {grupa ? (
         <><input type="hidden" name="grupa" value={grupa} /><p className="text-sm">Region: <strong>{region}</strong> (stały w obrębie reguły – zapis utworzy nową wersję)</p></>
       ) : (
@@ -147,6 +148,6 @@ export function FormularzPrzepisow({ akcja, grupa, tresc, od, do: doDnia, wojewo
         <button className="przycisk" disabled={trwa}>{trwa ? "Zapisuję…" : grupa ? "Zapisz nową wersję" : "Dodaj regułę"}</button>
         <Komunikat s={s} />
       </div>
-    </form>
+    </FormularzBezResetu>
   );
 }

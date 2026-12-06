@@ -135,12 +135,12 @@ export async function weryfikujKonfiguracje(instalatorId: string, numer: string,
   if (zmianaBomu && decyzja !== "POPRAWIONA") return { ok: false, blad: "Zmiany zestawu zapisuje się jako „poprawioną konfigurację”." };
   const w = decyzjaKonfiguracji(z.status, decyzja, uwagi, zmianaBomu);
   if (!w.ok) return w;
-  let nowyBom: unknown[] | null = null;
-  let opisBom: string[] = [];
+  // Nowe pozycje BOM rozwiązane z bazy przed transakcją; sam BOM i status – ponownie pod blokadą.
+  type NowaPozycjaBom = { slug: string; nazwa: string; ilosc: number; jednostka: string; rodzaj: "urzadzenie" | "osprzet" | "komin" };
+  const dodaj: NowaPozycjaBom[] = [];
   if (zmianaBomu) {
     const slugi = zmianyBom!.dodaj.map((d) => d.slug.trim()).filter(Boolean);
     const produkty = slugi.length ? await db().produkt.findMany({ where: { slug: { in: slugi } }, include: { producent: { select: { nazwa: true } } } }) : [];
-    const dodaj = [];
     for (const d of zmianyBom!.dodaj) {
       const p = produkty.find((x) => x.slug === d.slug.trim());
       if (!p) return { ok: false, blad: `Nie znaleziono produktu „${d.slug}” w bazie.` };
@@ -148,11 +148,22 @@ export async function weryfikujKonfiguracje(instalatorId: string, numer: string,
     }
     const r = poprawBom(z.bom, { ilosci: zmianyBom!.ilosci, dodaj });
     if (!r.ok) return r;
-    nowyBom = r.bom;
-    opisBom = r.opis;
   }
   try {
     await db().$transaction(async (tx) => {
+      // Ta sama blokada co przy rozpoczęciu płatności (sprzedaz/serwer.ts): zmiana konfiguracji i płatność się serializują.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sprzedaz:${z.id}`}))`;
+      const q = await tx.zapytanie.findUniqueOrThrow({ where: { id: z.id }, select: { status: true, bom: true, konfiguracjaStatus: true } });
+      const wt = decyzjaKonfiguracji(q.status, decyzja, uwagi, zmianaBomu);
+      if (!wt.ok) throw new BladSprzedazy("KONFLIKT", wt.blad);
+      let nowyBom: unknown[] | null = null;
+      let opisBom: string[] = [];
+      if (zmianaBomu) {
+        const r = poprawBom(q.bom, { ilosci: zmianyBom!.ilosci, dodaj });
+        if (!r.ok) throw new BladSprzedazy("KONFLIKT", r.blad);
+        nowyBom = r.bom;
+        opisBom = r.opis;
+      }
       const zam = await tx.zamowienieKlienta.findUnique({ where: { zapytanieId: z.id }, select: { id: true } });
       if (zam) {
         await zablokujZamowienie(tx, zam.id);
@@ -166,7 +177,7 @@ export async function weryfikujKonfiguracje(instalatorId: string, numer: string,
         }
       }
       await tx.zapytanie.update({ where: { id: z.id }, data: { konfiguracjaStatus: decyzja, konfiguracjaUwagi: uwagi.trim() || null, ...(nowyBom ? { bom: nowyBom as Prisma.InputJsonValue } : {}) } });
-      await log(tx, "zapytanie.konfiguracja", z.id, { kto, przed: z.konfiguracjaStatus, po: decyzja, uwagi: [uwagi.trim(), ...opisBom].filter(Boolean).join("; ") || null, ...(nowyBom ? { bomPrzed: z.bom, bomPo: nowyBom } : {}) });
+      await log(tx, "zapytanie.konfiguracja", z.id, { kto, przed: q.konfiguracjaStatus, po: decyzja, uwagi: [uwagi.trim(), ...opisBom].filter(Boolean).join("; ") || null, ...(nowyBom ? { bomPrzed: q.bom, bomPo: nowyBom } : {}) });
     }, OPCJE_TX);
   } catch (e) {
     if (e instanceof BladSprzedazy) return { ok: false, blad: e.message };

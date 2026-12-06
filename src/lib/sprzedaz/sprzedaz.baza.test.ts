@@ -227,6 +227,12 @@ describe.runIf(wlaczone)("sprzedaż zestawów – przepływ na bazie", async () 
     const w = await start(z.id, "CALOSC");
     await sprzedaz.zaplacTestowo(z.id, platnoscZAdresu(w.ok ? w.adres : ""));
     const zam = await db().zamowienieKlienta.findUniqueOrThrow({ where: { zapytanieId: z.id } });
+    // Wpłata testowa (atrapa operatora) poza trybem demo – towaru w hurtowni nie zamawiamy.
+    const testowa = await sprzedaz.zamowWHurtowni(zam.id, hurtownia.id, sesja);
+    expect(testowa.ok).toBe(false);
+    expect(!testowa.ok && testowa.blad).toMatch(/płatnością testową/);
+    expect(await db().zamowienieHurtowni.count({ where: { zamowienieKlientaId: zam.id } })).toBe(0);
+    vi.stubEnv("DEMO_MODE", "true");
     // Bez ceny zakupu w tej hurtowni zamówienie zostaje szkicem (do weryfikacji).
     const bezCeny = await sprzedaz.zamowWHurtowni(zam.id, hurtownia.id, sesja);
     expect(bezCeny.ok && bezCeny.komunikat).toMatch(/nie można go wysłać/);
@@ -240,6 +246,9 @@ describe.runIf(wlaczone)("sprzedaż zestawów – przepływ na bazie", async () 
     expect((zhd.adresDostawy as { miejscowosc: string }).miejscowosc).toBe("Testowo");
     const mail = await db().wiadomoscEmail.findFirst({ where: { do: hurtownia.email!, temat: { contains: zhd.numer } } });
     expect(mail?.tresc).toMatch(/Dostawa bezpośrednio do klienta/);
+    // E-mail z adresem dostawy klienta powiązany z zapytaniem (anonimizacja i eksport RODO).
+    expect(mail?.zapytanieId).toBe(z.id);
+    vi.stubEnv("DEMO_MODE", "");
     expect((await db().zamowienieKlienta.findUniqueOrThrow({ where: { id: zam.id } })).status).toBe("ZAMOWIONE");
     expect((await sprzedaz.zmienStatusPanel(zam.id, "WYSLANE", sesja, "kurier")).ok).toBe(true);
     expect((await sprzedaz.zmienStatusPanel(zam.id, "DOSTARCZONE", sesja, "")).ok).toBe(true);
@@ -263,5 +272,87 @@ describe.runIf(wlaczone)("sprzedaż zestawów – przepływ na bazie", async () 
     expect((await sprzedaz.zmienStatusPanel(zam.id, "ZWROT", sesja, "")).ok).toBe(true);
     const statusy = (await db().zdarzenieCrm.findMany({ where: { zamowienieId: zam.id, rodzaj: "zamowienie.status" }, orderBy: { utworzono: "asc" } })).map((e) => (e.dane as { zamowienie: { status: string } }).zamowienie.status);
     expect(statusy).toEqual(expect.arrayContaining(["zamowione", "wyslane", "dostarczone", "odstapienie", "zwrot"]));
+  });
+  /** Cena sprzedaży liczona z ceny zakupu w hurtowni wymaga reguł marży – na czas wyceny zestawu usuwamy cenę zakupu. */
+  async function bezCenyZakupu<T>(f: () => Promise<T>): Promise<T> {
+    await db().cena.deleteMany({ where: { produktId: produkt.id, hurtowniaId: hurtownia.id } });
+    try { return await f(); } finally {
+      await db().cena.create({ data: { produktId: produkt.id, zakupNetto: "8000.00", zrodlo: "hurtownia:test", hurtowniaId: hurtownia.id, obowiazujeOd: new Date("2026-01-01T00:00:00Z") } });
+    }
+  }
+  async function opłaconeZapytanie() {
+    return bezCenyZakupu(async () => {
+      const z = await noweZapytanie();
+      const w = await start(z.id, "CALOSC");
+      expect(w.ok ? "" : w.blad).toBe("");
+      expect((await sprzedaz.zaplacTestowo(z.id, platnoscZAdresu(w.ok ? w.adres : ""))).ok).toBe(true);
+      return z;
+    });
+  }
+
+  it("współbieżność: zmiana konfiguracji i rozpoczęcie płatności się serializują", async () => {
+    await bezCenyZakupu(async () => { for (let i = 0; i < 6; i++) {
+      const z = await noweZapytanie();
+      const [w, zm] = await Promise.all([
+        start(z.id, "CALOSC"),
+        weryfikujKonfiguracje(inst.id, z.numer, "POPRAWIONA", "", "inst@test.invalid", { ilosci: [1, null], dodaj: [] }),
+      ]);
+      expect(zm.ok).toBe(true);
+      const q = await db().zapytanie.findUniqueOrThrow({ where: { id: z.id } });
+      const ilosc = (q.bom as { ilosc: number }[])[0].ilosc;
+      expect(ilosc).toBe(1);
+      const zam = await db().zamowienieKlienta.findUnique({ where: { zapytanieId: z.id }, include: { platnosci: true } });
+      // Płatność przegrała wyścig: odrzucona komunikatem o zmianie konfiguracji (zamówienie nie powstało).
+      if (!zam) { expect(w.ok ? "" : w.blad).toMatch(/zmieniła się/); continue; }
+      // Albo płatność powstała po zmianie (kwota z nowego BOM), albo zmiana ją anulowała – nigdy oczekująca płatność za stary zestaw.
+      if (zam.status === "OCZEKUJE_NA_PLATNOSC") expect(zam.kwotaBruttoGrosze).toBe(1_234_567);
+      else expect(zam.status).toBe("ANULOWANE");
+      for (const p of zam.platnosci.filter((x) => x.status === "OCZEKUJE")) expect(p.kwotaGrosze).toBe(zam.kwotaBruttoGrosze);
+      if (zam.status === "ANULOWANE") expect(zam.platnosci.some((x) => x.status === "OCZEKUJE")).toBe(false);
+    } });
+  });
+
+  it("współbieżność: równoległe zamówienia do hurtowni – jedno zamówienie i jeden e-mail", async () => {
+    const z = await opłaconeZapytanie();
+    // Tryb demo: wpłata testowa nie blokuje zamówienia w hurtowni.
+    vi.stubEnv("DEMO_MODE", "true");
+    try {
+      const zam = await db().zamowienieKlienta.findUniqueOrThrow({ where: { zapytanieId: z.id } });
+      const wyniki = await Promise.all(Array.from({ length: 4 }, () => sprzedaz.zamowWHurtowni(zam.id, hurtownia.id, sesja)));
+      expect(wyniki.filter((x) => x.ok)).toHaveLength(1);
+      const zh = await db().zamowienieHurtowni.findMany({ where: { zamowienieKlientaId: zam.id, status: { not: "ANULOWANE" } } });
+      expect(zh).toHaveLength(1);
+      expect(zh[0].status).toBe("WYSLANE");
+      expect(await db().wiadomoscEmail.count({ where: { do: hurtownia.email!, temat: { contains: zh[0].numer } } })).toBe(1);
+      expect((await db().zamowienieKlienta.findUniqueOrThrow({ where: { id: zam.id } })).status).toBe("ZAMOWIONE");
+      // Ponowne wysłanie tego samego zamówienia: status inny niż „do wysłania” → odmowa, bez kolejnego e-maila.
+      const { zmienStatusZamowienia } = await import("@/lib/hurtownie/zamowieniaSerwer");
+      expect((await zmienStatusZamowienia(zh[0].id, "WYSLANE", sesja)).ok).toBe(false);
+      expect(await db().wiadomoscEmail.count({ where: { do: hurtownia.email!, temat: { contains: zh[0].numer } } })).toBe(1);
+    } finally {
+      vi.stubEnv("DEMO_MODE", "");
+    }
+  });
+
+  it("wysłanie do hurtowni przerwane, gdy zamówienie klienta nie jest już opłacone", async () => {
+    const z = await opłaconeZapytanie();
+    // Tryb demo: wpłata testowa nie blokuje zamówienia w hurtowni.
+    vi.stubEnv("DEMO_MODE", "true");
+    try {
+      const zam = await db().zamowienieKlienta.findUniqueOrThrow({ where: { zapytanieId: z.id } });
+      const { utworzZamowienie, zmienStatusZamowienia } = await import("@/lib/hurtownie/zamowieniaSerwer");
+      const u = await utworzZamowienie({ numerZapytania: z.numer, hurtowniaId: hurtownia.id, sesja, zamowienieKlienta: { id: zam.id, adres: { odbiorca: "Jan", ulica: "Testowa 1", kodPocztowy: "00-001", miejscowosc: "Testowo", telefon: "500000000" } } });
+      expect(u.ok).toBe(true);
+      const zhId = u.ok ? u.id : "";
+      expect((await zmienStatusZamowienia(zhId, "DO_WYSLANIA", sesja)).ok).toBe(true);
+      // W międzyczasie klient odstąpił od umowy.
+      expect((await sprzedaz.odstapOdUmowy(z.id, null)).ok).toBe(true);
+      const r = await zmienStatusZamowienia(zhId, "WYSLANE", sesja);
+      expect(r.ok).toBe(false);
+      expect((await db().zamowienieHurtowni.findUniqueOrThrow({ where: { id: zhId } })).status).toBe("DO_WYSLANIA");
+      expect(await db().wiadomoscEmail.count({ where: { do: hurtownia.email!, zapytanieId: z.id } })).toBe(0);
+    } finally {
+      vi.stubEnv("DEMO_MODE", "");
+    }
   });
 });

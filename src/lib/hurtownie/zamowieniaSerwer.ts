@@ -4,7 +4,9 @@ import { db } from "@/lib/db";
 import type { Sesja } from "@/lib/sesja";
 import { wyslijEmail } from "@/lib/email/serwer";
 import { zmienStatusKlientaTx } from "@/lib/sprzedaz/zmiany";
-import { OPCJE_TX } from "@/lib/sprzedaz/ksiega";
+import { BladSprzedazy, OPCJE_TX, zablokujZamowienie } from "@/lib/sprzedaz/ksiega";
+import { trybDemo } from "@/lib/portfel/tryb";
+import { dzienWarszawa } from "@/lib/strefaCzasowa";
 import { adapterEmail, csvZamowienia, pozycjeZBom, schematPozycjiBom, sprawdzPrzejscie, type AdapterZamowien, type AdresDostawy, type NowaPozycja, type StatusZamowienia } from "./zamowienia";
 
 /** Adapter wysyłki: e-mail przez skrzynkę nadawczą (dostawca e-mail na razie atrapa). API hurtowni – w przyszłości. */
@@ -14,6 +16,25 @@ type Wynik<T = object> = ({ ok: true } & T) | { ok: false; blad: string };
 
 /** Sekcja 11: nic nie jest sprzedawane (ani zamawiane) bez weryfikacji konfiguracji przez instalatora. */
 const ZWERYFIKOWANE = ["ZATWIERDZONA", "POPRAWIONA"] as const;
+
+/**
+ * Warunki zamówienia towaru dla zamówienia klienta – sprawdzane pod blokadą wiersza zamówienia klienta (w transakcji):
+ * status OPLACONE, brak innego aktywnego zamówienia w hurtowni, żadnej wpłaty testowej poza trybem demo.
+ */
+export async function sprawdzZamowienieKlientaTx(tx: Prisma.TransactionClient, zamowienieKlientaId: string, pominZamowienieHurtowniId?: string) {
+  await zablokujZamowienie(tx, zamowienieKlientaId);
+  const zk = await tx.zamowienieKlienta.findUniqueOrThrow({ where: { id: zamowienieKlientaId }, select: { status: true } });
+  if (zk.status !== "OPLACONE") throw new BladSprzedazy("KONFLIKT", "Do hurtowni zamawiamy dopiero opłacone w całości zamówienie klienta (status zmienił się – odśwież stronę).");
+  const aktywne = await tx.zamowienieHurtowni.findMany({
+    where: { zamowienieKlientaId, status: { not: "ANULOWANE" }, ...(pominZamowienieHurtowniId ? { id: { not: pominZamowienieHurtowniId } } : {}) },
+    select: { numer: true },
+  });
+  if (aktywne.length) throw new BladSprzedazy("KONFLIKT", `Zamówienie w hurtowni już istnieje (${aktywne.map((x) => x.numer).join(", ")}).`);
+  const testowe = await tx.platnoscKlienta.count({ where: { zamowienieId: zamowienieKlientaId, status: "OPLACONA", testowa: true } });
+  if (testowe > 0 && !trybDemo()) {
+    throw new BladSprzedazy("KONFLIKT", "Zamówienie opłacono płatnością testową (atrapa operatora) – poza trybem demo nie zamawiamy towaru w hurtowni.");
+  }
+}
 
 const wpisHistorii = (status: StatusZamowienia, s: Sesja, uwaga?: string) => ({ status, kto: s.email, kiedy: new Date().toISOString(), ...(uwaga ? { uwaga } : {}) });
 
@@ -43,8 +64,9 @@ export async function utworzZamowienie(a: { numerZapytania: string; hurtowniaId:
   const { pozycje, bledy } = pozycjeZBom(q.bom, produkty, ceny);
   if (!pozycje.length) return { ok: false, blad: bledy.join(" ") || "Brak pozycji do zamówienia." };
   const z = await db().$transaction(async (tx) => {
+    if (a.zamowienieKlienta) await sprawdzZamowienieKlientaTx(tx, a.zamowienieKlienta.id);
     const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('zamowienie_hurtowni_numer_seq')`;
-    const numer = `ZH-${new Date().getFullYear()}-${String(nextval).padStart(5, "0")}`;
+    const numer = `ZH-${dzienWarszawa().slice(0, 4)}-${String(nextval).padStart(5, "0")}`;
     const r = await tx.zamowienieHurtowni.create({
       data: {
         numer, hurtowniaId: h.id, zapytanieId: q.id, utworzyl: a.sesja.email, demo: q.demo || h.demo,
@@ -56,7 +78,8 @@ export async function utworzZamowienie(a: { numerZapytania: string; hurtowniaId:
     });
     await tx.logAudytu.create({ data: { akcja: "zamowienieHurtowni.utworzenie", obiekt: "ZamowienieHurtowni", obiektId: r.id, uzytkownikId: a.sesja.uid, zmiany: { kto: a.sesja.email, numer, zapytanie: q.numer, hurtownia: h.nazwa, pozycji: pozycje.length } } });
     return r;
-  });
+  }, OPCJE_TX).catch((e) => { if (e instanceof BladSprzedazy) return e; throw e; });
+  if (z instanceof BladSprzedazy) return { ok: false, blad: z.message };
   return { ok: true, id: z.id };
 }
 
@@ -75,26 +98,70 @@ export async function zmienStatusZamowienia(id: string, na: StatusZamowienia, s:
   if (!z) return { ok: false, blad: "Nie znaleziono zamówienia." };
   const p = sprawdzPrzejscie(z.status, na, { pozycji: z.pozycje.length, bezCeny: z.pozycjeNowe.filter((x) => x.cenaZakupuNetto == null).length });
   if (!p.ok) return p;
-  let komunikat: string | undefined;
-  if (na === "WYSLANE") {
-    const w = await adapterZamowien.wyslij({
-      numer: z.numer, csv: csvZamowienia({ numer: z.numer, pozycje: z.pozycjeNowe }), hurtownia: z.hurtownia.nazwa, adresEmail: z.hurtownia.email,
-      adresDostawy: (z.adresDostawy as AdresDostawy | null) ?? null,
-    });
-    if (!w.ok) return { ok: false, blad: w.komunikat };
-    komunikat = w.komunikat;
-  }
-  const historia = [...((z.historia as unknown[]) ?? []), wpisHistorii(na, s, [uwaga?.trim().slice(0, 300), komunikat].filter(Boolean).join(" ") || undefined)];
+  if (na === "WYSLANE") return wyslijZamowienie(z, s, uwaga);
+  const historia = [...((z.historia as unknown[]) ?? []), wpisHistorii(na, s, uwaga?.trim().slice(0, 300) || undefined)];
   const zmieniono = await db().$transaction(async (tx) => {
     const r = await tx.zamowienieHurtowni.updateMany({ where: { id, status: z.status }, data: { status: na, historia: historia as Prisma.InputJsonValue } });
     if (!r.count) return false;
-    await tx.logAudytu.create({ data: { akcja: "zamowienieHurtowni.status", obiekt: "ZamowienieHurtowni", obiektId: id, uzytkownikId: s.uid, zmiany: { kto: s.email, przed: z.status, po: na, adapter: na === "WYSLANE" ? adapterZamowien.nazwa : undefined } } });
-    // Wysłanie zamówienia do hurtowni = zamówienie klienta „zamówione” (status widoczny u klienta, instalatora i w CRM).
-    if (na === "WYSLANE" && z.zamowienieKlientaId) {
-      await zmienStatusKlientaTx(tx, { zamowienieId: z.zamowienieKlientaId, z: ["OPLACONE"], na: "ZAMOWIONE", kto: s.email, uwaga: `zamówienie ${z.numer} w hurtowni ${z.hurtownia.nazwa}` });
-    }
+    await tx.logAudytu.create({ data: { akcja: "zamowienieHurtowni.status", obiekt: "ZamowienieHurtowni", obiektId: id, uzytkownikId: s.uid, zmiany: { kto: s.email, przed: z.status, po: na } } });
     return true;
   }, OPCJE_TX);
   if (!zmieniono) return { ok: false, blad: "Status zmienił się w międzyczasie – odśwież stronę." };
-  return { ok: true, komunikat };
+  return { ok: true };
+}
+
+type ZamowienieZPozycjami = NonNullable<Awaited<ReturnType<typeof zamowienieZPozycjami>>>;
+
+/**
+ * Wysłanie do hurtowni. Przejście rezerwowane warunkowym updateMany (pod blokadą zamówienia klienta, przy statusie
+ * OPLACONE) PRZED wysyłką e-maila – dwa równoległe kliknięcia nie wyślą zamówienia dwa razy. Nieudana wysyłka cofa
+ * rezerwację; udana – zamówienie klienta przechodzi na „zamówione”.
+ */
+async function wyslijZamowienie(z: ZamowienieZPozycjami, s: Sesja, uwaga?: string): Promise<Wynik<{ komunikat?: string }>> {
+  const id = z.id;
+  const historiaPrzed = (z.historia as unknown[]) ?? [];
+  const rezerwacja = await db().$transaction(async (tx) => {
+    if (z.zamowienieKlientaId) await sprawdzZamowienieKlientaTx(tx, z.zamowienieKlientaId, id);
+    const r = await tx.zamowienieHurtowni.updateMany({
+      where: { id, status: z.status },
+      data: { status: "WYSLANE", historia: [...historiaPrzed, wpisHistorii("WYSLANE", s, uwaga?.trim().slice(0, 300) || undefined)] as Prisma.InputJsonValue },
+    });
+    return r.count > 0;
+  }, OPCJE_TX).catch((e) => { if (e instanceof BladSprzedazy) return e; throw e; });
+  if (rezerwacja instanceof BladSprzedazy) return { ok: false, blad: rezerwacja.message };
+  if (!rezerwacja) return { ok: false, blad: "Status zmienił się w międzyczasie – odśwież stronę." };
+
+  let w: { ok: boolean; komunikat: string };
+  try {
+    w = await adapterZamowien.wyslij({
+      numer: z.numer, csv: csvZamowienia({ numer: z.numer, pozycje: z.pozycjeNowe }), hurtownia: z.hurtownia.nazwa, adresEmail: z.hurtownia.email,
+      adresDostawy: (z.adresDostawy as AdresDostawy | null) ?? null, zapytanieId: z.zapytanieId,
+    });
+  } catch (e) {
+    w = { ok: false, komunikat: `Nie udało się wysłać zamówienia: ${(e as Error).message.split("\n")[0].slice(0, 200)}` };
+  }
+  if (!w.ok) {
+    // Cofnięcie rezerwacji: zamówienie wraca do poprzedniego statusu (wpis w historii z przyczyną).
+    await db().$transaction(async (tx) => {
+      const r = await tx.zamowienieHurtowni.updateMany({
+        where: { id, status: "WYSLANE" },
+        data: { status: z.status, historia: [...historiaPrzed, wpisHistorii(z.status, s, `wysyłka nieudana: ${w.komunikat}`.slice(0, 300))] as Prisma.InputJsonValue },
+      });
+      if (r.count) await tx.logAudytu.create({ data: { akcja: "zamowienieHurtowni.wysylka.nieudana", obiekt: "ZamowienieHurtowni", obiektId: id, uzytkownikId: s.uid, zmiany: { kto: s.email, komunikat: w.komunikat } } });
+    }, OPCJE_TX);
+    return { ok: false, blad: w.komunikat };
+  }
+  const komunikat = w.komunikat;
+  let ostrzezenie: string | undefined;
+  await db().$transaction(async (tx) => {
+    const historia = [...historiaPrzed, wpisHistorii("WYSLANE", s, [uwaga?.trim().slice(0, 300), komunikat].filter(Boolean).join(" ") || undefined)];
+    await tx.zamowienieHurtowni.updateMany({ where: { id, status: "WYSLANE" }, data: { historia: historia as Prisma.InputJsonValue } });
+    await tx.logAudytu.create({ data: { akcja: "zamowienieHurtowni.status", obiekt: "ZamowienieHurtowni", obiektId: id, uzytkownikId: s.uid, zmiany: { kto: s.email, przed: z.status, po: "WYSLANE", adapter: adapterZamowien.nazwa } } });
+    // Wysłanie zamówienia do hurtowni = zamówienie klienta „zamówione” (status widoczny u klienta, instalatora i w CRM).
+    if (z.zamowienieKlientaId) {
+      const k = await zmienStatusKlientaTx(tx, { zamowienieId: z.zamowienieKlientaId, z: ["OPLACONE"], na: "ZAMOWIONE", kto: s.email, uwaga: `zamówienie ${z.numer} w hurtowni ${z.hurtownia.nazwa}` });
+      if (!k.zmieniono) ostrzezenie = `Uwaga: status zamówienia klienta zmienił się w trakcie wysyłki (${k.przed ?? "?"}) – sprawdź zamówienie.`;
+    }
+  }, OPCJE_TX);
+  return { ok: true, komunikat: [komunikat, ostrzezenie].filter(Boolean).join(" ") };
 }

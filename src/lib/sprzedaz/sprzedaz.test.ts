@@ -219,9 +219,12 @@ describe("zamówienie do hurtowni – adapter e-mail", () => {
     expect(t.tekst).toMatch(/Dostawa bezpośrednio do klienta/);
     expect(t.tekst).toMatch(/00-001 Testowo/);
     const wyslane: string[] = [];
-    const a = adapterEmail(async (w) => { wyslane.push(w.do); return { ok: true, odpowiedz: "atrapa" }; });
-    expect((await a.wyslij(z)).ok).toBe(true);
+    const zapytania: (string | null)[] = [];
+    const a = adapterEmail(async (w) => { wyslane.push(w.do); zapytania.push(w.zapytanieId); return { ok: true, odpowiedz: "atrapa" }; });
+    expect((await a.wyslij({ ...z, zapytanieId: "zap-1" })).ok).toBe(true);
     expect(wyslane).toEqual(["zamowienia@hurtownia.invalid"]);
+    // E-mail z adresem dostawy powiązany z zapytaniem – obejmuje go anonimizacja i eksport RODO.
+    expect(zapytania).toEqual(["zap-1"]);
   });
   it("hurtownia bez adresu e-mail – błąd, nic nie wysłano", async () => {
     let wywolano = false;

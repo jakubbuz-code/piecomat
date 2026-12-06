@@ -93,7 +93,11 @@ export function csvZamowienia(z: { numer: string; pozycje: NowaPozycja[] }): str
 /** Adres dostawy na zamówieniu (dostawa bezpośrednio do klienta). */
 export interface AdresDostawy { odbiorca: string; ulica: string; kodPocztowy: string; miejscowosc: string; telefon: string }
 
-export interface ZamowienieDoWyslania { numer: string; csv: string; hurtownia: string; adresEmail: string | null; adresDostawy: AdresDostawy | null }
+export interface ZamowienieDoWyslania {
+  numer: string; csv: string; hurtownia: string; adresEmail: string | null; adresDostawy: AdresDostawy | null;
+  /** Zapytanie klienta – e-mail z adresem dostawy podlega anonimizacji i eksportowi RODO. */
+  zapytanieId?: string | null;
+}
 
 /** Adapter wysyłki zamówień do hurtowni (e-mail na start, API gdy hurtownia je udostępni). */
 export interface AdapterZamowien { nazwa: string; wyslij(z: ZamowienieDoWyslania): Promise<{ ok: boolean; komunikat: string }> }
@@ -119,13 +123,13 @@ export function trescZamowieniaEmail(z: ZamowienieDoWyslania): { temat: string; 
 }
 
 /** Adapter e-mail: wysyłka przez przekazaną funkcję (w aplikacji – skrzynka nadawcza e-mail, na razie atrapa). */
-export function adapterEmail(wyslijEmail: (w: { do: string; temat: string; tekst: string }) => Promise<{ ok: boolean; odpowiedz: string }>): AdapterZamowien {
+export function adapterEmail(wyslijEmail: (w: { do: string; temat: string; tekst: string; zapytanieId: string | null }) => Promise<{ ok: boolean; odpowiedz: string }>): AdapterZamowien {
   return {
     nazwa: "email",
     async wyslij(z) {
       if (!z.adresEmail) return { ok: false, komunikat: `Hurtownia ${z.hurtownia} nie ma adresu e-mail do zamówień – uzupełnij go w „Ceny i import”.` };
       const t = trescZamowieniaEmail(z);
-      const w = await wyslijEmail({ do: z.adresEmail, ...t });
+      const w = await wyslijEmail({ do: z.adresEmail, ...t, zapytanieId: z.zapytanieId ?? null });
       return w.ok
         ? { ok: true, komunikat: `Zamówienie ${z.numer} zapisane w skrzynce nadawczej e-mail (${w.odpowiedz}).` }
         : { ok: false, komunikat: `Nie udało się wysłać zamówienia e-mailem: ${w.odpowiedz}` };

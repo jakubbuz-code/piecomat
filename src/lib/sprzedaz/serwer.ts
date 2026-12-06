@@ -12,6 +12,7 @@ import { platnoscPrzyjeta, potwierdzenieOdstapienia, zmianaStatusuZamowienia } f
 import { linkStrefy } from "@/lib/strefa/link";
 import { kanalZdarzenCrmMock } from "@/lib/leady/kanaly";
 import { dataGodzina } from "@/lib/format";
+import { dzienWarszawa } from "@/lib/strefaCzasowa";
 import { BladSprzedazy, OPCJE_TX, anulujPlatnoscKlienta, saldoZamowienia, zaksiegujWplate, zaksiegujZwrot } from "./ksiega";
 import { dostarczZdarzeniaCrm, zapiszZdarzenieCrm } from "./crm";
 import { operatorPlatnosciKlienta, type ZdarzenieOperatora } from "./operator";
@@ -172,7 +173,7 @@ export async function rozpocznijPlatnosc(zapytanieId: string, o: { rodzaj: Rodza
         const h = wpisHistorii("OCZEKUJE_NA_PLATNOSC", "klient", zam ? "zamówienie przygotowane ponownie" : "zamówienie złożone");
         if (!zam) {
           const [{ nextval }] = await tx.$queryRaw<{ nextval: bigint }[]>`SELECT nextval('zamowienie_klienta_numer_seq')`;
-          zam = await tx.zamowienieKlienta.create({ data: { ...dane, numer: numerZamowieniaKlienta(new Date().getFullYear(), nextval), zapytanieId, historia: [h] as unknown as Prisma.InputJsonValue, pozycje: { create: pozycje } } });
+          zam = await tx.zamowienieKlienta.create({ data: { ...dane, numer: numerZamowieniaKlienta(Number(dzienWarszawa().slice(0, 4)), nextval), zapytanieId, historia: [h] as unknown as Prisma.InputJsonValue, pozycje: { create: pozycje } } });
         } else {
           await tx.pozycjaZamowieniaKlienta.deleteMany({ where: { zamowienieId: zam.id } });
           zam = await tx.zamowienieKlienta.update({ where: { id: zam.id }, data: { ...dane, historia: [...(zam.historia as unknown[]), h] as Prisma.InputJsonValue, pozycje: { create: pozycje } } });
@@ -331,12 +332,12 @@ export async function zwrotPanel(id: string, o: { kwotaGrosze: number; uzasadnie
 
 /** Zamówienie towaru w hurtowni z dostawą na adres klienta; wysyłka e-mailem (skrzynka nadawcza – atrapa dostawcy). */
 export async function zamowWHurtowni(id: string, hurtowniaId: string, s: Sesja): Promise<Wynik<{ hurtowniaZamowienieId: string; komunikat: string }>> {
-  const zam = await db().zamowienieKlienta.findUnique({ where: { id }, include: { zapytanie: { select: { numer: true } }, zamowieniaHurtowni: { where: { status: { notIn: ["ANULOWANE"] } }, select: { numer: true } } } });
+  const zam = await db().zamowienieKlienta.findUnique({ where: { id }, include: { zapytanie: { select: { numer: true } } } });
   if (!zam) return { ok: false, blad: "Nie znaleziono zamówienia." };
   if (zam.status !== "OPLACONE") return { ok: false, blad: "Do hurtowni zamawiamy dopiero opłacone w całości zamówienie." };
-  if (zam.zamowieniaHurtowni.length) return { ok: false, blad: `Zamówienie w hurtowni już istnieje (${zam.zamowieniaHurtowni.map((x) => x.numer).join(", ")}).` };
   if (!zam.odbiorca || !zam.ulica || !zam.kodPocztowy || !zam.miejscowosc || !zam.telefon) return { ok: false, blad: "Brak pełnego adresu dostawy." };
   const adres: AdresDostawy = { odbiorca: zam.odbiorca, ulica: zam.ulica, kodPocztowy: zam.kodPocztowy, miejscowosc: zam.miejscowosc, telefon: zam.telefon };
+  // Status OPLACONE, brak aktywnego zamówienia w hurtowni i wpłaty testowe – sprawdzane ponownie pod blokadą w transakcji.
   const u = await utworzZamowienie({ numerZapytania: zam.zapytanie.numer, hurtowniaId, sesja: s, zamowienieKlienta: { id, adres } });
   if (!u.ok) return u;
   const doWyslania = await zmienStatusZamowienia(u.id, "DO_WYSLANIA", s, `zamówienie klienta ${zam.numer}`);

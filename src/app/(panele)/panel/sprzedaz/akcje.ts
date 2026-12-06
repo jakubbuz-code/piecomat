@@ -5,7 +5,7 @@ import { bazaDostepna } from "@/lib/db";
 import { wymagajRoli } from "@/lib/sesja";
 import { naGrosze } from "@/lib/portfel/ustawienia";
 import type { StanCennika } from "@/components/panel/cenniki/FormularzStawek";
-import { ETYKIETY_ZAMOWIENIA_KLIENTA, type StatusZamowieniaKlienta } from "@/lib/sprzedaz/reguly";
+import { ETYKIETY_ZAMOWIENIA_KLIENTA, dataDostawy, type StatusZamowieniaKlienta } from "@/lib/sprzedaz/reguly";
 import { dodajWersjeRegulaminu, rozpatrzWplateDoWyjasnienia, zamowWHurtowni, zapiszUstawieniaSprzedazy, zmienStatusPanel, zwrotPanel } from "@/lib/sprzedaz/serwer";
 
 const t = (f: FormData, k: string) => { const v = f.get(k); return typeof v === "string" ? v : ""; };
@@ -19,7 +19,13 @@ async function nadzor() {
 export async function akcjaStatus(id: string, na: StatusZamowieniaKlienta, _: StanCennika, f: FormData): Promise<StanCennika> {
   const s = await nadzor();
   if (!(na in ETYKIETY_ZAMOWIENIA_KLIENTA)) return { blad: "Nieznany status." };
-  const w = await zmienStatusPanel(id, na, s, t(f, "uwaga").slice(0, 300));
+  let dostarczono: Date | undefined;
+  if (na === "DOSTARCZONE") {
+    const d = dataDostawy(t(f, "dostarczono"));
+    if (!d.ok) return { blad: d.blad };
+    dostarczono = d.data;
+  }
+  const w = await zmienStatusPanel(id, na, s, t(f, "uwaga").slice(0, 300), dostarczono);
   revalidatePath(`/panel/sprzedaz/${id}`);
   return w.ok ? { ok: `Status: ${ETYKIETY_ZAMOWIENIA_KLIENTA[na]}.` } : { blad: w.blad };
 }

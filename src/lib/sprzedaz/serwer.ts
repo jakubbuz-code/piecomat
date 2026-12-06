@@ -321,7 +321,7 @@ export async function odstapOdUmowy(zapytanieId: string, ip: string | null): Pro
 
 // ───────── Panel nadzoru ─────────
 
-export async function zmienStatusPanel(id: string, na: StatusZamowieniaKlienta, s: Sesja, uwaga: string): Promise<Wynik> {
+export async function zmienStatusPanel(id: string, na: StatusZamowieniaKlienta, s: Sesja, uwaga: string, dostarczono?: Date): Promise<Wynik> {
   const zam = await db().zamowienieKlienta.findUnique({ where: { id } });
   if (!zam) return { ok: false, blad: "Nie znaleziono zamówienia." };
   try {
@@ -330,7 +330,8 @@ export async function zmienStatusPanel(id: string, na: StatusZamowieniaKlienta, 
       const teraz = await tx.zamowienieKlienta.findUniqueOrThrow({ where: { id }, select: { status: true } });
       const w = sprawdzZmianeStatusu(teraz.status, na, saldo);
       if (!w.ok) throw new BladSprzedazy("KONFLIKT", w.blad);
-      const dane: Prisma.ZamowienieKlientaUpdateInput = na === "DOSTARCZONE" && !zam.dostarczono ? { dostarczono: new Date() } : {};
+      // Data dostawy z formularza (domyślnie dziś) – od niej liczy się termin odstąpienia.
+      const dane: Prisma.ZamowienieKlientaUpdateInput = na === "DOSTARCZONE" ? { dostarczono: dostarczono ?? zam.dostarczono ?? new Date() } : {};
       if (na === "ANULOWANE") await tx.platnoscKlienta.updateMany({ where: { zamowienieId: id, status: "OCZEKUJE" }, data: { status: "ANULOWANA" } });
       return (await zmienStatusKlientaTx(tx, { zamowienieId: id, z: [teraz.status], na, kto: s.email, uwaga, dane })).zmieniono;
     }, OPCJE_TX);

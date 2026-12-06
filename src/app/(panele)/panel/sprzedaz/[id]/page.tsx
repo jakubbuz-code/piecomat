@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { bazaDostepna, db } from "@/lib/db";
 import { data, dataGodzina } from "@/lib/format";
 import { zlote } from "@/lib/portfel/ustawienia";
+import { dzienWarszawa } from "@/lib/strefaCzasowa";
 import { kwotaDokladna } from "@/lib/hurtownie/ceny";
 import { ETYKIETY_STATUSU_ZAMOWIENIA } from "@/lib/hurtownie/zamowienia";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
@@ -69,6 +70,11 @@ export default async function ZamowienieKlienta({ params }: { params: Promise<{ 
             {PRZEJSCIA_RECZNE[z.status].map((na) => (
               <FormularzAkcji key={na} akcja={akcjaStatus.bind(null, z.id, na)} przycisk={`→ ${ETYKIETY_ZAMOWIENIA_KLIENTA[na]}`} drugi={na === "ANULOWANE"} className="flex flex-wrap items-center gap-3">
                 <input name="uwaga" className="pole min-h-10 w-72" placeholder="uwaga (opcjonalnie)" maxLength={300} aria-label={`Uwaga do zmiany na ${ETYKIETY_ZAMOWIENIA_KLIENTA[na]}`} />
+                {na === "DOSTARCZONE" && (
+                  <label className="flex items-center gap-2 text-sm">Data dostawy
+                    <input type="date" name="dostarczono" className="pole min-h-10" defaultValue={dzienWarszawa()} max={dzienWarszawa()} required />
+                  </label>
+                )}
               </FormularzAkcji>
             ))}
           </div>

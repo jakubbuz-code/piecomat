@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { idZadania, oczyscKomunikat, opiszBlad, trasaDoLogu, wpisLogu } from "./log";
 import {
   cenyWiekowe, idLinku, nalezna, ocenOdpowiedz, poKolei, porownajZum, problemLinku, sprawdzLink, uzgodnijUwagi, wybierzLinki,
@@ -7,7 +7,7 @@ import {
 import { czytajStanKopii, czytajStanTestu, ocenStanSystemu, planAlertow, stanOgolny, trescAlertu } from "./monitoring";
 import { domyslneUstawieniaSystemu, scalUstawieniaSystemu, sprawdzUstawieniaSystemu } from "./ustawienia";
 import { cronAutoryzowany } from "./cron";
-import { klientHttp } from "./http";
+import { klientHttp, pobierzPrzypiete } from "./http";
 import { atrapaZum, zrodloZum } from "./zum";
 
 const teraz = new Date("2026-12-05T12:00:00Z");
@@ -107,27 +107,55 @@ describe("kontrola linków do dokumentów producentów", () => {
   });
 });
 
-describe("adapter HTTP (bez sieci – atrapy DNS i fetch)", () => {
+describe("adapter HTTP (bez sieci – atrapy DNS i pobierania)", () => {
   const dns = (mapa: Record<string, string>) => (async (host: string) => (mapa[host] ? [{ address: mapa[host], family: 4 }] : [])) as never;
+  const odp = (status: number, location: string | null = null) => ({ status, location });
   it("odrzuca adresy prywatne i inne protokoły", async () => {
-    const k = klientHttp(dns({ "wewn.pl": "10.0.0.5" }), (async () => { throw new Error("nie powinno"); }) as never);
+    const k = klientHttp(dns({ "wewn.pl": "10.0.0.5" }), async () => { throw new Error("nie powinno"); });
     expect(await k.zadanie("HEAD", "https://wewn.pl/a", 1000)).toMatchObject({ blad: "adres" });
     expect(await k.zadanie("HEAD", "http://127.0.0.1/a", 1000)).toMatchObject({ blad: "adres" });
     expect(await k.zadanie("HEAD", "file:///etc/passwd", 1000)).toMatchObject({ blad: "adres" });
   });
+  it("ALLOW_PRIVATE_WEBHOOKS nie wyłącza ochrony w kontrolach linków", async () => {
+    vi.stubEnv("ALLOW_PRIVATE_WEBHOOKS", "true");
+    try {
+      const k = klientHttp(dns({ "wewn.pl": "10.0.0.5" }), async () => { throw new Error("nie powinno"); });
+      expect(await k.zadanie("HEAD", "https://wewn.pl/a", 1000)).toMatchObject({ blad: "adres" });
+      expect(await k.zadanie("HEAD", "http://127.0.0.1/a", 1000)).toMatchObject({ blad: "adres" });
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("łączy się z adresem sprawdzonym przed żądaniem (bez ponownego DNS)", async () => {
+    const cele: string[] = [];
+    let zapytan = 0;
+    const szukaj = (async () => { zapytan++; return [{ address: zapytan === 1 ? "93.1.1.1" : "10.0.0.1", family: 4 }]; }) as never;
+    const k = klientHttp(szukaj, async (_u, o) => { cele.push(o.cel.adres); return odp(200); });
+    expect(await k.zadanie("HEAD", "https://p.pl/a", 1000)).toEqual({ status: 200, blad: null });
+    expect(cele).toEqual(["93.1.1.1"]);
+    expect(zapytan).toBe(1);
+  });
   it("sprawdza każde przekierowanie (przekierowanie do sieci prywatnej odrzucone)", async () => {
-    const f = (async (u: URL) => (u.hostname === "p.pl" ? new Response(null, { status: 302, headers: { location: "http://wewn.pl/x" } }) : new Response(null, { status: 200 }))) as never;
-    const k = klientHttp(dns({ "p.pl": "93.1.1.1", "wewn.pl": "192.168.1.1" }), f);
+    const k = klientHttp(dns({ "p.pl": "93.1.1.1", "wewn.pl": "192.168.1.1" }), async (u) => (u.hostname === "p.pl" ? odp(302, "http://wewn.pl/x") : odp(200)));
     expect(await k.zadanie("HEAD", "https://p.pl/a", 1000)).toMatchObject({ blad: "adres" });
   });
   it("podąża za przekierowaniem do publicznego adresu", async () => {
-    const f = (async (u: URL) => (u.pathname === "/stary" ? new Response(null, { status: 301, headers: { location: "/nowy" } }) : new Response(null, { status: 200 }))) as never;
-    const k = klientHttp(dns({ "p.pl": "93.1.1.1" }), f);
+    const k = klientHttp(dns({ "p.pl": "93.1.1.1" }), async (u) => (u.pathname === "/stary" ? odp(301, "/nowy") : odp(200)));
     expect(await k.zadanie("HEAD", "https://p.pl/stary", 1000)).toEqual({ status: 200, blad: null });
   });
   it("nieznana nazwa → dns", async () => {
-    const k = klientHttp(dns({}), (async () => new Response(null)) as never);
+    const k = klientHttp(dns({}), async () => odp(200));
     expect(await k.zadanie("HEAD", "https://nieistnieje.pl/", 1000)).toMatchObject({ blad: "dns" });
+  });
+  it("pobieranie przypięte: połączenie z podanym IP niezależnie od nazwy w adresie", async () => {
+    const { createServer } = await import("node:http");
+    const naglowki: (string | undefined)[] = [];
+    const serwer = createServer((req, res) => { naglowki.push(req.headers.host); res.writeHead(204).end(); });
+    await new Promise<void>((ok) => serwer.listen(0, "127.0.0.1", ok));
+    try {
+      const port = (serwer.address() as { port: number }).port;
+      const r = await pobierzPrzypiete(new URL(`http://nazwa-nie-istnieje.invalid:${port}/x`), { metoda: "HEAD", cel: { adres: "127.0.0.1", rodzina: 4 }, sygnal: AbortSignal.timeout(2000) });
+      expect(r.status).toBe(204);
+      expect(naglowki).toEqual([`nazwa-nie-istnieje.invalid:${port}`]);
+    } finally { serwer.close(); }
   });
 });
 

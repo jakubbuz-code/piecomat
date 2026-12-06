@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/browser";
-import { dodajDni, dzienWarszawa, koniecDniaWarszawa } from "@/lib/czas";
+import { dodajDni, dzienWarszawa, koniecDniaWarszawa, poczatekDniaWarszawa } from "@/lib/czas";
 import { mozeOplacic } from "@/lib/zapytania/przejscia";
 
 const Decimal = Prisma.Decimal;
@@ -113,6 +113,20 @@ export const DNI_ODSTAPIENIA = 14;
 export function terminOdstapienia(dostarczono: Date | null): Date | null {
   if (!dostarczono) return null;
   return koniecDniaWarszawa(dodajDni(dzienWarszawa(dostarczono), DNI_ODSTAPIENIA));
+}
+
+/**
+ * Data dostawy wpisana przez nadzór przy statusie „dostarczone” („RRRR-MM-DD”, kalendarz Europe/Warsaw).
+ * Puste = dziś. Nie później niż dziś (data z przyszłości przesunęłaby termin odstąpienia). Zapis: północ tego dnia w Polsce.
+ */
+export function dataDostawy(tekst: string, teraz = new Date()): { ok: true; data: Date } | { ok: false; blad: string } {
+  const dzis = dzienWarszawa(teraz);
+  const t = tekst.trim() || dzis;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return { ok: false, blad: "Data dostawy w formacie RRRR-MM-DD." };
+  const d = poczatekDniaWarszawa(t);
+  if (Number.isNaN(d.getTime()) || dzienWarszawa(d) !== t) return { ok: false, blad: "Nieprawidłowa data dostawy." };
+  if (t > dzis) return { ok: false, blad: "Data dostawy nie może być późniejsza niż dziś." };
+  return { ok: true, data: d };
 }
 
 const MOZNA_ODSTAPIC: StatusZamowieniaKlienta[] = ["ZALICZKA_OPLACONA", "OPLACONE", "ZAMOWIONE", "WYSLANE", "DOSTARCZONE"];

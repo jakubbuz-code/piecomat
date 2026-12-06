@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bladPlatnosci, mozeOdstapic, opcjePlatnosci, pozycjeSprzedazy, schematDostawy, sprawdzZmianeStatusu, statusPoWplacie, sumaBruttoGrosze,
+  bladPlatnosci, dataDostawy, mozeOdstapic, opcjePlatnosci, pozycjeSprzedazy, schematDostawy, sprawdzZmianeStatusu, statusPoWplacie, sumaBruttoGrosze,
   terminOdstapienia, zlNaGrosze, type CenaPozycji,
 } from "./reguly";
 import { kwotaRaportu, raportMarzy } from "./marza";
@@ -248,5 +248,21 @@ describe("ceny publiczne z bazy w zestawach i na karcie produktu", () => {
     expect(bezCeny?.produkt.slug ?? null).not.toBe(p.slug);
     const zBazy = zbudujZestaw({ ...args, ceny: new Map([[p.slug, { brutto: 20000, demo: false }]]) })!;
     expect(zBazy.bom[0].cena).toBe(20000);
+  });
+});
+
+describe("data dostawy przy statusie „dostarczone” (Europe/Warsaw)", () => {
+  // 2026-12-06 23:30 UTC = 2026-12-07 00:30 w Polsce.
+  const teraz = new Date("2026-12-06T23:30:00Z");
+  it("puste pole = dziś według kalendarza w Polsce", () => {
+    const d = dataDostawy("", teraz);
+    expect(d.ok && d.data.toISOString()).toBe("2026-12-06T23:00:00.000Z");
+  });
+  it("data z przeszłości – północ tego dnia w Polsce; z przyszłości i zła – błąd", () => {
+    const d = dataDostawy("2026-07-01", teraz);
+    expect(d.ok && d.data.toISOString()).toBe("2026-06-30T22:00:00.000Z");
+    expect(dataDostawy("2026-12-08", teraz)).toMatchObject({ ok: false, blad: expect.stringMatching(/późniejsza niż dziś/) });
+    expect(dataDostawy("2026-02-31", teraz).ok).toBe(false);
+    expect(dataDostawy("7.12.2026", teraz).ok).toBe(false);
   });
 });

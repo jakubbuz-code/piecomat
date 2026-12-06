@@ -1,9 +1,26 @@
 # Stan realizacji specyfikacji (audyt luk)
 
-Stan na: 2026-12-05, gałąź `faza-e-luki` (baza: `faza-cde-calosc`, fazy A–E 14).
+Stan na: 2026-12-06, gałąź `faza-koncowa` – wersja końcowa po scaleniu `faza-e-luki`, `faza-e-platnosci`, `faza-e-wdrozenie` i `faza-e-jakosc`.
+Tabele poniżej opisują audyt luk (kolumna „poprawka” = gałąź `faza-e-luki`); stan po scaleniu – sekcja „Stan po scaleniu (wersja końcowa)”.
 Legenda: **gotowe** – działa na bazie danych; **częściowo** – działa, ale brakuje elementu ze specyfikacji; **tylko demo** – ekran istnieje, ale pokazuje dane pokazowe z kodu (`src/lib/demo/*`) lub formularz nic nie zapisuje; **brak** – nie ma.
 Kolumna „poprawka” – co uzupełniono w tej gałęzi (wszystkie pozycje z tej kolumny są zrobione i pokryte testami). Kolumna „czeka na” – dane lub decyzje właściciela. Bieżące braki danych widać w panelu: **/panel/do-weryfikacji**.
-Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatności klienta i weryfikacja przed płatnością, zamówienia do hurtowni od klienta, regulamin sprzedaży, `cenaProduktu` na stronie publicznej (a); e2e, mobile, WCAG, analityka (b); instrukcja wdrożenia, monitoring, test kopii, okresowe kontrole linków / cen / ZUM (c).
+Tematy prowadzone w czasie audytu przez inne gałęzie – **teraz scalone i gotowe** (szczegóły niżej): płatności klienta i weryfikacja przed płatnością, zamówienia do hurtowni od klienta, regulamin sprzedaży, ceny na stronie publicznej (`faza-e-platnosci`); e2e, mobile, WCAG, analityka (`faza-e-jakosc`); instrukcja wdrożenia, monitoring, test kopii, okresowe kontrole linków / cen / ZUM (`faza-e-wdrozenie`).
+
+## Stan po scaleniu (wersja końcowa)
+
+| Obszar | Stan | Czeka na |
+|---|---|---|
+| Płatność za zatwierdzony zestaw (ekran 10, etap 15) | **gotowe**: zamówienie klienta w strefie klienta tylko po zatwierdzeniu konfiguracji przez instalatora, płatność przez adapter operatora (atrapa: `PLATNOSCI_TRYB=test` / tryb demo), webhook z podpisem (`PLATNOSCI_WEBHOOK_SEKRET`), księga wpłat (zaliczka, dopłata, zwroty, współbieżność), statusy, odstąpienie od umowy, zamówienie do hurtowni e-mailem, zdarzenia CRM, marża, ceny publiczne z bazy, panel /panel/sprzedaz | wybór operatora płatności i umowa; treść regulaminu sprzedaży (prawnik – teraz szkic w wersji 1) |
+| Regulamin sprzedaży | **gotowe** (wersjonowany, /regulamin-sprzedazy, edycja w /panel/sprzedaz/ustawienia) | treść od prawnika |
+| Testy end-to-end (etap 16) | **gotowe**: Playwright `npm run e2e` – ścieżka klienta, panele (każda pozycja menu), role, kryteria akceptacji sekcji 19, telefon 390×844, dostępność, analityka; formularze paneli zachowują wybory po błędzie walidacji | – |
+| Mobile i WCAG (podstawy) | **gotowe** (skip link, fokus, cele dotyku, tabele, etykiety) | audyt dostępności przez zewnętrzną osobę – decyzja |
+| Analityka | **gotowe** – tylko po zgodzie statystycznej, adapter `ANALITYKA_DOSTAWCA` (domyślnie wyłączona) | wybór dostawcy analityki |
+| Wdrożenie (docs/wdrozenie.md) | **gotowe**: staging i produkcja, zmienne, sekrety, aktualizacja, wycofanie (`deploy/wdroz.sh`, `deploy/wycofaj.sh`), migracje | serwer produkcyjny, domena, DNS |
+| Monitoring i alerty | **gotowe**: /api/zdrowie, monitor (`deploy/monitor.sh`, usługa w compose), alert po 3 błędach (e-mail – atrapa, opcjonalnie `ALERT_WEBHOOK_URL`), logi błędów JSON (tabela BladSerwera, 30 dni), /panel/system | dostawca e-mail i adres `EMAIL_AWARYJNY` |
+| Kopie i test odtworzenia | **gotowe** (`deploy/kopia.sh` z rotacją, `deploy/test-odtworzenia.sh`, stan w /panel/system) | miejsce kopii poza serwerem |
+| Zadania kontrolne (linki producentów, wiek cen, lista ZUM) | **gotowe** – wynik na liście „do weryfikacji”, danych nie zmieniają | źródło listy ZUM, próg wieku ceny |
+| Seed produkcyjny | **gotowe**: `npm run db:seed:produkcja` – tylko słowniki (województwa, kategorie, atrybuty, produkty z listy startowej bez parametrów, pozycje prac bez stawek, pusta reguła dotacji v1, wyłączone oferty dodatkowe), zero rekordów `demo`; `deploy/pierwsze-uruchomienie.sh` wybiera seed wg `DEMO_MODE` | – |
+| Strony publiczne z bazy | **gotowe**: wszystkie strony czytające bazę renderowane przy żądaniu (m.in. /porownaj), build nie wymaga bazy | – |
 
 ## Najważniejsze luki przed startem publicznym (kolejność prac – wszystkie uzupełnione w tej gałęzi)
 
@@ -24,13 +41,13 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | 2 | Ankieta „nie wiem, co wybrać” | gotowe (jawne reguły punktowe, przejście do doboru / porównania) | – | – |
 | 3 | Dobór krok po kroku | gotowe (pasek postępu, zapis postępu, 7 pól + „chcę dokładniej”) | – | strefy klimatyczne z normy |
 | 4 | Wynik: 3 wersje, schemat, BOM, komin, wycena, dotacja, instalator | częściowo – katalog z kodu, lokalizacja demo | katalog i lokalizacja z bazy | dane produktów, schematy, cenniki |
-| 5 | Karta produktu | częściowo – katalog z kodu | katalog z bazy, grafiki tylko z zielonym statusem | parametry producentów; cena – gałąź (a) |
+| 5 | Karta produktu | częściowo – katalog z kodu | katalog z bazy, grafiki tylko z zielonym statusem; cena publiczna z bazy (po scaleniu) | parametry producentów, cenniki |
 | 6a | Porównywarka urządzeń (filtry, 2–4 obok siebie) | częściowo – katalog z kodu | katalog z bazy | – |
 | 6b | Porównanie źródeł ciepła z wykresem | częściowo – założenia na stałe w kodzie, brak PDF | założenia w panelu (puste = „do weryfikacji”), PDF, dołączenie do zapytania | ceny paliw, sprawności domyślne, horyzont |
 | 7 | Kalkulator wyceny | częściowo – katalog z kodu, lokalizacja demo | katalog i lokalizacja z bazy | stawki prac |
 | 8 | Formularz zapytania (≤5 pól + zgody) i formularz poradnika | częściowo – treści zgód na stałe, wersja 1 | treści zgód z bazy z wersjami | treść zgód (prawnik) |
 | 9 | Upload zdjęć, status weryfikacji | gotowe | – | – |
-| 10 | Płatność za zatwierdzony zestaw | – | poza zakresem (gałąź a) | – |
+| 10 | Płatność za zatwierdzony zestaw | – | gotowe po scaleniu `faza-e-platnosci` (atrapa operatora) | operator płatności |
 | 11 | Poradniki (MDX) z wejściem do doboru | częściowo – obiekty TS | pliki `content/poradniki/*.mdx` (bezpieczny podzbiór MDX bez zależności: nagłówki, akapity, listy, linki, `<WejscieDoDoboru>`, `<Uwaga>`); nowy szkic „Czyste Powietrze – od czego zacząć”; test pilnuje braku liczb | akceptacja treści i daty aktualizacji; pełny MDX (JSX) wymaga dodania pakietu `@next/mdx` – decyzja |
 | 12 | Rejestracja instalatora | gotowe (NIP, obszar, kategorie, certyfikaty, OC) | – | dostęp do API białej listy / CEIDG / KRS |
 | 13 | Strefa klienta przez link | gotowe | – | – |
@@ -124,7 +141,7 @@ Tematy prowadzone równolegle przez inne gałęzie (nie ruszane tutaj): płatno�
 | 8a Porównywarki | częściowo → gotowe (ta gałąź) | założenia |
 | 9 Cenniki prac | gotowe | stawki |
 | 10 Kalkulator, dotacje, antysmog | gotowe | reguły |
-| 16 Fundamenty | gotowe; monitoring i kopie – gałąź (c) | – |
+| 16 Fundamenty | gotowe; monitoring, kopie, kontrole okresowe, e2e – gotowe po scaleniu | – |
 
 ## Czeka na właściciela – zbiorczo
 
@@ -137,6 +154,7 @@ Dane (puste pola = „do weryfikacji” na stronie, nic nie jest zgadywane):
 - treść i data aktualizacji poradników (content/poradniki/*.mdx), w tym poradnika Czyste Powietrze do PDF.
 
 Decyzje:
+- operator płatności, dostawca e-mail / SMS, dostawca analityki (teraz atrapy za adapterami);
 - czy brak akceptacji nowej wersji umowy wstrzymuje przekazywanie zapytań instalatorowi (teraz: tylko przypomnienie);
 - czy PDF porównania źródeł dołączony do zapytania ma iść także w webhooku / CRM (teraz: tylko jako plik zapytania w panelu);
 - czy dodać pakiet MDX (`@next/mdx`) – teraz bezpieczny podzbiór bez zależności;

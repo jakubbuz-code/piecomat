@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
-import { bazaDostepna, db } from "@/lib/db";
+import { zdrowie } from "@/lib/system/serwer";
 
 export const dynamic = "force-dynamic";
 
-/** Sprawdzenie działania (Docker HEALTHCHECK, monitoring dostępności). Bez szczegółów błędów na zewnątrz. */
+/**
+ * Sprawdzenie działania (Docker HEALTHCHECK, deploy/monitor.sh). Bez danych osobowych i szczegółów błędów:
+ * wersja (commit), czas pracy, stan bazy, liczba zaległych wysyłek w kolejce i wiek najstarszej.
+ * 503 tylko przy niedziałającej bazie; zaległa kolejka = stan „uwaga” z kodem 200.
+ */
 export async function GET() {
-  if (!bazaDostepna()) return NextResponse.json({ ok: false, baza: "brak konfiguracji" }, { status: 503 });
-  try {
-    await db().$queryRaw`SELECT 1`;
-    return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ ok: false, baza: "niedostępna" }, { status: 503 });
-  }
+  const z = await zdrowie();
+  return NextResponse.json(z.tresc, { status: z.kod, headers: { "cache-control": "no-store" } });
 }

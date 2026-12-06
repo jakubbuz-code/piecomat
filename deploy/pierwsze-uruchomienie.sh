@@ -21,14 +21,17 @@ else
     echo "CRON_SECRET=$(openssl rand -hex 32)"
     echo "PORT_APLIKACJI=3100"
     echo "DEMO_MODE=true"
+    echo "NOINDEX=true"
+    echo "SRODOWISKO=staging"
+    echo "KOPIE_DNI=14"
   } > .env
   chmod 600 .env
   echo "Utworzono deploy/.env z losowymi sekretami (nie są wyświetlane)."
 fi
-mkdir -p kopie
+mkdir -p kopie/stan
 
 krok "2. Budowa i uruchomienie kontenerów (kilka minut)"
-sudo docker compose up -d --build < /dev/null || blad "docker compose up nie powiódł się – sprawdź: sudo docker compose logs"
+sudo env WERSJA_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo nieznana)" docker compose up -d --build < /dev/null || blad "docker compose up nie powiódł się – sprawdź: sudo docker compose logs"
 
 krok "3. Dane startowe (demo)"
 sudo docker compose run --rm -T migracje npm run db:seed < /dev/null || blad "seed nie powiódł się"

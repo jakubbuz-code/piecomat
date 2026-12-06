@@ -108,6 +108,7 @@ sed -i -e 's|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=piecomat-prod|' \
 nano .env        # uzupełnij EMAIL_AWARYJNY, ewentualnie ALERT_WEBHOOK_URL
 mkdir -p kopie/stan
 sudo env WERSJA_COMMIT="$(git rev-parse --short HEAD)" docker compose up -d --build
+sudo docker compose run --rm migracje npm run db:seed:produkcja   # tylko słowniki, bez danych demo
 curl -s http://127.0.0.1:3101/api/zdrowie
 PORT_APLIKACJI=3101 bash nginx-produkcja.sh
 ```
@@ -117,8 +118,16 @@ Ważne:
 - **Sekrety produkcji są inne niż stagingu** (generowane osobno powyżej). Nigdy nie kopiuj `.env` ze stagingu.
 - **`NOINDEX=false` tylko na produkcji.** Na stagingu zawsze `true` (dodatkowo nginx stagingu wysyła `X-Robots-Tag: noindex`).
 - **`DEMO_MODE=false` na produkcji**: brak kont demo, brak paska „demo”, sekrety wymagane (aplikacja nie wystartuje bez `SESSION_SECRET` i `SECRETS_KEY`).
-- **Dane startowe (seed)**: obecny `npm run db:seed` wgrywa słowniki (województwa, kategorie, pozycje prac) **razem z danymi pokazowymi** (produkty, instalatorzy i stawki demo).
-  Na produkcji nie uruchamiaj go, dopóki nie powstanie seed bez danych demo – **do przygotowania przed startem** (pozycja w checkliście, sekcja 12).
+- **Dane startowe (seed)** – dwa skrypty:
+  - `npm run db:seed:produkcja` (`prisma/seed-produkcja.ts`) – **na produkcji**. Wgrywa tylko słowniki i struktury konieczne do działania:
+    województwa, kategorie i definicje atrybutów, producentów i produkty z listy startowej (same nazwy, parametry „do weryfikacji”, bez cen),
+    pozycje prac **bez stawek**, pustą regułę dotacji v1 („do uzupełnienia”) i kategorie ofert dodatkowych (wyłączone, bez partnera).
+    Żadnych rekordów `demo = true`, stawek, cen, instalatorów, schematów, współczynników ani kont. Idempotentny – można go uruchomić ponownie
+    (istniejące rekordy zostają bez zmian). Treści prawne v1 (zgody, regulamin sprzedaży) są w kodzie jako szkice do akceptacji prawnika.
+  - `npm run db:seed` (`prisma/seed.ts`) – **tylko staging/demo** (`DEMO_MODE=true`): te same słowniki plus dane pokazowe
+    (produkty DemoTherm, instalatorzy, przydziały i stawki demo, współczynniki i schematy pokazowe). Nie uruchamiaj go na produkcji.
+  - `deploy/pierwsze-uruchomienie.sh` wybiera skrypt sam: `DEMO_MODE=true` w `deploy/.env` → `db:seed`, w przeciwnym razie `db:seed:produkcja`.
+    Ręcznie na produkcji: `sudo docker compose run --rm migracje npm run db:seed:produkcja`.
 - Konto admina produkcji tworzysz jak w sekcji 2, z katalogu `/opt/piecomat-prod/deploy`. Admin i nadzór muszą skonfigurować 2FA przy pierwszym logowaniu.
 
 ---
@@ -385,7 +394,7 @@ Rzeczy czekające na właściciela (bez nich produkcja działa na atrapach albo 
 - [ ] Dane producentów: karty techniczne, DTR, wymagania kominowe ze źródłem (url, strona, data), statusy licencji zdjęć i schematów.
 - [ ] Zatwierdzenie współczynników doboru i schematów producentów przez nadzór techniczny (osoby do wskazania).
 - [ ] Źródło listy ZUM dla kontroli okresowej.
-- [ ] Seed produkcyjny bez danych pokazowych (słowniki: województwa, kategorie, pozycje prac) – do przygotowania; usunięcie danych `demo`.
+- [ ] Na produkcji uruchomiony `npm run db:seed:produkcja` (nie `db:seed`); w bazie brak rekordów `demo = true`.
 
 **Prawo i RODO**
 - [ ] Treści prawne: regulamin, polityka prywatności, polityka cookies, klauzule zgód, informacje dla instalatorów – akceptacja prawnika.

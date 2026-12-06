@@ -33,8 +33,16 @@ mkdir -p kopie/stan
 krok "2. Budowa i uruchomienie kontenerów (kilka minut)"
 sudo env WERSJA_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo nieznana)" docker compose up -d --build < /dev/null || blad "docker compose up nie powiódł się – sprawdź: sudo docker compose logs"
 
-krok "3. Dane startowe (demo)"
-sudo docker compose run --rm -T migracje npm run db:seed < /dev/null || blad "seed nie powiódł się"
+# DEMO_MODE=true (staging) → seed z danymi pokazowymi; inaczej seed produkcyjny (tylko słowniki, bez danych demo).
+TRYB_DEMO="$(grep -E '^DEMO_MODE=' .env | tail -n1 | cut -d= -f2- | tr -d '"'"'"'[:space:]')"
+if [ "$TRYB_DEMO" = "true" ]; then
+  krok "3. Dane startowe (demo: słowniki + dane pokazowe)"
+  SKRYPT_SEEDA="db:seed"
+else
+  krok "3. Dane startowe (produkcja: tylko słowniki, bez danych demo)"
+  SKRYPT_SEEDA="db:seed:produkcja"
+fi
+sudo docker compose run --rm -T migracje npm run "$SKRYPT_SEEDA" < /dev/null || blad "seed ($SKRYPT_SEEDA) nie powiódł się"
 
 krok "4. Czy Piecomat odpowiada na 127.0.0.1:3100"
 ok=0

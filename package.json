@@ -13,6 +13,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:produkcja": "tsx prisma/seed-produkcja.ts",
     "konto:utworz": "tsx scripts/utworz-konto.ts",
     "e2e": "node scripts/e2e.mjs"
   },

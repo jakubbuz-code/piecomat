@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { horyzontZ, obliczPorownanie } from "./obliczenia";
+import { horyzontZ, obliczPorownanie, sprawnoscZAtrybutu } from "./obliczenia";
 
 const ceny = { prad: 1, pellet: 0.5, drewno: null, gaz: 0.4, wegiel: 0.3, olej: null };
 const technologie = [
@@ -40,5 +40,30 @@ describe("porównanie źródeł ciepła", () => {
     expect(horyzontZ(null, 15)).toBe(15);
     expect(horyzontZ(50, 15)).toBe(30);
     expect(horyzontZ(null, null)).toBeNull();
+  });
+});
+
+describe("sprawność z karty urządzenia – jednostka atrybutu", () => {
+  it("% → ułamek; ułamek bez zmian; SCOP bezwymiarowy", () => {
+    expect(sprawnoscZAtrybutu(92, "%", "sprawnosc")).toBeCloseTo(0.92);
+    expect(sprawnoscZAtrybutu(0.92, "-", "sprawnosc")).toBe(0.92);
+    expect(sprawnoscZAtrybutu(4.1, undefined, "scop")).toBe(4.1);
+  });
+  it("wartość niejednoznaczna = brak danych (bez zgadywania)", () => {
+    expect(sprawnoscZAtrybutu(92, undefined, "sprawnosc")).toBeNull();
+    expect(sprawnoscZAtrybutu(0.92, "%", "sprawnosc")).toBeNull();
+    expect(sprawnoscZAtrybutu(92, "-", "sprawnosc")).toBeNull();
+    expect(sprawnoscZAtrybutu(410, "%", "scop")).toBeNull();
+    expect(sprawnoscZAtrybutu("92", "%", "sprawnosc")).toBeNull();
+    expect(sprawnoscZAtrybutu(0, "%", "sprawnosc")).toBeNull();
+  });
+});
+
+describe("horyzont do weryfikacji", () => {
+  it("brak horyzontu = brak kosztu łącznego i wykresu (koszt roczny nadal liczony)", () => {
+    const w = obliczPorownanie({ technologie: [{ klucz: "pompa", nosnik: "prad", zakup: 40000, sprawnosc: 4 }], energiaCieplaKWh: 18000, ceny, horyzont: null, obecne: { energiaPaliwaKWh: null, nosnik: null } });
+    expect(w.technologie[0].rocznyKoszt).toBe(4500);
+    expect(w.technologie[0].kosztLaczny).toBeNull();
+    expect(w.wykres).toEqual([]);
   });
 });

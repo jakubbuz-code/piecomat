@@ -43,8 +43,8 @@ describe("współczynniki doboru – źródła wartości", () => {
     expect(parsujZapis("x").wartosc).toBeNull();
     expect(parsujZapis({ wartosc: [1, 2] }).wartosc).toBeNull();
   });
-  it("każda grupa ma etykiety i pola; wartości ze specyfikacji tylko dla W/m², progu i horyzontu porównania", () => {
-    expect(grupyWspolczynnikow.filter((g) => g.spec).map((g) => g.klucz).sort()).toEqual(["dobor.prog_rozbieznosci", "dobor.wskazniki_w_m2", "porownanie.horyzont"]);
+  it("każda grupa ma etykiety i pola; wartości ze specyfikacji tylko dla W/m² i progu (horyzont porównania bez wartości domyślnej)", () => {
+    expect(grupyWspolczynnikow.filter((g) => g.spec).map((g) => g.klucz).sort()).toEqual(["dobor.prog_rozbieznosci", "dobor.wskazniki_w_m2"]);
     for (const g of grupyWspolczynnikow) expect(g.pola.length).toBeGreaterThan(0);
   });
 });
@@ -119,12 +119,17 @@ describe("seed – współczynniki pokazowe", () => {
 });
 
 describe("założenia porównania źródeł ciepła (8a)", () => {
-  it("bez zapisu w bazie: ceny i sprawności null (do weryfikacji), horyzont ze specyfikacji", () => {
+  it("bez zapisu w bazie: ceny, sprawności i horyzont null (do weryfikacji) – bez wartości ze specyfikacji", () => {
     const w = zbudujWspolczynniki({}, false);
     expect(Object.values(w.porownanie.cenyEnergii).every((v) => v === null)).toBe(true);
     expect(Object.values(w.porownanie.sprawnosci).every((v) => v === null)).toBe(true);
-    expect(w.porownanie.horyzontLat).toBe(15);
+    expect(w.porownanie.horyzontLat).toBeNull();
+    expect(w.zrodla["porownanie.horyzont"]).toBe("brak");
     expect(w.zrodla["porownanie.ceny_energii"]).toBe("brak");
+    // Tryb demo bez bazy: horyzont z wartości pokazowej oznaczonej „demo”.
+    const d = zbudujWspolczynniki({}, true);
+    expect(d.porownanie.horyzontLat).toBe(15);
+    expect(d.zrodla["porownanie.horyzont"]).toBe("demo");
   });
   it("tryb demo bez bazy: ceny pokazowe oznaczone demo; zatwierdzona wartość z bazy wygrywa", () => {
     const d = zbudujWspolczynniki({}, true);

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { koniecDniaWarszawa } from "@/lib/czas";
+import { polnocWarszawy } from "@/lib/strefaCzasowa";
 
 /** Panel instalatora: obszar, kategorie, dane kontaktowe, certyfikaty (sekcja 11) – walidacja bez bazy. */
 
@@ -42,7 +44,8 @@ export const schematKontaktu = z.object({
 export const schematCertyfikatu = z.object({
   rodzaj: z.enum(["uprawnienie", "oc"], { message: "Wybierz rodzaj dokumentu." }),
   nazwa: z.string().trim().min(2, "Podaj nazwę dokumentu.").max(200),
-  wazneDo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Podaj datę ważności.").transform((v) => new Date(`${v}T23:59:59+01:00`)),
+  // Ważny do końca podanego dnia w czasie polskim (z uwzględnieniem czasu letniego).
+  wazneDo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Podaj datę ważności.").refine((v) => polnocWarszawy(v) != null, "Nieprawidłowa data ważności.").transform((v) => koniecDniaWarszawa(v)),
 });
 
 /**

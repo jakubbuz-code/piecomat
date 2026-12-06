@@ -12,16 +12,13 @@ import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { schematyDoDoboru, wspolczynnikiDoboru } from "@/lib/silnik/serwer";
 import { nosnikiPorownania, type NosnikPorownania } from "@/lib/silnik/wspolczynniki";
 import type { Klasa, Produkt } from "@/lib/typy";
-import { horyzontZ, obliczPorownanie } from "./obliczenia";
+import { horyzontZ, obliczPorownanie, sprawnoscZAtrybutu } from "./obliczenia";
 import { technologie } from "./technologie";
 
 type SP = Record<string, string | string[] | undefined>;
 const klasy: Klasa[] = ["budzet", "srednia", "premium"];
 const param = (sp: SP, k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : (sp[k] as string | undefined)) ?? "";
 const liczba = (sp: SP, k: string) => { const n = parseFloat(param(sp, k).replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
-
-/** Domyślny horyzont, gdy panel nie ma wartości: przykład ze specyfikacji (sekcja 8a). */
-export const HORYZONT_SPEC = 15;
 
 /**
  * Porównanie źródeł ciepła dla domu z parametrów adresu (sekcja 8a) – wspólne dla strony, PDF i załącznika do zapytania.
@@ -37,7 +34,10 @@ export async function porownanieZParametrow(sp: SP, teraz = new Date()) {
   const powiat = lok?.powiat ?? "";
   const zKlienta = Object.fromEntries(nosnikiPorownania.map((n) => [n, liczba(sp, `cena_${n}`)])) as Record<NosnikPorownania, number | null>;
   const ceny = Object.fromEntries(nosnikiPorownania.map((n) => [n, zKlienta[n] ?? wsp.porownanie.cenyEnergii[n]])) as Record<NosnikPorownania, number | null>;
-  const horyzont = horyzontZ(liczba(sp, "lata"), wsp.porownanie.horyzontLat) ?? HORYZONT_SPEC;
+  // Horyzont: klienta (parametr „lata”) albo z panelu; brak obu = null → „Horyzont do weryfikacji” (bez kosztu łącznego i wykresu).
+  const horyzontKlienta = horyzontZ(liczba(sp, "lata"), null);
+  const horyzont = horyzontZ(horyzontKlienta, wsp.porownanie.horyzontLat);
+  const zrodloHoryzontu = horyzontKlienta != null ? "klient" : wsp.zrodla["porownanie.horyzont"];
   const godziny = wsp.rownowazneGodziny;
   const energiaCieplaKWh = godziny && wynik.mocCoKw != null ? wynik.mocCoKw * godziny : null;
   const temp = wynik.temperaturaZasilania === "W35" ? "W35" : "W55";
@@ -53,12 +53,17 @@ export async function porownanieZParametrow(sp: SP, teraz = new Date()) {
       if (zestaw) break;
     }
     const kluczSpr = t.klucz === "pompa" ? (temp === "W35" ? "scop35" : "scop55") : "sprawnosc";
-    const wzor = zestaw?.produkt ?? katalog.produktyKategorii(t.kategoria).find((p) => typeof p.atrybuty[kluczSpr] === "number") ?? null;
-    const surowa = wzor?.atrybuty[kluczSpr];
-    const zKarty = typeof surowa === "number" ? (t.klucz === "pompa" ? surowa : surowa / 100) : null;
+    // Jednostka z definicji atrybutu kategorii – bez niej (albo niezgodna z wartością) karta = brak danych.
+    const jednostka = katalog.atrybutyKategorii[t.kategoria]?.find((a) => a.klucz === kluczSpr)?.jednostka;
+    const zAtrybutu = (p: Produkt | null | undefined) => (p ? sprawnoscZAtrybutu(p.atrybuty[kluczSpr], jednostka, t.klucz === "pompa" ? "scop" : "sprawnosc") : null);
+    const wzor = zestaw?.produkt ?? katalog.produktyKategorii(t.kategoria).find((p) => zAtrybutu(p) != null) ?? null;
+    const zKarty = zAtrybutu(wzor);
+    const niejednoznaczna = zKarty == null && wzor != null && typeof wzor.atrybuty[kluczSpr] === "number";
     const domyslna = t.klucz === "pompa" ? (temp === "W35" ? sprDomyslne.pompaScop35 : sprDomyslne.pompaScop55) : sprDomyslne[t.klucz];
     const sprawnosc = zKarty ?? domyslna;
-    const zrodloSprawnosci = zKarty != null ? "karta urządzenia" : domyslna != null ? "wartość domyślna z panelu" : "brak danych";
+    const zrodloSprawnosci = zKarty != null ? "karta urządzenia"
+      : domyslna != null ? `wartość domyślna z panelu${niejednoznaczna ? " (wartość z karty niejednoznaczna – sprawdź jednostkę)" : ""}`
+      : niejednoznaczna ? "brak danych (wartość z karty niejednoznaczna – sprawdź jednostkę)" : "brak danych";
     const szacunek = zestaw?.szacunekDotacji ?? szacunekDotacji(regulaDotacji, { kategoria: t.kategoria, data: teraz, zMontazem: true });
     const przepisy = dozwoloneWRegionie({ kategoria: t.kategoria, ekoprojekt: zestaw?.produkt.ekoprojekt }, regulyRegionu, lok ? woj : null, lok?.gmina, teraz);
     return { t, zestaw, wzor, sprawnosc, zrodloSprawnosci, zakup: zestaw?.suma ?? null, dotacja: szacunek.kwota, szacunek, przepisy };
@@ -73,10 +78,10 @@ export async function porownanieZParametrow(sp: SP, teraz = new Date()) {
   });
   const zrodloCen = Object.fromEntries(nosnikiPorownania.map((n) => [n, zKlienta[n] != null ? "klient" : wsp.porownanie.cenyEnergii[n] != null ? wsp.zrodla["porownanie.ceny_energii"] : "brak"])) as Record<NosnikPorownania, string>;
   return {
-    dane, wynik, lok, komin, ceny, zrodloCen, horyzont, godziny, energiaCieplaKWh, temp, wsp, katalog,
+    dane, wynik, lok, komin, ceny, zKlienta, zrodloCen, horyzont, horyzontKlienta, zrodloHoryzontu, godziny, energiaCieplaKWh, temp, wsp, katalog,
     wiersze: wiersze.map((w) => ({ ...w, ...obliczenia.technologie.find((x) => x.klucz === w.t.klucz)! })),
     wykres: obliczenia.wykres, obecnyRoczny: obliczenia.obecnyRoczny,
-    demo: Boolean(wynik.demo || lok?.demo || wsp.zrodla["porownanie.ceny_energii"] === "demo" || wiersze.some((w) => w.zestaw?.bom.some((b) => b.demo))),
+    demo: Boolean(wynik.demo || lok?.demo || wsp.zrodla["porownanie.ceny_energii"] === "demo" || zrodloHoryzontu === "demo" || wiersze.some((w) => w.zestaw?.bom.some((b) => b.demo))),
   };
 }
 

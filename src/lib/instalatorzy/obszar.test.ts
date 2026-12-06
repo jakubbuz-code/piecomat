@@ -31,7 +31,10 @@ describe("panel instalatora – obszar i certyfikaty", () => {
   it("kontakt i certyfikat: walidacja", () => {
     expect(schematKontaktu.safeParse({ osobaKontaktowa: "Jan", telefon: "+48 600 000 000", email: "a@b.pl", adres: "" }).data?.adres).toBeNull();
     expect(schematKontaktu.safeParse({ osobaKontaktowa: "Jan", telefon: "abc", email: "a@b.pl" }).success).toBe(false);
-    expect(schematCertyfikatu.safeParse({ rodzaj: "oc", nazwa: "Polisa", wazneDo: "2027-01-31" }).data?.wazneDo.toISOString()).toBe("2027-01-31T22:59:59.000Z");
+    expect(schematCertyfikatu.safeParse({ rodzaj: "oc", nazwa: "Polisa", wazneDo: "2027-01-31" }).data?.wazneDo.toISOString()).toBe("2027-01-31T22:59:59.999Z");
+    // Czas letni: koniec dnia w Polsce = 21:59:59.999 UTC.
+    expect(schematCertyfikatu.safeParse({ rodzaj: "oc", nazwa: "Polisa", wazneDo: "2027-07-31" }).data?.wazneDo.toISOString()).toBe("2027-07-31T21:59:59.999Z");
+    expect(schematCertyfikatu.safeParse({ rodzaj: "oc", nazwa: "Polisa", wazneDo: "2027-02-31" }).success).toBe(false);
     expect(schematCertyfikatu.safeParse({ rodzaj: "inne", nazwa: "X", wazneDo: "2027-01-31" }).success).toBe(false);
   });
 });

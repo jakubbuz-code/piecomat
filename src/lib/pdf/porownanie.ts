@@ -29,14 +29,14 @@ export async function pdfPorownania(d: DanePorownania, teraz = new Date(), rekla
     u.wiersz("Szacunek dotacji", w.dotacja != null ? kwota(w.dotacja) : etykietaDotacji(w.szacunek), { kolor: K.dotacja });
     u.wiersz("Sprawność / SCOP", w.sprawnosc == null ? "brak danych" : w.t.klucz === "pompa" ? `SCOP ${liczba.format(w.sprawnosc)}` : `${Math.round(w.sprawnosc * 100)}%`, { pod: w.zrodloSprawnosci });
     u.wiersz("Roczny koszt ogrzewania", w.rocznyKoszt == null ? DO_WERYFIKACJI : kwota(Math.round(w.rocznyKoszt)));
-    u.wiersz(`Koszt łączny po ${d.horyzont} latach`, w.kosztLaczny == null ? "do wyliczenia" : kwota(Math.round(w.kosztLaczny)), { bold: true });
+    u.wiersz(d.horyzont == null ? "Koszt łączny (Horyzont do weryfikacji)" : `Koszt łączny po ${d.horyzont} latach${d.zrodloHoryzontu === "demo" ? " (demo)" : ""}`, w.kosztLaczny == null ? "do wyliczenia" : kwota(Math.round(w.kosztLaczny)), { bold: true });
     u.wiersz("Okres zwrotu", w.zwrotOpis);
     if (w.przepisy.status === "niedozwolone" || w.przepisy.status === "do_weryfikacji") u.tekst(`Przepisy antysmogowe: ${w.przepisy.status === "niedozwolone" ? "niedozwolone w regionie" : "do weryfikacji"} – ${w.przepisy.powod}`, { rozmiar: 8.5, kolor: K.bursztyn });
   }
 
   u.naglowek("Założenia");
   u.tekst(`Ceny energii (zł/kWh): ${nosnikiPorownania.map((n) => `${etykietyNosnikow[n].toLowerCase()} ${d.ceny[n] == null ? DO_WERYFIKACJI : liczba.format(d.ceny[n]!)}${d.zrodloCen[n] === "klient" ? " (podana przez klienta)" : ""}`).join(", ")}.`, { rozmiar: 9 });
-  u.tekst(`Horyzont: ${d.horyzont} lat, stałe ceny. Koszt roczny = energia cieplna × cena ÷ sprawność. Bez C.W.U., serwisu, inflacji. Dotacja wg reguł programu; decyzję podejmuje fundusz.`, { rozmiar: 9 });
+  u.tekst(`${d.horyzont == null ? "Horyzont do weryfikacji" : `Horyzont: ${d.horyzont} lat${d.zrodloHoryzontu === "demo" ? " (demo)" : ""}`}, stałe ceny. Koszt roczny = energia cieplna × cena ÷ sprawność. Bez C.W.U., serwisu, inflacji. Dotacja wg reguł programu; decyzję podejmuje fundusz.`, { rozmiar: 9 });
   u.tekst("Porównanie nie uwzględnia reklam ani płatnych wyróżnień.", { rozmiar: 9 });
   for (const z of d.wynik.zalozenia) u.tekst(`• ${z}`, { rozmiar: 9 });
   await dodajReklamePdf(doc, u, reklama);

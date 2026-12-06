@@ -26,6 +26,9 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const d = await porownanieZParametrow(sp);
   const { wynik, lok, ceny, horyzont, wiersze } = d;
+  const cenyPanelu = d.wsp.porownanie.cenyEnergii;
+  const horyzontDemo = d.zrodloHoryzontu === "demo";
+  const opisHoryzontu = horyzont == null ? "Horyzont do weryfikacji" : `${horyzont} ${horyzont === 1 ? "roku" : "latach"}`;
   const publiczne = parametryPubliczne(sp);
   const spDom: SP = Object.fromEntries(Object.entries(publiczne).filter(([k]) => !czyZalozenie(k) && k !== "kat"));
   const spZalozenia: SP = Object.fromEntries(Object.entries(publiczne).filter(([k]) => k !== "kat"));
@@ -64,12 +67,14 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
           {nosnikiPorownania.map((n) => (
             <div key={n}>
               <label htmlFor={`cena_${n}`} className="etykieta">{etykietyNosnikow[n]} (zł/kWh)</label>
-              <input id={`cena_${n}`} name={`cena_${n}`} inputMode="decimal" className="pole" defaultValue={ceny[n] == null ? "" : String(ceny[n]).replace(".", ",")} placeholder={DO_WERYFIKACJI} />
+              {/* Wartość z panelu tylko jako podpowiedź: „podane przez klienta” = wyłącznie to, co klient wpisał. */}
+              <input id={`cena_${n}`} name={`cena_${n}`} inputMode="decimal" className="pole" defaultValue={d.zKlienta[n] == null ? "" : String(d.zKlienta[n]).replace(".", ",")} placeholder={cenyPanelu[n] == null ? DO_WERYFIKACJI : String(cenyPanelu[n]).replace(".", ",")} />
             </div>
           ))}
           <div>
             <label htmlFor="lata" className="etykieta">Horyzont (lata, 1–30)</label>
-            <input id="lata" name="lata" type="number" min={1} max={30} className="pole" defaultValue={horyzont} />
+            <input id="lata" name="lata" type="number" min={1} max={30} className="pole" defaultValue={d.horyzontKlienta ?? ""} placeholder={d.wsp.porownanie.horyzontLat == null ? DO_WERYFIKACJI : String(d.wsp.porownanie.horyzontLat)} />
+            {horyzontDemo && <p className="mt-1 text-xs"><Demo /> horyzont pokazowy</p>}
           </div>
           <div className="flex items-end"><button type="submit" className="przycisk w-full">Przelicz</button></div>
           <p className="text-xs text-pomocniczy sm:col-span-2 lg:col-span-4">
@@ -140,7 +145,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
                   {wiersze.map(({ t, rocznyKoszt }) => <td key={t.klucz} className="p-3 font-extrabold">{rocznyKoszt != null ? kwota(Math.round(rocznyKoszt)) : <span className="font-normal text-pomocniczy">{DO_WERYFIKACJI}</span>}</td>)}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Koszt łączny po {horyzont} {horyzont === 1 ? "roku" : "latach"}</th>
+                  <th scope="row" className="p-3 font-semibold">{horyzont == null ? "Koszt łączny (Horyzont do weryfikacji)" : <>Koszt łączny po {opisHoryzontu}</>}{horyzontDemo && <> <Demo /></>}</th>
                   {wiersze.map(({ t, kosztLaczny }) => <td key={t.klucz} className="p-3">{kosztLaczny != null ? kwota(Math.round(kosztLaczny)) : <span className="text-pomocniczy">do wyliczenia</span>}</td>)}
                 </tr>
                 <tr className="border-b border-ramka align-top">
@@ -165,7 +170,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
         <section aria-labelledby="t-wykres">
           <h2 id="t-wykres" className="mb-3 flex items-center gap-2 text-2xl">Koszt łączny w czasie {d.demo && <Demo />}</h2>
           <div className="karta p-4 md:p-6">
-            {serie.length > 0 ? <WykresKosztu dane={d.wykres} serie={serie} /> : <p className="text-pomocniczy">Wykres pojawi się, gdy dla co najmniej jednej technologii znamy koszt z montażem i koszt roczny (cena energii, sprawność i moc). Teraz: {DO_WERYFIKACJI}.</p>}
+            {horyzont == null ? <p className="text-pomocniczy">Horyzont do weryfikacji – wykres kosztu łącznego pojawi się, gdy nadzór ustali horyzont albo wpiszesz własny powyżej.</p> : serie.length > 0 ? <WykresKosztu dane={d.wykres} serie={serie} /> : <p className="text-pomocniczy">Wykres pojawi się, gdy dla co najmniej jednej technologii znamy koszt z montażem i koszt roczny (cena energii, sprawność i moc). Teraz: {DO_WERYFIKACJI}.</p>}
             <p className="mt-3 text-xs text-pomocniczy">Koszt łączny = zakup z montażem + roczny koszt energii × liczba lat, przy stałych cenach energii. Bez dotacji, serwisu i inflacji cen.</p>
           </div>
         </section>
@@ -205,7 +210,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
           <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-pomocniczy">
             <li>Roczna energia cieplna = moc C.O. {kw(wynik.mocCoKw)} × {d.godziny ?? DO_WERYFIKACJI} godzin równoważnych{d.wsp.zrodla["dobor.rownowazne_godziny"] === "demo" ? " (wartość pokazowa)" : ""}.</li>
             <li>Roczny koszt = energia cieplna × cena energii ÷ sprawność. Sprawność z karty urządzenia z zestawu (SCOP {d.temp === "W35" ? "przy 35°C" : "przy 55°C"} dla pompy, sprawność w % dla kotłów); gdy karta jej nie podaje – wartość domyślna z panelu nadzoru.</li>
-            <li>Ceny energii (zł/kWh): {nosnikiPorownania.map((n) => `${etykietyNosnikow[n].toLowerCase()} ${ceny[n] == null ? DO_WERYFIKACJI : liczba.format(ceny[n]!)}${d.zrodloCen[n] === "klient" ? " (Twoja)" : ""}`).join(", ")}. Stałe w całym horyzoncie {horyzont} {horyzont === 1 ? "roku" : "lat"}.</li>
+            <li>Ceny energii (zł/kWh): {nosnikiPorownania.map((n) => `${etykietyNosnikow[n].toLowerCase()} ${ceny[n] == null ? DO_WERYFIKACJI : liczba.format(ceny[n]!)}${d.zrodloCen[n] === "klient" ? " (Twoja)" : ""}`).join(", ")}. {horyzont == null ? "Horyzont do weryfikacji." : <>Stałe w całym horyzoncie {horyzont} {horyzont === 1 ? "roku" : "lat"}{d.zrodloHoryzontu === "klient" ? " (Twój)" : ""}.</>}</li>
             <li>Koszt z montażem: najtańszy dostępny zestaw (kolejność wersji: budżet, średnia, premium) i cennik regionalny; bez cennika dla regionu: „wycena po kontakcie”.</li>
             <li>Bez ciepłej wody użytkowej, serwisu, przeglądów i podatków. Dotacja: według reguł programu z panelu nadzoru (bez dochodu – do weryfikacji); kotły gazowe nie są wspierane. Przepisy antysmogowe: według reguł dla województwa i gminy.</li>
             <li>Okres zwrotu = koszt z montażem ÷ roczna oszczędność względem obecnego ogrzewania ({d.obecnyRoczny != null ? `obecny koszt roczny ok. ${kwota(Math.round(d.obecnyRoczny))}` : "wymaga podania paliwa, rocznego zużycia i ceny tego paliwa"}).</li>

@@ -15,6 +15,7 @@ describe.runIf(wlaczone)("porównanie źródeł ciepła – baza", async () => {
   const { pdfPorownania } = await import("@/lib/pdf/porownanie");
   const { dolaczPorownanie } = await import("./zalacznik");
   const przywroc = await zachowajKonfiguracje(db() as never, "porownanie.ceny_energii");
+  const przywrocHoryzont = await zachowajKonfiguracje(db() as never, "porownanie.horyzont");
   const id = randomUUID().slice(0, 8).toUpperCase();
   const z = await db().zapytanie.create({ data: { numer: `PCM-TP-${id}`, imie: "Test", telefon: "500000002", kodPocztowy: "39-999", daneDomu: {} } });
 
@@ -22,17 +23,24 @@ describe.runIf(wlaczone)("porównanie źródeł ciepła – baza", async () => {
     await db().plik.deleteMany({ where: { zapytanieId: z.id } });
     await db().zapytanie.delete({ where: { id: z.id } });
     await przywroc();
+    await przywrocHoryzont();
   });
 
   it("bez zatwierdzonych cen: koszt roczny null (do weryfikacji); cena klienta przelicza", async () => {
-    await db().konfiguracja.deleteMany({ where: { klucz: "porownanie.ceny_energii" } });
+    await db().konfiguracja.deleteMany({ where: { klucz: { in: ["porownanie.ceny_energii", "porownanie.horyzont"] } } });
     const bez = await porownanieZParametrow({ metraz: "140", rok: "1996-2008" });
     expect(bez.wiersze.every((w) => w.rocznyKoszt === null)).toBe(true);
-    expect(bez.horyzont).toBe(15);
+    // Brak horyzontu w panelu: bez twardego 15 lat – brak kosztu łącznego i wykresu („Horyzont do weryfikacji”).
+    expect(bez.horyzont).toBeNull();
+    expect(bez.wykres).toEqual([]);
+    expect(bez.wiersze.every((w) => w.kosztLaczny === null)).toBe(true);
+    const pdfBez = await pdfPorownania(bez);
+    expect(Buffer.from(pdfBez.slice(0, 5)).toString()).toBe("%PDF-");
     const zCena = await porownanieZParametrow({ metraz: "140", rok: "1996-2008", cena_prad: "1,2", lata: "10" });
     expect(zCena.ceny.prad).toBe(1.2);
     expect(zCena.zrodloCen.prad).toBe("klient");
     expect(zCena.horyzont).toBe(10);
+    expect(zCena.zrodloHoryzontu).toBe("klient");
   });
 
   it("zatwierdzona cena z panelu jest używana", async () => {

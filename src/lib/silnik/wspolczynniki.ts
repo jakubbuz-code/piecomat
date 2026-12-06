@@ -178,9 +178,10 @@ export const grupyWspolczynnikow: DefinicjaGrupy[] = [
   {
     klucz: "porownanie.horyzont",
     nazwa: "Porównanie źródeł: horyzont wykresu",
-    opis: "Liczba lat na wykresie kosztu łącznego (sekcja 8a podaje przykładowo 10 i 15 lat). Klient może zmienić horyzont na stronie.",
+    opis: "Liczba lat na wykresie kosztu łącznego (sekcja 8a podaje 10 i 15 lat tylko jako przykład). Brak wartości = brak kosztu łącznego i wykresu („Horyzont do weryfikacji”). Klient może podać własny horyzont na stronie.",
     pola: [{ pole: "lata", etykieta: "Horyzont", jednostka: "lata", min: 1, max: 30 }],
-    spec: { lata: 15 },
+    // Bez wartości „spec”: przykład ze specyfikacji nie jest założeniem. Tylko seed demo (oznaczony „demo”).
+    demo: { lata: 15 },
   },
 ];
 

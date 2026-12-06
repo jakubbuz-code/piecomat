@@ -73,5 +73,9 @@ describe.runIf(wlaczone)("zgody i umowa – wersje w bazie", async () => {
     const u2 = await opublikujWersje(UMOWA_INSTALATORA, { tytul: "Umowa testowa 2", tresc: "Zmieniona treść.", obowiazujeOd: OD, autor: "test" });
     utworzone.push(u2.id);
     expect((await stanUmowy(inst.id, TERAZ)).zaakceptowana).toBe(false);
+    // Równoległe akceptacje (podwójne kliknięcie): unikalny klucz → wszystkie ok, jeden wpis.
+    const rownolegle = await Promise.all(Array.from({ length: 4 }, () => akceptujUmowe({ instalatorId: inst.id, trescId: u2.id, uzytkownik: "jan@test.invalid", ip: "127.0.0.1", teraz: TERAZ })));
+    expect(rownolegle.every((r) => r.ok)).toBe(true);
+    expect(await db().akceptacjaUmowy.count({ where: { instalatorId: inst.id, trescId: u2.id } })).toBe(1);
   });
 });

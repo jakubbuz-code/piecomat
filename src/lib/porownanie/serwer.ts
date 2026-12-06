@@ -12,7 +12,7 @@ import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
 import { schematyDoDoboru, wspolczynnikiDoboru } from "@/lib/silnik/serwer";
 import { nosnikiPorownania, type NosnikPorownania } from "@/lib/silnik/wspolczynniki";
 import type { Klasa, Produkt } from "@/lib/typy";
-import { horyzontZ, obliczPorownanie, sprawnoscZAtrybutu } from "./obliczenia";
+import { cenyKlienta, horyzontZ, obliczPorownanie, sprawnoscZAtrybutu } from "./obliczenia";
 import { technologie } from "./technologie";
 
 type SP = Record<string, string | string[] | undefined>;
@@ -32,7 +32,8 @@ export async function porownanieZParametrow(sp: SP, teraz = new Date()) {
   const komin = kominZParametru(sp);
   const woj = lok?.wojewodztwo ?? "";
   const powiat = lok?.powiat ?? "";
-  const zKlienta = Object.fromEntries(nosnikiPorownania.map((n) => [n, liczba(sp, `cena_${n}`)])) as Record<NosnikPorownania, number | null>;
+  // Ceny klienta w zakresie z panelu; spoza zakresu – pomijane (cena z panelu), lista w `bledyCen`.
+  const { ceny: zKlienta, bledy: bledyCen } = cenyKlienta((k) => param(sp, k));
   const ceny = Object.fromEntries(nosnikiPorownania.map((n) => [n, zKlienta[n] ?? wsp.porownanie.cenyEnergii[n]])) as Record<NosnikPorownania, number | null>;
   // Horyzont: klienta (parametr „lata”) albo z panelu; brak obu = null → „Horyzont do weryfikacji” (bez kosztu łącznego i wykresu).
   const horyzontKlienta = horyzontZ(liczba(sp, "lata"), null);
@@ -78,7 +79,7 @@ export async function porownanieZParametrow(sp: SP, teraz = new Date()) {
   });
   const zrodloCen = Object.fromEntries(nosnikiPorownania.map((n) => [n, zKlienta[n] != null ? "klient" : wsp.porownanie.cenyEnergii[n] != null ? wsp.zrodla["porownanie.ceny_energii"] : "brak"])) as Record<NosnikPorownania, string>;
   return {
-    dane, wynik, lok, komin, ceny, zKlienta, zrodloCen, horyzont, horyzontKlienta, zrodloHoryzontu, godziny, energiaCieplaKWh, temp, wsp, katalog,
+    dane, wynik, lok, komin, ceny, zKlienta, bledyCen, zrodloCen, horyzont, horyzontKlienta, zrodloHoryzontu, godziny, energiaCieplaKWh, temp, wsp, katalog,
     wiersze: wiersze.map((w) => ({ ...w, ...obliczenia.technologie.find((x) => x.klucz === w.t.klucz)! })),
     wykres: obliczenia.wykres, obecnyRoczny: obliczenia.obecnyRoczny,
     demo: Boolean(wynik.demo || lok?.demo || wsp.zrodla["porownanie.ceny_energii"] === "demo" || zrodloHoryzontu === "demo" || wiersze.some((w) => w.zestaw?.bom.some((b) => b.demo))),

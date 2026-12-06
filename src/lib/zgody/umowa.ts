@@ -33,10 +33,16 @@ export async function akceptujUmowe(a: { instalatorId: string; trescId: string; 
   if (!stan.aktualna) return { ok: false, blad: "Umowa nie została jeszcze opublikowana." };
   if (stan.aktualna.id !== a.trescId) return { ok: false, blad: "Treść umowy zmieniła się – odśwież stronę i przeczytaj nową wersję." };
   if (stan.zaakceptowana) return { ok: true };
-  await db().$transaction([
-    db().akceptacjaUmowy.create({ data: { trescId: a.trescId, instalatorId: a.instalatorId, uzytkownik: a.uzytkownik, ip: a.ip, kiedy: teraz } }),
-    db().instalator.update({ where: { id: a.instalatorId }, data: { umowaZaakceptowano: teraz } }),
-    db().logAudytu.create({ data: { akcja: "umowa.akceptacja", obiekt: "Instalator", obiektId: a.instalatorId, zmiany: { kto: a.uzytkownik, wersja: stan.aktualna.wersja, ip: a.ip } } }),
-  ]);
+  try {
+    await db().$transaction([
+      db().akceptacjaUmowy.create({ data: { trescId: a.trescId, instalatorId: a.instalatorId, uzytkownik: a.uzytkownik, ip: a.ip, kiedy: teraz } }),
+      db().instalator.update({ where: { id: a.instalatorId }, data: { umowaZaakceptowano: teraz } }),
+      db().logAudytu.create({ data: { akcja: "umowa.akceptacja", obiekt: "Instalator", obiektId: a.instalatorId, zmiany: { kto: a.uzytkownik, wersja: stan.aktualna.wersja, ip: a.ip } } }),
+    ]);
+  } catch (e) {
+    // Równoległa akceptacja tej samej wersji (podwójne kliknięcie, dwie karty): unikalny klucz – umowa już zaakceptowana.
+    if ((e as { code?: string }).code === "P2002") return { ok: true };
+    throw e;
+  }
   return { ok: true };
 }

@@ -31,7 +31,8 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
   const opisHoryzontu = horyzont == null ? "Horyzont do weryfikacji" : `${horyzont} ${horyzont === 1 ? "roku" : "latach"}`;
   const publiczne = parametryPubliczne(sp);
   const spDom: SP = Object.fromEntries(Object.entries(publiczne).filter(([k]) => !czyZalozenie(k) && k !== "kat"));
-  const spZalozenia: SP = Object.fromEntries(Object.entries(publiczne).filter(([k]) => k !== "kat"));
+  // Do PDF tylko poprawne ceny klienta (spoza zakresu z panelu są pomijane – PDF odrzuciłby je z kodem 400).
+  const spZalozenia: SP = Object.fromEntries(Object.entries(publiczne).filter(([k]) => k !== "kat" && !(k.startsWith("cena_") && d.zKlienta[k.slice(5) as keyof typeof d.zKlienta] == null)));
   const bazaDomu = zParametrami(spDom, {});
   const maDane = Object.keys(sp).length > 0;
   const cenyDemo = d.wsp.zrodla["porownanie.ceny_energii"] === "demo";
@@ -62,6 +63,7 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
           {wynik.doWeryfikacji && <div className="w-full"><Uwaga rodzaj="ostrzezenie">{wynik.powodyWeryfikacji.join(" ")}</Uwaga></div>}
         </section>
 
+        {d.bledyCen.length > 0 && <Uwaga rodzaj="ostrzezenie">Pominęliśmy ceny spoza dopuszczalnego zakresu (liczymy z ceną domyślną): {d.bledyCen.join(" ")}</Uwaga>}
         <form method="get" className="karta grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4" aria-label="Założenia porównania">
           {Object.entries(spDom).filter(([, v]) => typeof v === "string").map(([k, v]) => <input key={k} type="hidden" name={k} value={v as string} />)}
           {nosnikiPorownania.map((n) => (

@@ -43,7 +43,9 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
   if (token === "demo") return <StrefaDemo />;
   const id = bazaDostepna() ? await zapytanieStrefy(token) : null;
   const d = id ? await daneStrefy(id) : null;
-  const zgodaFin = (await aktualneTresci(["przekazanie_partnerowi_finansowemu"])).przekazanie_partnerowi_finansowemu?.tresc ?? "";
+  const tresciZgod = await aktualneTresci(["przekazanie_partnerowi_finansowemu", "przypomnienia_przeglady"]);
+  const zgodaFin = tresciZgod.przekazanie_partnerowi_finansowemu?.tresc ?? "";
+  const zgodaPrzeglady = tresciZgod.przypomnienia_przeglady;
   if (!d) {
     return (
       <>
@@ -187,7 +189,7 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
           {d.finansowanie && (
             <section className="karta p-5 md:p-6" id="finansowanie">
               <h2 className="text-lg">Finansowanie części niepokrytej dotacją</h2>
-              <Finansowanie token={token} p={{ partner: fin.partner, okresyMies: fin.okresyMies, kwotaMinGrosze: fin.kwotaMinGrosze, kwotaMaxGrosze: fin.kwotaMaxGrosze, rataPrzykladu: rataZPrzykladu(przyk), kwotaPrzykladu: zlote(przyk.kwotaKredytuGrosze), okresPrzykladu: przyk.okresMies, trescZgody: zgodaFin }} />
+              <Finansowanie token={token} p={{ partner: fin.partner, okresyMies: fin.okresyMies, kwotaMinGrosze: fin.kwotaMinGrosze, kwotaMaxGrosze: fin.kwotaMaxGrosze, rataPrzykladu: rataZPrzykladu(przyk), kwotaPrzykladu: zlote(przyk.kwotaKredytuGrosze), okresPrzykladu: przyk.okresMies, trescZgody: zgodaFin, wersjaZgody: tresciZgod.przekazanie_partnerowi_finansowemu?.wersja ?? 1 }} />
               <p className="mt-4 rounded-xl border border-ramka p-3 text-xs text-pomocniczy">
                 <strong>Przykład reprezentatywny</strong> (dane partnera {fin.partner}, stan na {przyk.dataWyliczenia}): RRSO {przyk.rrsoProc}%, całkowita kwota kredytu {zlote(przyk.kwotaKredytuGrosze)},
                 {" "}oprocentowanie {przyk.oprocentowanieProc}%, prowizja {zlote(przyk.prowizjaGrosze)}, całkowity koszt kredytu {zlote(przyk.calkowityKosztGrosze)},
@@ -220,7 +222,7 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
           <section className="karta p-5">
             <h2 className="text-base">Twoje dane i zgody</h2>
             <div className="mt-3 flex flex-col gap-2">
-              <Przypomnienia token={token} wlaczone={d.zgodaPrzeglady && !z.instalacja?.przypomnieniaWylaczone} />
+              <Przypomnienia token={token} wlaczone={d.zgodaPrzeglady && !z.instalacja?.przypomnieniaWylaczone} trescZgody={zgodaPrzeglady?.tresc ?? ""} wersjaZgody={zgodaPrzeglady?.wersja ?? 1} />
               <form method="post" action="/api/strefa/eksport">
                 <input type="hidden" name="t" value={token} />
                 <button className="przycisk-drugi w-full">Pobierz moje dane</button>

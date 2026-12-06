@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { horyzontZ, obliczPorownanie, sprawnoscZAtrybutu } from "./obliczenia";
+import { cenyKlienta, horyzontZ, obliczPorownanie, sprawnoscZAtrybutu, zakresCeny } from "./obliczenia";
+import { LIMIT_PDF, wLimiciePdf, wyczyscLimityPdf } from "@/lib/pdf/limit";
 
 const ceny = { prad: 1, pellet: 0.5, drewno: null, gaz: 0.4, wegiel: 0.3, olej: null };
 const technologie = [
@@ -65,5 +66,26 @@ describe("horyzont do weryfikacji", () => {
     expect(w.technologie[0].rocznyKoszt).toBe(4500);
     expect(w.technologie[0].kosztLaczny).toBeNull();
     expect(w.wykres).toEqual([]);
+  });
+});
+
+describe("ceny klienta i limit PDF porównania", () => {
+  it("ceny w zakresie z panelu; puste = null; poza zakresem = błąd", () => {
+    const { max } = zakresCeny("prad");
+    const sp: Record<string, string> = { cena_prad: "1,2", cena_gaz: String((max ?? 0) + 1), cena_pellet: "abc" };
+    const w = cenyKlienta((k) => sp[k] ?? "");
+    expect(w.ceny.prad).toBe(1.2);
+    expect(w.ceny.drewno).toBeNull();
+    expect(w.ceny.gaz).toBeNull();
+    expect(w.bledy).toHaveLength(2);
+  });
+  it("limit PDF na IP i wspólny bez IP", () => {
+    wyczyscLimityPdf();
+    const t = 1_000_000;
+    for (let i = 0; i < LIMIT_PDF.naIp; i++) expect(wLimiciePdf("203.0.113.1", "porownanie", t)).toBe(true);
+    expect(wLimiciePdf("203.0.113.1", "porownanie", t)).toBe(false);
+    expect(wLimiciePdf("203.0.113.2", "porownanie", t)).toBe(true);
+    expect(wLimiciePdf("203.0.113.1", "porownanie", t + 3600_000)).toBe(true);
+    wyczyscLimityPdf();
   });
 });

@@ -5,7 +5,9 @@ import { headers } from "next/headers";
 import { adresKlienta } from "@/lib/ip";
 import { bazaDostepna } from "@/lib/db";
 import { zapytanieStrefy, wyslijNowyLink, zglosUsuniecie } from "@/lib/strefa/serwer";
-import { potwierdzPrzeglad, ustawPrzypomnienia } from "@/lib/przeglady/serwer";
+import { potwierdzPrzeglad, ustawPrzypomnienia, ZGODA_PRZEGLADY } from "@/lib/przeglady/serwer";
+import { ZGODA_FINANSOWANIE } from "@/lib/finansowanie/serwer";
+import { wersjeDoLogu } from "@/lib/zgody/serwer";
 import { wystawOpinie } from "@/lib/opinie/serwer";
 import { dodajDokument, odhaczPozycje, rozpocznijWniosek } from "@/lib/wnioski/serwer";
 import { zlozWniosekFinansowania } from "@/lib/finansowanie/serwer";
@@ -41,7 +43,8 @@ export async function akcjaPotwierdzPrzeglad(token: string, _: Stan): Promise<St
 export async function akcjaPrzypomnienia(token: string, _: Stan, f: FormData): Promise<Stan> {
   const wlacz = tekst(f, "wlacz") === "tak";
   const adres = await ip();
-  return zTokenem(token, (id) => ustawPrzypomnienia(id, wlacz, adres), wlacz ? "Przypomnienia o przeglądach włączone." : "Przypomnienia o przeglądach wyłączone.");
+  const wersja = (await wersjeDoLogu([ZGODA_PRZEGLADY], f))[ZGODA_PRZEGLADY];
+  return zTokenem(token, (id) => ustawPrzypomnienia(id, wlacz, adres, wersja), wlacz ? "Przypomnienia o przeglądach włączone." : "Przypomnienia o przeglądach wyłączone.");
 }
 
 export async function akcjaOpinia(token: string, _: Stan, f: FormData): Promise<Stan> {
@@ -65,7 +68,8 @@ export async function akcjaOdhacz(token: string, _: Stan, f: FormData): Promise<
 
 export async function akcjaFinansowanie(token: string, _: Stan, f: FormData): Promise<Stan> {
   const adres = await ip();
-  return zTokenem(token, (id) => zlozWniosekFinansowania(id, { kwota: tekst(f, "kwota"), okres: tekst(f, "okres"), zgoda: tekst(f, "zgodaFinansowanie") === "tak" }, adres),
+  const wersjaZgody = (await wersjeDoLogu([ZGODA_FINANSOWANIE], f))[ZGODA_FINANSOWANIE];
+  return zTokenem(token, (id) => zlozWniosekFinansowania(id, { kwota: tekst(f, "kwota"), okres: tekst(f, "okres"), zgoda: tekst(f, "zgodaFinansowanie") === "tak", wersjaZgody }, adres),
     "Przekazaliśmy wniosek partnerowi finansowemu. Decyzję kredytową podejmuje partner.");
 }
 

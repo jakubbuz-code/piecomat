@@ -26,13 +26,15 @@ export function PotwierdzPrzeglad({ token }: { token: string }) {
   );
 }
 
-export function Przypomnienia({ token, wlaczone }: { token: string; wlaczone: boolean }) {
+/** trescZgody / wersjaZgody – aktualna treść zgody „przypomnienia_przeglady” z panelu (wersja trafia do logu zgód). */
+export function Przypomnienia({ token, wlaczone, trescZgody, wersjaZgody }: { token: string; wlaczone: boolean; trescZgody: string; wersjaZgody: number }) {
   const [s, akcja, trwa] = useActionState(akcjaPrzypomnienia.bind(null, token), undefined);
   return (
     <FormularzBezResetu action={akcja} stan={s} className="mt-3">
       <input type="hidden" name="wlacz" value={wlaczone ? "nie" : "tak"} />
+      <input type="hidden" name="wersja_przypomnienia_przeglady" value={wersjaZgody} />
       <button className="przycisk-drugi w-full" disabled={trwa}>{wlaczone ? "Wyłącz przypomnienia o przeglądach" : "Włącz przypomnienia o przeglądach"}</button>
-      {!wlaczone && <p className="mt-1 text-xs text-pomocniczy">Włączenie oznacza zgodę na przypomnienia e-mail o przeglądach (możesz ją wycofać jednym kliknięciem).</p>}
+      {!wlaczone && <p className="mt-1 text-xs text-pomocniczy">Włączenie oznacza zgodę: „{trescZgody}” (możesz ją wycofać jednym kliknięciem).</p>}
       <Komunikat s={s} />
     </FormularzBezResetu>
   );
@@ -109,6 +111,8 @@ export interface ParametryFinansowania {
   rataPrzykladu: string; kwotaPrzykladu: string; okresPrzykladu: number | null;
   /** Obowiązująca treść zgody (z panelu, {partner} = nazwa partnera). */
   trescZgody: string;
+  /** Wersja tej treści – pole ukryte, do logu zgód. */
+  wersjaZgody: number;
 }
 
 /** Zapytanie o finansowanie. Bez własnego wyliczenia raty: ratę dla wybranej kwoty i okresu podaje partner. */
@@ -131,6 +135,7 @@ export function Finansowanie({ token, p }: { token: string; p: ParametryFinansow
         Rata dla wybranej kwoty i okresu: <strong>{RATA_DO_WERYFIKACJI}</strong>
         <span className="block text-xs text-pomocniczy">Przykład reprezentatywny partnera ({p.partner}): rata {p.rataPrzykladu}{p.okresPrzykladu != null ? ` przy kwocie ${p.kwotaPrzykladu} na ${p.okresPrzykladu} mies.` : ""}. Nie jest to oferta – decyzję i warunki podaje partner.</span>
       </p>
+      <input type="hidden" name="wersja_przekazanie_partnerowi_finansowemu" value={p.wersjaZgody} />
       <Zgoda nazwa="zgodaFinansowanie">{p.trescZgody.replaceAll("{partner}", p.partner)}</Zgoda>
       <button className="przycisk" disabled={trwa}>{trwa ? "Wysyłam…" : "Wyślij zapytanie do partnera"}</button>
       <Komunikat s={s} />

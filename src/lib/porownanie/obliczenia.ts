@@ -3,7 +3,7 @@
  * Koszt roczny = energia cieplna C.O. × cena energii ÷ sprawność. Brak którejkolwiek wartości = null („do weryfikacji”).
  * Koszt łączny = zakup z montażem + koszt roczny × lata (stałe ceny; bez inflacji, serwisu i dotacji).
  */
-import type { NosnikPorownania } from "@/lib/silnik/wspolczynniki";
+import { grupa, nosnikiPorownania, type NosnikPorownania } from "@/lib/silnik/wspolczynniki";
 
 export type KluczTechnologii = "pompa" | "pellet" | "drewno" | "gaz";
 
@@ -82,4 +82,30 @@ export function sprawnoscZAtrybutu(wartosc: unknown, jednostka: string | null | 
   if (j === "%") return wartosc > 1 ? wartosc / 100 : null;
   if (j != null && JEDNOSTKI_ULAMKA.includes(j)) return wartosc <= 2 ? wartosc : null;
   return null;
+}
+
+/** Zakres ceny energii z definicji pola w panelu (/panel/wspolczynniki, grupa porownanie.ceny_energii). */
+export function zakresCeny(n: NosnikPorownania): { min: number | null; max: number | null } {
+  const p = grupa("porownanie.ceny_energii")?.pola.find((x) => x.pole === n);
+  return { min: p?.min ?? null, max: p?.max ?? null };
+}
+
+/**
+ * Cena energii wpisana przez klienta (parametr cena_<nośnik>, przecinek dziesiętny): ten sam zakres co w panelu.
+ * Puste = null (cena z panelu); poza zakresem albo nie-liczba = błąd (nie zgadujemy, co klient miał na myśli).
+ */
+export function cenyKlienta(pobierz: (k: string) => string): { ceny: Record<NosnikPorownania, number | null>; bledy: string[] } {
+  const bledy: string[] = [];
+  const ceny = Object.fromEntries(nosnikiPorownania.map((n) => {
+    const t = pobierz(`cena_${n}`).trim();
+    if (!t) return [n, null];
+    const v = Number(t.replace(",", "."));
+    const { min, max } = zakresCeny(n);
+    if (!Number.isFinite(v) || (min != null && v < min) || (max != null && v > max)) {
+      bledy.push(`Cena ${n} poza zakresem ${min ?? "–"}–${max ?? "–"} zł/kWh.`);
+      return [n, null];
+    }
+    return [n, v];
+  })) as Record<NosnikPorownania, number | null>;
+  return { ceny, bledy };
 }

@@ -27,10 +27,12 @@ export default async function Regiony() {
           <li>teryt_gminy – 7 cyfr; województwo (2 pierwsze cyfry) musi zgadzać się z nazwą województwa.</li>
           <li>strefa_klimatyczna – opcjonalnie, tylko z normy; puste pole nie kasuje strefy wpisanej wcześniej i oznacza „do weryfikacji”.</li>
           <li>Przydziały na powiat porównują nazwę powiatu bez rozróżniania wielkości liter.</li>
+          <li>Kod z różnymi gminami (TERYT) w pliku = konflikt: kod nie jest mapowany (zapytania z niego trafiają do kolejki ręcznej), a jego wcześniejsze mapowanie jest usuwane. Błędy podają numer linii pliku.</li>
         </ul>
         <FormularzAkcji akcja={importujPlikKodow} przycisk="Importuj kody">
           <label className="etykieta" htmlFor="plik">Plik CSV</label>
           <input id="plik" name="plik" type="file" accept=".csv,text/csv" className="pole py-2" required />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="tryb" value="podglad" defaultChecked /> Tylko podgląd (bez zapisu): liczby, błędne linie i konflikty kodów</label>
         </FormularzAkcji>
       </Sekcja>
     </>

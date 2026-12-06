@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { bazaDostepna, db } from "@/lib/db";
 import { lokalizacjaZKodu as lokalizacjaDemo } from "@/lib/demo/regiony";
-import { normalizujKod, type BladWiersza, type Lokalizacja, type WierszKodu } from "./kody";
+import { konfliktyKodow, normalizujKod, type BladWiersza, type KonfliktKodu, type Lokalizacja, type WierszKodu } from "./kody";
 
 export type { Lokalizacja } from "./kody";
 
@@ -34,32 +34,59 @@ function demoTylkoZnane(kod: string): Lokalizacja | null {
   return l && !l.powiat.includes("(demo)") ? l : null;
 }
 
-export interface WynikImportuKodow { zapisano: number; gminy: number; powiaty: number; bledy: BladWiersza[] }
+export interface WynikImportuKodow {
+  zapisano: number; gminy: number; powiaty: number; bledy: BladWiersza[];
+  /** Kody z różnymi TERYT w pliku – niemapowane (null → kolejka ręczna); usunięte ze słownika, jeśli były. */
+  konflikty: KonfliktKodu[]; usunietoKonfliktowych: number;
+}
 
-/** Import słownika kodów (upsert). Województwo sprawdzane z kodem TERYT – niezgodność = błąd wiersza. */
-export async function importujKody(wiersze: WierszKodu[], bledyParsowania: BladWiersza[] = []): Promise<WynikImportuKodow> {
+/** Podgląd importu bez zapisu: liczby, błędy wierszy (z numerem linii pliku) i konflikty kodów. */
+export async function podgladImportuKodow(wiersze: WierszKodu[], bledyParsowania: BladWiersza[] = []) {
+  const p = await przygotujImport(wiersze, bledyParsowania);
+  const istniejace = p.konflikty.length ? await db().kodPocztowy.count({ where: { kod: { in: p.konflikty.map((k) => k.kod) } } }) : 0;
+  return { doZapisu: p.kody.length, gminy: p.gminy.size, powiaty: p.powiaty.size, bledy: p.bledy, konflikty: p.konflikty, istniejaceKonfliktowe: istniejace };
+}
+
+async function przygotujImport(wiersze: WierszKodu[], bledyParsowania: BladWiersza[]) {
   const woj = new Map((await db().wojewodztwo.findMany()).map((w) => [w.id, w.nazwa.toLowerCase()]));
   const bledy = [...bledyParsowania];
   const powiaty = new Map<string, { nazwa: string; woj: string }>();
   const gminy = new Map<string, { nazwa: string; powiat: string; strefa: number | null }>();
   const kody: { kod: string; gminaId: string }[] = [];
+  const poprawne: WierszKodu[] = [];
   for (const [i, w] of wiersze.entries()) {
     const idWoj = w.terytGminy.slice(0, 2);
-    if (woj.get(idWoj) !== w.wojewodztwo) { bledy.push({ wiersz: i + 2, blad: `Województwo „${w.wojewodztwo}” nie zgadza się z kodem TERYT ${idWoj}.` }); continue; }
-    const idPow = w.terytGminy.slice(0, 4);
-    powiaty.set(idPow, { nazwa: w.powiat, woj: idWoj });
-    gminy.set(w.terytGminy, { nazwa: w.gmina, powiat: idPow, strefa: w.strefa });
-    kody.push({ kod: w.kod, gminaId: w.terytGminy });
+    if (woj.get(idWoj) !== w.wojewodztwo) { bledy.push({ wiersz: w.linia ?? i + 2, blad: `Województwo „${w.wojewodztwo}” nie zgadza się z kodem TERYT ${idWoj}.` }); continue; }
+    poprawne.push(w);
   }
-  await db().$transaction(async (tx) => {
+  const { jednoznaczne, konflikty } = konfliktyKodow(poprawne);
+  // Gminy i powiaty z całego pliku (także z wierszy konfliktowych) – sam kod pozostaje niemapowany.
+  for (const w of poprawne) {
+    const idPow = w.terytGminy.slice(0, 4);
+    powiaty.set(idPow, { nazwa: w.powiat, woj: w.terytGminy.slice(0, 2) });
+    gminy.set(w.terytGminy, { nazwa: w.gmina, powiat: idPow, strefa: w.strefa });
+  }
+  for (const w of jednoznaczne) kody.push({ kod: w.kod, gminaId: w.terytGminy });
+  bledy.sort((a, b) => a.wiersz - b.wiersz);
+  return { bledy, powiaty, gminy, kody, konflikty };
+}
+
+/**
+ * Import słownika kodów (upsert). Województwo sprawdzane z kodem TERYT – niezgodność = błąd wiersza.
+ * Kod z różnymi TERYT w pliku = konflikt: nie jest mapowany, a wcześniejsze mapowanie tego kodu jest usuwane.
+ */
+export async function importujKody(wiersze: WierszKodu[], bledyParsowania: BladWiersza[] = []): Promise<WynikImportuKodow> {
+  const { bledy, powiaty, gminy, kody, konflikty } = await przygotujImport(wiersze, bledyParsowania);
+  const usunieto = await db().$transaction(async (tx) => {
     for (const [id, p] of powiaty) await tx.powiat.upsert({ where: { id }, update: { nazwa: p.nazwa }, create: { id, nazwa: p.nazwa, wojewodztwoId: p.woj } });
     for (const [id, g] of gminy) {
       // Strefa tylko gdy podana w pliku – pusta wartość nie kasuje wcześniej wpisanej.
       await tx.gmina.upsert({ where: { id }, update: { nazwa: g.nazwa, powiatId: g.powiat, ...(g.strefa != null ? { strefaKlimatyczna: g.strefa } : {}) }, create: { id, nazwa: g.nazwa, powiatId: g.powiat, strefaKlimatyczna: g.strefa } });
     }
     for (const k of kody) await tx.kodPocztowy.upsert({ where: { kod: k.kod }, update: { gminaId: k.gminaId }, create: k });
+    return konflikty.length ? (await tx.kodPocztowy.deleteMany({ where: { kod: { in: konflikty.map((k) => k.kod) } } })).count : 0;
   }, { timeout: 600_000 });
-  return { zapisano: kody.length, gminy: gminy.size, powiaty: powiaty.size, bledy };
+  return { zapisano: kody.length, gminy: gminy.size, powiaty: powiaty.size, bledy, konflikty, usunietoKonfliktowych: usunieto };
 }
 
 export async function statystykiRegionow() {

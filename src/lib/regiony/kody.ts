@@ -11,7 +11,8 @@
 
 export interface Lokalizacja { kod: string; wojewodztwo: string; powiat: string; gmina: string; strefa: number | null; demo: boolean }
 
-export interface WierszKodu { kod: string; terytGminy: string; gmina: string; powiat: string; wojewodztwo: string; strefa: number | null }
+/** linia – numer linii w pliku (1 = nagłówek), do komunikatów błędów. */
+export interface WierszKodu { kod: string; terytGminy: string; gmina: string; powiat: string; wojewodztwo: string; strefa: number | null; linia?: number }
 export interface BladWiersza { wiersz: number; blad: string }
 
 export const normalizujKod = (kod: string): string | null => {
@@ -24,15 +25,15 @@ export const normalizujKod = (kod: string): string | null => {
 const NAGLOWEK = ["kod_pocztowy", "teryt_gminy", "gmina", "powiat", "wojewodztwo"];
 
 export function parsujPlikKodow(tekst: string): { wiersze: WierszKodu[]; bledy: BladWiersza[] } {
-  const linie = tekst.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  // Numery linii liczone z pustymi liniami włącznie – takie, jakie pokazuje edytor.
+  const linie = tekst.replace(/^\uFEFF/, "").split(/\r?\n/).map((tresc, i) => ({ tresc, nr: i + 1 })).filter((l) => l.tresc.trim() !== "");
   const wiersze: WierszKodu[] = [];
   const bledy: BladWiersza[] = [];
   if (linie.length === 0) return { wiersze, bledy: [{ wiersz: 0, blad: "Pusty plik." }] };
-  const sep = linie[0].includes(";") ? ";" : ",";
-  const nagl = linie[0].split(sep).map((s) => s.trim().toLowerCase());
-  if (NAGLOWEK.some((n, i) => nagl[i] !== n)) return { wiersze, bledy: [{ wiersz: 1, blad: `Nagłówek musi zaczynać się od: ${NAGLOWEK.join(sep)}` }] };
-  for (const [i, linia] of linie.slice(1).entries()) {
-    const nr = i + 2;
+  const sep = linie[0].tresc.includes(";") ? ";" : ",";
+  const nagl = linie[0].tresc.split(sep).map((s) => s.trim().toLowerCase());
+  if (NAGLOWEK.some((n, i) => nagl[i] !== n)) return { wiersze, bledy: [{ wiersz: linie[0].nr, blad: `Nagłówek musi zaczynać się od: ${NAGLOWEK.join(sep)}` }] };
+  for (const { tresc: linia, nr } of linie.slice(1)) {
     const [kodS, teryt, gmina, powiat, woj, strefaS] = linia.split(sep).map((s) => (s ?? "").trim());
     const kod = normalizujKod(kodS ?? "");
     if (!kod) { bledy.push({ wiersz: nr, blad: `Niepoprawny kod pocztowy: „${kodS ?? ""}”.` }); continue; }
@@ -44,7 +45,27 @@ export function parsujPlikKodow(tekst: string): { wiersze: WierszKodu[]; bledy: 
       if (!Number.isInteger(n) || n < 1 || n > 5) { bledy.push({ wiersz: nr, blad: `Strefa klimatyczna poza zakresem I–V: „${strefaS}”.` }); continue; }
       strefa = n;
     }
-    wiersze.push({ kod, terytGminy: teryt!, gmina, powiat, wojewodztwo: woj.toLowerCase(), strefa });
+    wiersze.push({ kod, terytGminy: teryt!, gmina, powiat, wojewodztwo: woj.toLowerCase(), strefa, linia: nr });
   }
   return { wiersze, bledy };
+}
+
+/** Kod pocztowy wskazany w pliku dla różnych gmin (TERYT) – nie zgadujemy, który jest właściwy. */
+export interface KonfliktKodu { kod: string; teryty: string[]; linie: number[] }
+
+/**
+ * Konflikty w pliku: ten sam kod z różnymi TERYT gminy (kod obejmujący kilka gmin). Takiego kodu nie mapujemy –
+ * lokalizacja = null, zapytanie trafia do kolejki ręcznej. Powtórzenia z tym samym TERYT nie są konfliktem.
+ */
+export function konfliktyKodow(wiersze: WierszKodu[]): { jednoznaczne: WierszKodu[]; konflikty: KonfliktKodu[] } {
+  const wg = new Map<string, WierszKodu[]>();
+  for (const w of wiersze) wg.set(w.kod, [...(wg.get(w.kod) ?? []), w]);
+  const jednoznaczne: WierszKodu[] = [];
+  const konflikty: KonfliktKodu[] = [];
+  for (const [kod, lista] of wg) {
+    const teryty = [...new Set(lista.map((w) => w.terytGminy))];
+    if (teryty.length > 1) konflikty.push({ kod, teryty: teryty.sort(), linie: lista.map((w) => w.linia ?? 0) });
+    else jednoznaczne.push(lista[lista.length - 1]);
+  }
+  return { jednoznaczne, konflikty };
 }

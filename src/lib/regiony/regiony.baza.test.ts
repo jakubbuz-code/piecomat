@@ -39,4 +39,17 @@ describe.runIf(wlaczone)("regiony – kody pocztowe w bazie", async () => {
     await importujKody(wiersze);
     expect((await lokalizacja(KOD))?.strefa).toBe(3);
   });
+
+  it("kod z różnymi TERYT w pliku – konflikt: nie mapujemy, wcześniejsze mapowanie usunięte (kolejka ręczna)", async () => {
+    const { wiersze, bledy } = parsujPlikKodow(`kod_pocztowy;teryt_gminy;gmina;powiat;wojewodztwo\n${KOD};${TERYT};Testowo;testowy;małopolskie\n${KOD};1299982;Inna;testowy;małopolskie\n`);
+    const { podgladImportuKodow } = await import("./serwer");
+    const p = await podgladImportuKodow(wiersze, bledy);
+    expect(p.konflikty).toEqual([{ kod: KOD, teryty: [TERYT, "1299982"], linie: [2, 3] }]);
+    expect(p.istniejaceKonfliktowe).toBe(1);
+    expect(await db().kodPocztowy.count({ where: { kod: KOD } })).toBe(1); // podgląd niczego nie zapisuje
+    const w = await importujKody(wiersze, bledy);
+    expect(w.zapisano).toBe(0);
+    expect(w.usunietoKonfliktowych).toBe(1);
+    expect(await db().kodPocztowy.count({ where: { kod: KOD } })).toBe(0);
+  });
 });

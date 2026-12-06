@@ -5,7 +5,7 @@
 export const marka = {
   nazwa: "Piecomat",
   nazwaMala: "piecomat",
-  czescPierwsza: "Pieco",
+  czescPierwsza: "pieco",
   czescDruga: "mat",
   domena: "piecomat.pl",
   haslo: "Dobierz. Policz. Ogrzej.",

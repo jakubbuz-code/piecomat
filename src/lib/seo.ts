@@ -24,7 +24,7 @@ export const sciezkiPrywatne = [
   "/zdjecia",
 ];
 
-export const logoSerwisu = `${adresSerwisu}/logo/logo-ciemne.svg`;
+export const logoSerwisu = `${adresSerwisu}/logo/logo-jasne.png`;
 
 /** Organizacja: wyłącznie nazwa, adres strony i logo – bez adresu, telefonu i ocen. */
 export function organizacjaJsonLd() {

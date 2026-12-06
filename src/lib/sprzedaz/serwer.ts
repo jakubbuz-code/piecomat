@@ -13,6 +13,7 @@ import { linkStrefy } from "@/lib/strefa/link";
 import { kanalZdarzenCrmMock } from "@/lib/leady/kanaly";
 import { dataGodzina } from "@/lib/format";
 import { dzienWarszawa } from "@/lib/strefaCzasowa";
+import { nazwaSrodowiska, wyslijAlert } from "@/lib/system/serwer";
 import { BladSprzedazy, OPCJE_TX, anulujPlatnoscKlienta, saldoZamowienia, zaksiegujWplate, zaksiegujZwrot } from "./ksiega";
 import { dostarczZdarzeniaCrm, zapiszZdarzenieCrm } from "./crm";
 import { operatorPlatnosciKlienta, type ZdarzenieOperatora } from "./operator";
@@ -199,7 +200,38 @@ export async function rozpocznijPlatnosc(zapytanieId: string, o: { rodzaj: Rodza
 
 // ───────── Powiadomienia operatora ─────────
 
-export type WynikPowiadomienia = { ok: true; nowy: boolean } | { ok: false; kod: "NIE_ZNALEZIONO" | "ODRZUCONE"; blad: string };
+export type WynikPowiadomienia =
+  | { ok: true; nowy: boolean; doWyjasnienia?: boolean }
+  | { ok: false; kod: "NIE_ZNALEZIONO" | "ODRZUCONE"; blad: string };
+
+/**
+ * Operator potwierdził wpłatę płatności już anulowanej (np. instalator zmienił konfigurację, gdy klient płacił).
+ * Pieniądze są u operatora – nie odrzucamy powiadomienia (200), tylko zapisujemy wpłatę „do wyjaśnienia / do zwrotu”
+ * poza księgą zamówienia i wysyłamy alert do nadzoru. Idempotentne (jedna wpłata do wyjaśnienia na płatność).
+ */
+async function zapiszWplateDoWyjasnienia(zd: ZdarzenieOperatora, kto: string, powod: string): Promise<boolean> {
+  const p = await db().platnoscKlienta.findUnique({ where: { id: zd.platnoscId }, include: { zamowienie: { select: { id: true, numer: true, demo: true } } } });
+  if (!p) return false;
+  const nowy = await db().$transaction(async (tx) => {
+    const byl = await tx.wplataDoWyjasnienia.findUnique({ where: { platnoscId: p.id } });
+    if (byl) return false;
+    const w = await tx.wplataDoWyjasnienia.create({
+      data: { platnoscId: p.id, zamowienieId: p.zamowienieId, kwotaGrosze: zd.kwotaGrosze, zewnetrzneId: zd.zewnetrzneId ?? null, zdarzenieId: zd.id, powod, kto, demo: p.testowa || p.zamowienie.demo },
+    });
+    await tx.logAudytu.create({ data: { akcja: "zamowienieKlienta.wplata.doWyjasnienia", obiekt: "ZamowienieKlienta", obiektId: p.zamowienieId, zmiany: { kto, platnoscId: p.id, kwotaGrosze: zd.kwotaGrosze, zdarzenie: zd.id, wplataId: w.id, powod } } });
+    return true;
+  }, OPCJE_TX).catch((e) => {
+    if ((e as { code?: string }).code === "P2002") return false;
+    throw e;
+  });
+  if (nowy) {
+    await poZapisie(() => wyslijAlert(
+      `[Piecomat ${nazwaSrodowiska()}] Wpłata do wyjaśnienia / do zwrotu – zamówienie ${p.zamowienie.numer}`,
+      `Operator potwierdził wpłatę ${zlote(zd.kwotaGrosze)} dla płatności, która była już anulowana (${powod}). Wpłata NIE została zaksięgowana na zamówieniu ${p.zamowienie.numer}. Sprawdź w panelu „Sprzedaż” i zdecyduj: zwrot klientowi albo wyjaśnienie.${p.testowa ? " (płatność testowa – atrapa operatora)" : ""}`,
+    ));
+  }
+  return nowy;
+}
 
 /** Obsługa powiadomienia operatora (webhook albo atrapa). Idempotentna: powtórzenie nie dubluje wpłaty. */
 export async function przyjmijPowiadomienie(zd: ZdarzenieOperatora, kto: string): Promise<WynikPowiadomienia> {
@@ -228,6 +260,10 @@ export async function przyjmijPowiadomienie(zd: ZdarzenieOperatora, kto: string)
     }
     return { ok: true, nowy: w.nowy };
   } catch (e) {
+    if (e instanceof BladSprzedazy && e.kod === "ANULOWANA" && zd.typ === "platnosc.oplacona") {
+      const nowy = await zapiszWplateDoWyjasnienia(zd, kto, e.message);
+      return { ok: true, nowy, doWyjasnienia: true };
+    }
     if (e instanceof BladSprzedazy) {
       await db().logAudytu.create({ data: { akcja: "zamowienieKlienta.wplata.odrzucona", obiekt: "PlatnoscKlienta", obiektId: zd.platnoscId, zmiany: { kto, kod: e.kod, blad: e.message, kwotaGrosze: zd.kwotaGrosze } } });
       return { ok: false, kod: e.kod === "NIE_ZNALEZIONO" ? "NIE_ZNALEZIONO" : "ODRZUCONE", blad: e.message };
@@ -242,6 +278,7 @@ export async function zaplacTestowo(zapytanieId: string, platnoscId: string): Pr
   const p = await db().platnoscKlienta.findUnique({ where: { id: platnoscId }, include: { zamowienie: { select: { zapytanieId: true } } } });
   if (!p || p.zamowienie.zapytanieId !== zapytanieId) return { ok: false, blad: "Nie znaleziono płatności." };
   const w = await przyjmijPowiadomienie({ id: `atrapa-${p.id}`, typ: "platnosc.oplacona", platnoscId: p.id, kwotaGrosze: p.kwotaGrosze, zewnetrzneId: p.zewnetrzneId }, "operator:atrapa");
+  if (w.ok && w.doWyjasnienia) return { ok: false, blad: "Ta płatność została anulowana – wpłata trafiła do wyjaśnienia, Piecomat zwróci pieniądze. Odśwież stronę i rozpocznij płatność ponownie." };
   return w.ok ? { ok: true } : { ok: false, blad: w.blad };
 }
 
@@ -328,6 +365,16 @@ export async function zwrotPanel(id: string, o: { kwotaGrosze: number; uzasadnie
     if (e instanceof BladSprzedazy) return { ok: false, blad: e.message };
     throw e;
   }
+}
+
+/** Nadzór zamyka wpłatę do wyjaśnienia: zwrócona klientowi albo wyjaśniona (np. zaksięgowana ręcznie po kontakcie). */
+export async function rozpatrzWplateDoWyjasnienia(id: string, na: "ZWROCONA" | "WYJASNIONA", s: Sesja): Promise<Wynik> {
+  const n = await db().$transaction(async (tx) => {
+    const r = await tx.wplataDoWyjasnienia.updateMany({ where: { id, status: "DO_WYJASNIENIA" }, data: { status: na, rozpatrzono: new Date(), rozpatrzyl: s.email } });
+    if (r.count) await tx.logAudytu.create({ data: { akcja: "zamowienieKlienta.wplata.doWyjasnienia.rozpatrzona", obiekt: "WplataDoWyjasnienia", obiektId: id, uzytkownikId: s.uid, zmiany: { kto: s.email, po: na } } });
+    return r.count;
+  });
+  return n ? { ok: true } : { ok: false, blad: "Wpłata została już rozpatrzona." };
 }
 
 /** Zamówienie towaru w hurtowni z dostawą na adres klienta; wysyłka e-mailem (skrzynka nadawcza – atrapa dostawcy). */

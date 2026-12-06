@@ -66,6 +66,7 @@ describe.runIf(wlaczone)("sprzedaż zestawów – przepływ na bazie", async () 
       await tx.wpisSprzedazy.deleteMany({ where: { zamowienieId: { in: zamIds } } });
       await tx.$executeRawUnsafe(`ALTER TABLE "WpisSprzedazy" ENABLE TRIGGER "WpisSprzedazy_niezmienialny"`);
     });
+    await db().wplataDoWyjasnienia.deleteMany({ where: { zamowienieId: { in: zamIds } } });
     await db().platnoscKlienta.deleteMany({ where: { zamowienieId: { in: zamIds } } });
     await db().zamowienieHurtowni.deleteMany({ where: { id: { in: zh.map((x) => x.id) } } });
     await db().zamowienieKlienta.deleteMany({ where: { id: { in: zamIds } } });
@@ -152,6 +153,33 @@ describe.runIf(wlaczone)("sprzedaż zestawów – przepływ na bazie", async () 
     // Nieznana płatność → 404.
     const obca = podpisanePowiadomienie(SEKRET, { ...zd, platnoscId: "nie-ma-takiej" });
     expect((await wyslij(obca.body, obca.podpis)).status).toBe(404);
+    // Limit w bajtach (UTF-8), nie znakach: 9000 × „ż” = 9000 znaków, ale 18 000 B > 16 384 B.
+    expect((await wyslij(JSON.stringify({ x: "ż".repeat(9000) }), dobry.podpis)).status).toBe(413);
+    // Deklarowana długość ponad limit – odrzucenie bez czytania treści.
+    const duzy = await webhook.POST(new Request("http://x/api/platnosci/webhook", { method: "POST", body: dobry.body, headers: { "x-piecomat-signature": dobry.podpis, "content-length": "999999" } }));
+    expect(duzy.status).toBe(413);
+  });
+
+  it("webhook: wpłata dla anulowanej płatności – 200 z flagą, zapis do wyjaśnienia, bez księgowania", async () => {
+    const z = await noweZapytanie();
+    const w = await start(z.id, "CALOSC");
+    const pid = platnoscZAdresu(w.ok ? w.adres : "");
+    expect((await sprzedaz.anulujPlatnoscZeStrefy(z.id, pid)).ok).toBe(true);
+    const zd = { id: `wh-anul-${pid}`, typ: "platnosc.oplacona" as const, platnoscId: pid, kwotaGrosze: KWOTA, zewnetrzneId: `op-anul-${pid}` };
+    const p = podpisanePowiadomienie(SEKRET, zd);
+    const wyslij = () => webhook.POST(new Request("http://x/api/platnosci/webhook", { method: "POST", body: p.body, headers: { "x-piecomat-signature": p.podpis } }));
+    const r1 = await wyslij();
+    expect(r1.status).toBe(200);
+    expect(await r1.json()).toEqual({ ok: true, nowe: true, doWyjasnienia: true });
+    const r2 = await wyslij();
+    expect(await r2.json()).toEqual({ ok: true, nowe: false, doWyjasnienia: true });
+    const zam = await db().zamowienieKlienta.findUniqueOrThrow({ where: { zapytanieId: z.id } });
+    expect(await saldoZamowienia(db(), zam.id)).toBe(0);
+    const dw = await db().wplataDoWyjasnienia.findMany({ where: { platnoscId: pid } });
+    expect(dw).toHaveLength(1);
+    expect(dw[0]).toMatchObject({ status: "DO_WYJASNIENIA", kwotaGrosze: KWOTA, zamowienieId: zam.id });
+    expect((await sprzedaz.rozpatrzWplateDoWyjasnienia(dw[0].id, "ZWROCONA", sesja)).ok).toBe(true);
+    expect((await sprzedaz.rozpatrzWplateDoWyjasnienia(dw[0].id, "WYJASNIONA", sesja)).ok).toBe(false);
   });
 
   it("zaliczka (parametr z panelu) i dopłata; konfiguracji nie można zmienić po wpłacie", async () => {
@@ -185,7 +213,9 @@ describe.runIf(wlaczone)("sprzedaż zestawów – przepływ na bazie", async () 
     expect((await db().platnoscKlienta.findUniqueOrThrow({ where: { id: pid } })).status).toBe("ANULOWANA");
     expect((await db().zamowienieKlienta.findUniqueOrThrow({ where: { zapytanieId: z.id } })).status).toBe("ANULOWANE");
     const r = await sprzedaz.przyjmijPowiadomienie({ id: "x", typ: "platnosc.oplacona", platnoscId: pid, kwotaGrosze: KWOTA, zewnetrzneId: null }, "operator:test");
-    expect(r.ok).toBe(false);
+    // Wpłata dla anulowanej płatności nie jest księgowana – trafia do wyjaśnienia / zwrotu.
+    expect(r).toMatchObject({ ok: true, doWyjasnienia: true });
+    expect(await saldoZamowienia(db(), (await db().zamowienieKlienta.findUniqueOrThrow({ where: { zapytanieId: z.id } })).id)).toBe(0);
     // Historia zmian konfiguracji: kto, co (BOM przed i po).
     const log = await db().logAudytu.findFirst({ where: { akcja: "zapytanie.konfiguracja", obiektId: z.id }, orderBy: { kiedy: "desc" } });
     expect((log?.zmiany as { uwagi: string }).uwagi).toMatch(/Kocioł testowy: 2 → 1/);

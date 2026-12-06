@@ -6,7 +6,7 @@ import { wymagajRoli } from "@/lib/sesja";
 import { naGrosze } from "@/lib/portfel/ustawienia";
 import type { StanCennika } from "@/components/panel/cenniki/FormularzStawek";
 import { ETYKIETY_ZAMOWIENIA_KLIENTA, type StatusZamowieniaKlienta } from "@/lib/sprzedaz/reguly";
-import { dodajWersjeRegulaminu, zamowWHurtowni, zapiszUstawieniaSprzedazy, zmienStatusPanel, zwrotPanel } from "@/lib/sprzedaz/serwer";
+import { dodajWersjeRegulaminu, rozpatrzWplateDoWyjasnienia, zamowWHurtowni, zapiszUstawieniaSprzedazy, zmienStatusPanel, zwrotPanel } from "@/lib/sprzedaz/serwer";
 
 const t = (f: FormData, k: string) => { const v = f.get(k); return typeof v === "string" ? v : ""; };
 
@@ -56,4 +56,13 @@ export async function akcjaRegulamin(_: StanCennika, f: FormData): Promise<StanC
   const w = await dodajWersjeRegulaminu(t(f, "tresc"), t(f, "szkic") === "tak", s);
   revalidatePath("/panel/sprzedaz/ustawienia");
   return w.ok ? { ok: `Zapisano wersję ${w.wersja} regulaminu sprzedaży.` } : { blad: w.blad };
+}
+
+/** Wpłata do wyjaśnienia (wpłata dla anulowanej płatności): zwrócona albo wyjaśniona. */
+export async function akcjaWplataDoWyjasnienia(f: FormData): Promise<void> {
+  const s = await nadzor();
+  const na = t(f, "na");
+  if (na !== "ZWROCONA" && na !== "WYJASNIONA") return;
+  await rozpatrzWplateDoWyjasnienia(t(f, "id"), na, s);
+  revalidatePath("/panel/sprzedaz");
 }

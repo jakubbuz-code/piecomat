@@ -1496,6 +1496,7 @@ model ZamowienieKlienta {
   wpisy                  WpisSprzedazy[]
   zamowieniaHurtowni     ZamowienieHurtowni[]
   zdarzeniaCrm           ZdarzenieCrm[]
+  wplatyDoWyjasnienia    WplataDoWyjasnienia[]
 
   @@index([status, utworzono])
 }
@@ -1536,6 +1537,36 @@ model PlatnoscKlienta {
   oplacono     DateTime?
 
   @@index([zamowienieId, utworzono])
+}
+
+enum StatusWplatyDoWyjasnienia {
+  DO_WYJASNIENIA
+  ZWROCONA
+  WYJASNIONA
+}
+
+/**
+ * Wpłata, którą operator potwierdził dla płatności już anulowanej (np. zmiana konfiguracji w trakcie płacenia).
+ * Nie wchodzi do księgi ani salda zamówienia – nadzór dostaje alert i decyduje: zwrot klientowi albo wyjaśnienie.
+ * Jedna na płatność (powtórzone powiadomienie nie dubluje).
+ */
+model WplataDoWyjasnienia {
+  id           String                    @id @default(cuid())
+  platnoscId   String                    @unique
+  zamowienieId String
+  zamowienie   ZamowienieKlienta         @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  kwotaGrosze  Int
+  zewnetrzneId String?
+  zdarzenieId  String?
+  status       StatusWplatyDoWyjasnienia @default(DO_WYJASNIENIA)
+  powod        String
+  kto          String
+  demo         Boolean                   @default(false)
+  utworzono    DateTime                  @default(now())
+  rozpatrzono  DateTime?
+  rozpatrzyl   String?
+
+  @@index([status, utworzono])
 }
 
 /**

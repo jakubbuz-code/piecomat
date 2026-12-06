@@ -5,7 +5,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { parsujMdx, type Blok } from "./mdx";
+import { hrefWewnetrzny, parsujMdx, type Blok } from "./mdx";
 
 export interface Poradnik {
   slug: string;
@@ -32,7 +32,7 @@ const WYMAGANE = ["tytul", "opis", "metaOpis", "status", "aktualizacja", "ctaTek
 export function poradnikZPliku(slug: string, zrodlo: string): Poradnik {
   const { meta, bloki } = parsujMdx(zrodlo);
   for (const k of WYMAGANE) if (!meta[k]) throw new Error(`Poradnik ${slug}: brak pola „${k}” w nagłówku.`);
-  if (!meta.ctaHref.startsWith("/")) throw new Error(`Poradnik ${slug}: ctaHref musi być ścieżką wewnętrzną.`);
+  if (!hrefWewnetrzny(meta.ctaHref)) throw new Error(`Poradnik ${slug}: ctaHref musi być ścieżką wewnętrzną.`);
   return {
     slug, tytul: meta.tytul, opis: meta.opis, metaOpis: meta.metaOpis, status: meta.status, aktualizacja: meta.aktualizacja,
     bloki, cta: { tekst: meta.ctaTekst, href: meta.ctaHref }, pdf: meta.pdf === "tak", zrodlo,

@@ -22,8 +22,12 @@ export interface DokumentMdx { meta: Record<string, string>; bloki: Blok[] }
 export const KOMPONENTY_MDX = ["WejscieDoDoboru", "Uwaga"] as const;
 
 /** Linki: wewnętrzne ścieżki (bez „//”) albo https. */
+/** Ścieżka wewnętrzna: zaczyna się od „/”, bez „//” i „/\” na początku (adres protokołowo-względny), bez spacji i „\”. */
+export const WEWNETRZNY_HREF = /^\/(?![\/\\])[^\s\\]*$/;
+export const hrefWewnetrzny = (h: string) => WEWNETRZNY_HREF.test(h);
+
 export function bezpiecznyHref(h: string): boolean {
-  return (/^\/(?!\/)/.test(h) && !/\s/.test(h)) || /^https:\/\/[^\s]+$/.test(h);
+  return hrefWewnetrzny(h) || /^https:\/\/[^\s\\]+$/.test(h);
 }
 
 export function parsujInline(s: string): Inline[] {
@@ -84,7 +88,7 @@ export function parsujMdx(zrodlo: string): DokumentMdx {
     if (w) {
       zamknij();
       const a = atrybuty(w[1]);
-      if (!a.tekst || !a.href || !a.href.startsWith("/") || !bezpiecznyHref(a.href)) throw new Error("WejscieDoDoboru wymaga atrybutów tekst i href (ścieżka wewnętrzna).");
+      if (!a.tekst || !a.href || !hrefWewnetrzny(a.href)) throw new Error("WejscieDoDoboru wymaga atrybutów tekst i href (ścieżka wewnętrzna).");
       bloki.push({ typ: "wejscie", tekst: a.tekst, href: a.href });
       continue;
     }

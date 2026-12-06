@@ -22,6 +22,11 @@ describe("podzbiór MDX poradników", () => {
     expect(() => parsujMdx('<WejscieDoDoboru tekst="x" href="https://obcy.pl" />')).toThrow();
     expect(() => parsujMdx("# H1")).toThrow();
     expect(bezpiecznyHref("//obcy.pl")).toBe(false);
+    // Przeglądarki traktują „/\\” jak „//” – adres protokołowo-względny do obcej domeny.
+    expect(bezpiecznyHref("/\\obcy.pl")).toBe(false);
+    expect(bezpiecznyHref("/a\\b")).toBe(false);
+    expect(bezpiecznyHref("/dobor?kat=pompa")).toBe(true);
+    expect(() => parsujMdx('<WejscieDoDoboru tekst="x" href="/\\obcy.pl" />')).toThrow(/ścieżka wewnętrzna/);
     expect(bezpiecznyHref("https://www.gov.pl/x")).toBe(true);
   });
 

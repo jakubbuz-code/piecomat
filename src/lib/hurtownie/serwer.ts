@@ -161,21 +161,47 @@ export const naWierszMarzy = (r: { zakres: WierszMarzy["zakres"]; kategoriaId: s
   zakres: r.zakres, kategoriaId: r.kategoriaId, producentId: r.producentId, produktId: r.produktId, marzaProc: dec(r.marzaProc), obowiazujeOd: r.obowiazujeOd, utworzono: r.utworzono,
 });
 
-/** Cena sprzedaży produktu według sekcji 6 (hurtownia + marża + VAT → cena z panelu → wycena po kontakcie). */
-export async function cenaProduktu(produktId: string): Promise<CenaSprzedazy | null> {
-  const p = await db().produkt.findUnique({ where: { id: produktId }, include: { kategoria: { select: { rodzicId: true } }, ceny: { include: { hurtownia: { select: { aktywna: true } } } } } });
-  if (!p) return null;
-  const [reguly, vat] = await Promise.all([
-    db().regulaMarzy.findMany({ where: { OR: [{ zakres: "GLOBALNA" }, { produktId: p.id }, { producentId: p.producentId }, { kategoriaId: { in: [p.kategoriaId, p.kategoria.rodzicId].filter((x): x is string => !!x) } }] } }),
-    stawkaVat(),
-  ]);
+type ProduktZCenami = Prisma.ProduktGetPayload<{ include: { kategoria: { select: { rodzicId: true } }; ceny: { include: { hurtownia: { select: { aktywna: true } } } } } }>;
+const ZAKRES_CEN = { kategoria: { select: { rodzicId: true } }, ceny: { include: { hurtownia: { select: { aktywna: true } } } } } as const;
+
+function policz(p: ProduktZCenami, reguly: WierszMarzy[], vat: number | null): CenaSprzedazy {
   return cenaSprzedazy({
     ceny: p.ceny.map((c) => ({
       zakupNetto: dec(c.zakupNetto), sprzedazBrutto: dec(c.sprzedazBrutto), zrodlo: c.zrodlo, hurtowniaId: c.hurtowniaId, obowiazujeOd: c.obowiazujeOd,
       utworzono: c.utworzono, hurtowniaAktywna: c.hurtownia ? c.hurtownia.aktywna : undefined, demo: c.demo,
     })),
-    reguly: reguly.map(naWierszMarzy),
+    reguly,
     produkt: { id: p.id, kategoriaId: p.kategoriaId, kategoriaRodzicId: p.kategoria.rodzicId, producentId: p.producentId },
     vatProc: vat,
   });
+}
+
+/** Cena sprzedaży produktu według sekcji 6 (hurtownia + marża + VAT → cena z panelu → wycena po kontakcie). */
+export async function cenaProduktu(produktId: string): Promise<CenaSprzedazy | null> {
+  const p = await db().produkt.findUnique({ where: { id: produktId }, include: ZAKRES_CEN });
+  if (!p) return null;
+  const [reguly, vat] = await Promise.all([
+    db().regulaMarzy.findMany({ where: { OR: [{ zakres: "GLOBALNA" }, { produktId: p.id }, { producentId: p.producentId }, { kategoriaId: { in: [p.kategoriaId, p.kategoria.rodzicId].filter((x): x is string => !!x) } }] } }),
+    stawkaVat(),
+  ]);
+  return policz(p, reguly.map(naWierszMarzy), vat);
+}
+
+/** Cena produktu z bazy po slugu (z oznaczeniem demo produktu). Produktu nie ma w bazie → brak wpisu w mapie. */
+export interface CenaPoSlugu { produktId: string; cena: CenaSprzedazy; vatProc: number | null; demo: boolean }
+
+/** Ceny wielu produktów naraz (strona publiczna, zamówienia): jedno zapytanie o produkty, jedno o reguły marży. */
+export async function cenyProduktowPoSlugach(slugi: string[]): Promise<Map<string, CenaPoSlugu>> {
+  const unikalne = [...new Set(slugi.filter(Boolean))];
+  if (!unikalne.length) return new Map();
+  const [produkty, reguly, vat] = await Promise.all([
+    db().produkt.findMany({ where: { slug: { in: unikalne } }, include: ZAKRES_CEN }),
+    db().regulaMarzy.findMany(),
+    stawkaVat(),
+  ]);
+  const wiersze = reguly.map(naWierszMarzy);
+  return new Map(produkty.map((p) => {
+    const cena = policz(p, wiersze, vat);
+    return [p.slug, { produktId: p.id, cena, vatProc: vat, demo: p.demo || cena.demo }];
+  }));
 }

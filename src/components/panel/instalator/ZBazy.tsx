@@ -9,6 +9,8 @@ import type { StatusZapytania } from "@/generated/prisma/enums";
 import { ETYKIETY_KONFIGURACJI, ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeOplacic, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
 import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic, plikiKlientaWidoczne } from "@/lib/pliki/dostep";
 import { KontaktCentralka } from "./Centralka";
+import { ETYKIETY_ZAMOWIENIA_KLIENTA, type WpisHistorii } from "@/lib/sprzedaz/reguly";
+import { schematPozycjiBom } from "@/lib/hurtownie/zamowienia";
 import { ObslugaPoPrzyjeciu } from "./ObslugaPoPrzyjeciu";
 import { OcenaPliku, PrzyjmijOdrzuc, WeryfikacjaKonfiguracji, ZmianaStatusu, ZglosNiepoprawne } from "./FormularzeZapytania";
 
@@ -16,6 +18,9 @@ const POWODY_ODRZUCENIA = ["Poza obszarem działania", "Brak mocy przerobowych",
 
 const odznaka = (s: StatusZapytania) =>
   s === "WYGRANA" || s === "PRZYJETE" || s === "MONTAZ_ZAKONCZONY" ? "ok" : s === "PRZEGRANA" || s === "ODRZUCONE" || s === "WYGASLE" ? "blad" : s === "PRZYDZIELONE" ? "weryfikacja" : "neutralna";
+
+/** Pozycje BOM do formularza poprawki (niepoprawne wpisy pomijane w podglądzie). */
+const pozycjeBom = (bom: unknown) => (Array.isArray(bom) ? bom : []).map((b) => schematPozycjiBom.safeParse(b)).map((r) => (r.success ? { nazwa: r.data.nazwa, ilosc: r.data.ilosc, jednostka: r.data.jednostka, rodzaj: r.data.rodzaj } : null));
 
 const czytelnie = (v: unknown) => (v == null || v === "" ? "brak danych" : v === "nie_wiem" ? "nie wiem" : String(v).replaceAll("_", " "));
 
@@ -52,7 +57,7 @@ export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
 const STATUS_ZGLOSZENIA = { OCZEKUJE: ["czeka na decyzję nadzoru", "weryfikacja"], UZNANE: ["uznane", "ok"], ODRZUCONE: ["nieuznane", "blad"] } as const;
 
 export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: string; numer: string }) {
-  const z = await db().zapytanie.findUnique({ where: { numer }, include: { zgloszenie: true, przydzialy: { where: { instalatorId } }, pliki: { where: { usunieto: null, status: { not: "CZERWONY" } }, orderBy: { utworzono: "asc" } } } });
+  const z = await db().zapytanie.findUnique({ where: { numer }, include: { zgloszenie: true, zamowienieKlienta: { select: { numer: true, status: true, historia: true } }, przydzialy: { where: { instalatorId } }, pliki: { where: { usunieto: null, status: { not: "CZERWONY" } }, orderBy: { utworzono: "asc" } } } });
   if (!z) notFound();
   if (z.instalatorId !== instalatorId) {
     const wygasl = z.przydzialy.find((p) => p.wynik === "WYGASLY");
@@ -173,7 +178,17 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
               <p className="mb-1 text-sm"><Odznaka rodzaj={mozeOplacic(z.konfiguracjaStatus) ? "ok" : "weryfikacja"}>{ETYKIETY_KONFIGURACJI[z.konfiguracjaStatus]}</Odznaka></p>
               {z.konfiguracjaUwagi && <p className="mb-2 text-sm text-pomocniczy">{z.konfiguracjaUwagi}</p>}
               <p className="mb-3 text-xs text-pomocniczy">Dopiero zatwierdzona konfiguracja może zostać opłacona przez klienta.</p>
-              <WeryfikacjaKonfiguracji numer={z.numer} />
+              <WeryfikacjaKonfiguracji numer={z.numer} bom={pozycjeBom(z.bom)} zablokowana={!!z.zamowienieKlienta && !["OCZEKUJE_NA_PLATNOSC", "ANULOWANE"].includes(z.zamowienieKlienta.status)} />
+            </section>
+          )}
+          {kontakt && z.zamowienieKlienta && (
+            <section className="karta p-5">
+              <h2 className="mb-2 text-lg">Zamówienie klienta</h2>
+              <p className="text-sm">{z.zamowienieKlienta.numer}: <Odznaka rodzaj={["ZWROT", "REKLAMACJA", "ODSTAPIENIE", "ANULOWANE"].includes(z.zamowienieKlienta.status) ? "blad" : "ok"}>{ETYKIETY_ZAMOWIENIA_KLIENTA[z.zamowienieKlienta.status]}</Odznaka></p>
+              <ul className="mt-2 space-y-1 text-xs text-pomocniczy">
+                {((z.zamowienieKlienta.historia ?? []) as unknown as WpisHistorii[]).map((h, i) => <li key={i}>{dataGodzina(h.kiedy)} · {ETYKIETY_ZAMOWIENIA_KLIENTA[h.status] ?? h.status}</li>)}
+              </ul>
+              <p className="mt-2 text-xs text-pomocniczy">Towar wysyła hurtownia na adres klienta. Statusy aktualizuje Piecomat.</p>
             </section>
           )}
           {kontakt && (

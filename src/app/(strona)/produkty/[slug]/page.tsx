@@ -175,7 +175,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <div className="karta p-6">
             <p className="text-sm text-pomocniczy">Cena urządzenia</p>
-            <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? <>od {kwota(p.cenaBrutto)}*</> : kwota(null)}</p>
+            <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? <>od {kwota(p.cenaBrutto)}*</> : kwota(null)} {p.cenaBrutto != null && p.demo && <Demo />}</p>
             <p className="mt-1 text-xs text-pomocniczy">* Cena brutto urządzenia{p.demo ? " (pokazowa)" : ""}, bez montażu i osprzętu.</p>
             <div className="mt-4 border-t border-ramka pt-4 text-sm">
               {lok ? (

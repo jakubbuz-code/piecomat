@@ -461,8 +461,13 @@ model ZamowienieHurtowni {
   zmieniono   DateTime            @updatedAt
   demo        Boolean             @default(false)
   pozycje     PozycjaZamowienia[]
+  /// Etap 15: zamówienie klienta, którego towar zamawiamy (dostawa na adres klienta).
+  zamowienieKlientaId String?
+  zamowienieKlienta   ZamowienieKlienta?  @relation(fields: [zamowienieKlientaId], references: [id])
+  adresDostawy        Json? // { odbiorca, ulica, kodPocztowy, miejscowosc, telefon } – kopia z zamówienia klienta
 
   @@index([status, utworzono])
+  @@index([zamowienieKlientaId])
 }
 
 model PozycjaZamowienia {
@@ -731,6 +736,7 @@ model Zapytanie {
   przydzialy          PrzydzialZapytania[]
   pliki               Plik[]
   zamowienia          ZamowienieHurtowni[]
+  zamowienieKlienta   ZamowienieKlienta?
   konfiguracjaStatus  StatusKonfiguracji       @default(NIEZWERYFIKOWANA) // sekcja 11: weryfikacja przez instalatora przed płatnością
   konfiguracjaUwagi   String?
   pierwszyKontakt     DateTime? // 15j/15a: pierwsze połączenie instalatora z klientem przez centralkę
@@ -1429,4 +1435,159 @@ model AkceptacjaUmowy {
 
   @@unique([trescId, instalatorId])
   @@index([instalatorId])
+}
+
+// ───────── Etap 15: sprzedaż zestawów (sekcje 11 i 14) ─────────
+
+enum StatusZamowieniaKlienta {
+  OCZEKUJE_NA_PLATNOSC
+  ZALICZKA_OPLACONA
+  OPLACONE
+  ZAMOWIONE // zamówienie przekazane do hurtowni
+  WYSLANE // hurtownia wysłała towar do klienta
+  DOSTARCZONE
+  ODSTAPIENIE // konsument odstąpił od umowy (14 dni) – czeka na zwrot towaru i płatności
+  ZWROT
+  REKLAMACJA
+  ANULOWANE
+}
+
+enum RodzajPlatnosciKlienta {
+  ZALICZKA
+  CALOSC
+  DOPLATA
+}
+
+enum RodzajWpisuSprzedazy {
+  WPLATA
+  ZWROT
+}
+
+/**
+ * Zamówienie klienta na zatwierdzony zestaw (jedno na zapytanie; anulowane można przygotować ponownie).
+ * Kwoty w groszach (Int). Opłacona kwota = suma wpisów WpisSprzedazy (niezmienialnych).
+ */
+model ZamowienieKlienta {
+  id                     String                     @id @default(cuid())
+  numer                  String                     @unique
+  zapytanieId            String                     @unique
+  zapytanie              Zapytanie                  @relation(fields: [zapytanieId], references: [id], onDelete: Restrict)
+  status                 StatusZamowieniaKlienta    @default(OCZEKUJE_NA_PLATNOSC)
+  kwotaBruttoGrosze      Int
+  konsument              Boolean // prawo odstąpienia 14 dni
+  odbiorca               String?
+  ulica                  String?
+  kodPocztowy            String?
+  miejscowosc            String?
+  telefon                String?
+  email                  String?
+  regulaminWersja        Int
+  regulaminZaakceptowano DateTime
+  ip                     String?
+  dostarczono            DateTime?
+  odstapiono             DateTime?
+  historia               Json // { status, kto, kiedy, uwaga? }[]
+  demo                   Boolean                    @default(false)
+  utworzono              DateTime                   @default(now())
+  zmieniono              DateTime                   @updatedAt
+  pozycje                PozycjaZamowieniaKlienta[]
+  platnosci              PlatnoscKlienta[]
+  wpisy                  WpisSprzedazy[]
+  zamowieniaHurtowni     ZamowienieHurtowni[]
+  zdarzeniaCrm           ZdarzenieCrm[]
+
+  @@index([status, utworzono])
+}
+
+/**
+ * Pozycja zamówienia klienta: migawka cen z chwili przygotowania zamówienia (Decimal).
+ */
+model PozycjaZamowieniaKlienta {
+  id              String            @id @default(cuid())
+  zamowienieId    String
+  zamowienie      ZamowienieKlienta @relation(fields: [zamowienieId], references: [id], onDelete: Cascade)
+  produktId       String?
+  slug            String?
+  nazwa           String
+  ilosc           Decimal
+  jednostka       String
+  cenaBrutto      Decimal // jednostkowa cena sprzedaży brutto
+  cenaNetto       Decimal? // jednostkowa netto ze źródła ceny (null = liczona z VAT albo do weryfikacji)
+  vatProc         Decimal? // stawka VAT z konfiguracji w chwili zamówienia (null = do ustalenia)
+  cenaZakupuNetto Decimal? // null = do weryfikacji
+  zrodloCeny      String
+}
+
+/**
+ * Płatność klienta u operatora płatności (na start wyłącznie atrapa w trybie testowym).
+ */
+model PlatnoscKlienta {
+  id           String                 @id @default(cuid())
+  zamowienieId String
+  zamowienie   ZamowienieKlienta      @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  rodzaj       RodzajPlatnosciKlienta
+  kwotaGrosze  Int
+  status       StatusPlatnosci        @default(OCZEKUJE)
+  operator     String
+  testowa      Boolean                @default(true)
+  zewnetrzneId String?                @unique
+  utworzono    DateTime               @default(now())
+  oplacono     DateTime?
+
+  @@index([zamowienieId, utworzono])
+}
+
+/**
+ * Księga płatności klienta: każda wpłata i zwrot to nowy, niezmienialny wpis (trigger w bazie).
+ * kwotaGrosze: + wpłata, − zwrot. Saldo zamówienia = suma.
+ */
+model WpisSprzedazy {
+  id                String               @id @default(cuid())
+  zamowienieId      String
+  zamowienie        ZamowienieKlienta    @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  rodzaj            RodzajWpisuSprzedazy
+  kwotaGrosze       Int
+  kluczIdempotencji String               @unique
+  platnoscId        String?
+  opis              String?
+  kto               String
+  utworzono         DateTime             @default(now())
+  demo              Boolean              @default(false)
+
+  @@index([zamowienieId, utworzono])
+}
+
+/**
+ * Zdarzenia do CRM (outbox): zapis w transakcji zmiany, dostarczenie przez łącznik (mock) z ponawianiem.
+ */
+model ZdarzenieCrm {
+  id                String             @id @default(cuid())
+  rodzaj            String // np. zamowienie.status, zamowienie.platnosc
+  kanal             String // crm:mock
+  zamowienieId      String?
+  zamowienie        ZamowienieKlienta? @relation(fields: [zamowienieId], references: [id], onDelete: SetNull)
+  zapytanieId       String?
+  dane              Json
+  kluczIdempotencji String             @unique
+  status            StatusDostarczenia @default(W_KOLEJCE)
+  proby             Int                @default(0)
+  odpowiedz         String?
+  nastepnaProba     DateTime?
+  utworzono         DateTime           @default(now())
+  zmieniono         DateTime           @updatedAt
+
+  @@index([status, nastepnaProba])
+  @@index([zamowienieId])
+}
+
+/**
+ * Regulamin sprzedaży – wersjonowany (każda zmiana = nowa wersja). Szkic do uzupełnienia przez prawnika.
+ */
+model RegulaminSprzedazy {
+  id        String   @id @default(cuid())
+  wersja    Int      @unique
+  tresc     String
+  szkic     Boolean  @default(true)
+  utworzyl  String
+  utworzono DateTime @default(now())
 }

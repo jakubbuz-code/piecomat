@@ -10,6 +10,9 @@ import { cenaZapytania } from "@/lib/portfel/ustawienia";
 import { trybDemo } from "@/lib/portfel/tryb";
 import { operatorVoip } from "@/lib/centralka/operator";
 import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
+import { BladSprzedazy, zablokujZamowienie } from "@/lib/sprzedaz/ksiega";
+import { zmienStatusKlientaTx } from "@/lib/sprzedaz/zmiany";
+import { poprawBom } from "./konfiguracja";
 import { decyzjaKonfiguracji, mozeZglosic, przejscie, sprawdzPowod, type DecyzjaKonfiguracji, type Wynik } from "./przejscia";
 
 /**
@@ -117,15 +120,57 @@ export async function rozpatrzZgloszenie(id: string, decyzja: "UZNANE" | "ODRZUC
   return { ok: true };
 }
 
-/** Weryfikacja konfiguracji przez instalatora (sekcja 11): zatwierdzenie, poprawka z opisem albo oględziny. Historia w logu. */
-export async function weryfikujKonfiguracje(instalatorId: string, numer: string, decyzja: DecyzjaKonfiguracji, uwagi: string, kto: string): Promise<Wynik> {
+/** Zmiany BOM z formularza poprawki: ilości pozycji i nowe pozycje wskazane slugiem produktu z bazy. */
+export interface ZmianyBomFormularza { ilosci: (number | null)[]; dodaj: { slug: string; ilosc: number; rodzaj: "urzadzenie" | "osprzet" | "komin" }[] }
+
+/**
+ * Weryfikacja konfiguracji przez instalatora (sekcja 11): zatwierdzenie, poprawka (opis i/lub zmiany BOM) albo oględziny.
+ * Historia w logu (kto, kiedy, co – także lista zmian BOM). Etap 15: zmiana konfiguracji przed płatnością anuluje
+ * nieopłacone zamówienie klienta i jego oczekujące płatności; po wpłacie konfiguracji nie można już zmienić.
+ */
+export async function weryfikujKonfiguracje(instalatorId: string, numer: string, decyzja: DecyzjaKonfiguracji, uwagi: string, kto: string, zmianyBom?: ZmianyBomFormularza): Promise<Wynik> {
   const z = await mojeZapytanie(instalatorId, numer);
   if (!z) return { ok: false, blad: "Nie znaleziono zapytania." };
-  const w = decyzjaKonfiguracji(z.status, decyzja, uwagi);
+  const zmianaBomu = !!zmianyBom && (zmianyBom.dodaj.length > 0 || zmianyBom.ilosci.some((n) => n != null));
+  if (zmianaBomu && decyzja !== "POPRAWIONA") return { ok: false, blad: "Zmiany zestawu zapisuje się jako „poprawioną konfigurację”." };
+  const w = decyzjaKonfiguracji(z.status, decyzja, uwagi, zmianaBomu);
   if (!w.ok) return w;
-  await db().$transaction(async (tx) => {
-    await tx.zapytanie.update({ where: { id: z.id }, data: { konfiguracjaStatus: decyzja, konfiguracjaUwagi: uwagi.trim() || null } });
-    await log(tx, "zapytanie.konfiguracja", z.id, { kto, przed: z.konfiguracjaStatus, po: decyzja, uwagi: uwagi.trim() || null });
-  });
+  let nowyBom: unknown[] | null = null;
+  let opisBom: string[] = [];
+  if (zmianaBomu) {
+    const slugi = zmianyBom!.dodaj.map((d) => d.slug.trim()).filter(Boolean);
+    const produkty = slugi.length ? await db().produkt.findMany({ where: { slug: { in: slugi } }, include: { producent: { select: { nazwa: true } } } }) : [];
+    const dodaj = [];
+    for (const d of zmianyBom!.dodaj) {
+      const p = produkty.find((x) => x.slug === d.slug.trim());
+      if (!p) return { ok: false, blad: `Nie znaleziono produktu „${d.slug}” w bazie.` };
+      dodaj.push({ slug: p.slug, nazwa: `${p.producent.nazwa} ${p.model}`, ilosc: d.ilosc, jednostka: "szt.", rodzaj: d.rodzaj });
+    }
+    const r = poprawBom(z.bom, { ilosci: zmianyBom!.ilosci, dodaj });
+    if (!r.ok) return r;
+    nowyBom = r.bom;
+    opisBom = r.opis;
+  }
+  try {
+    await db().$transaction(async (tx) => {
+      const zam = await tx.zamowienieKlienta.findUnique({ where: { zapytanieId: z.id }, select: { id: true } });
+      if (zam) {
+        await zablokujZamowienie(tx, zam.id);
+        const teraz = await tx.zamowienieKlienta.findUniqueOrThrow({ where: { id: zam.id }, select: { status: true } });
+        if (teraz.status !== "OCZEKUJE_NA_PLATNOSC" && teraz.status !== "ANULOWANE") {
+          throw new BladSprzedazy("KONFLIKT", "Klient wpłacił już za ten zestaw – konfiguracji nie można zmienić. Skontaktuj się z nadzorem (zwrot / korekta zamówienia).");
+        }
+        if (teraz.status === "OCZEKUJE_NA_PLATNOSC") {
+          await tx.platnoscKlienta.updateMany({ where: { zamowienieId: zam.id, status: "OCZEKUJE" }, data: { status: "ANULOWANA" } });
+          await zmienStatusKlientaTx(tx, { zamowienieId: zam.id, z: ["OCZEKUJE_NA_PLATNOSC"], na: "ANULOWANE", kto, uwaga: "konfiguracja zmieniona przez instalatora – zamówienie do ponownego przygotowania" });
+        }
+      }
+      await tx.zapytanie.update({ where: { id: z.id }, data: { konfiguracjaStatus: decyzja, konfiguracjaUwagi: uwagi.trim() || null, ...(nowyBom ? { bom: nowyBom as Prisma.InputJsonValue } : {}) } });
+      await log(tx, "zapytanie.konfiguracja", z.id, { kto, przed: z.konfiguracjaStatus, po: decyzja, uwagi: [uwagi.trim(), ...opisBom].filter(Boolean).join("; ") || null, ...(nowyBom ? { bomPrzed: z.bom, bomPo: nowyBom } : {}) });
+    }, OPCJE_TX);
+  } catch (e) {
+    if (e instanceof BladSprzedazy) return { ok: false, blad: e.message };
+    throw e;
+  }
   return { ok: true };
 }

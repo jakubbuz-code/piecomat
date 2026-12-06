@@ -42,6 +42,18 @@ const pracaMontazu = (kat: string): KluczPracy =>
 export interface KatalogZestawu { produktyKategorii(kat: string): Produkt[]; osprzet: Osprzet[] }
 const katalogDemo: KatalogZestawu = { produktyKategorii: produktyDemo, osprzet: osprzetDemo };
 
+/**
+ * Ceny sprzedaży brutto z bazy (cenaProduktu – sekcja 6) po slugu. Wpis z null = produkt jest w bazie, ale bez ceny
+ * („wycena po kontakcie”). Brak wpisu = ceny z katalogu. Brak mapy = tylko katalog (katalog z bazy ma już ceny z sekcji 6).
+ */
+export type CenyBazy = Map<string, { brutto: number | null; demo: boolean }>;
+
+/** Produkt z ceną z bazy (gdy jest). */
+export function zCena<T extends { slug: string; cenaBrutto: number | null; demo: boolean }>(p: T, ceny?: CenyBazy): T {
+  const c = ceny?.get(p.slug);
+  return c ? { ...p, cenaBrutto: c.brutto, demo: p.demo || c.demo } : p;
+}
+
 /** Filtr przepisów antysmogowych: czy urządzenie jest dozwolone w regionie klienta. */
 export type DozwolonyWRegionie = (p: Produkt) => boolean;
 
@@ -50,8 +62,8 @@ export type DozwolonyWRegionie = (p: Produkt) => boolean;
  * Z filtrem regionu: najpierw urządzenia dozwolone; niedozwolone tylko, gdy w klasie nie ma żadnego dozwolonego
  * (zbudujZestaw dodaje wtedy ostrzeżenie).
  */
-export function wybierzUrzadzenie(kat: string, mocKw: number, klasa: Klasa, dozwolony?: DozwolonyWRegionie, katalog: KatalogZestawu = katalogDemo): Produkt | null {
-  const kand = katalog.produktyKategorii(kat).filter((p) => p.mocKw != null && p.cenaBrutto != null && p.mocKw >= mocKw);
+export function wybierzUrzadzenie(kat: string, mocKw: number, klasa: Klasa, dozwolony?: DozwolonyWRegionie, katalog: KatalogZestawu = katalogDemo, ceny?: CenyBazy): Produkt | null {
+  const kand = katalog.produktyKategorii(kat).map((p) => zCena(p, ceny)).filter((p) => p.mocKw != null && p.cenaBrutto != null && p.mocKw >= mocKw);
   const wKlasie = kand.filter((p) => p.klasa === klasa).sort((a, b) => a.mocKw! - b.mocKw!);
   return (dozwolony ? wKlasie.find(dozwolony) : undefined) ?? wKlasie[0] ?? null;
 }
@@ -136,11 +148,13 @@ export function zbudujZestaw(args: {
   cwuZasobnikL?: number | null;
   /** Katalog urządzeń i osprzętu (z bazy); brak = pokazowy z kodu. */
   katalog?: KatalogZestawu;
+  /** Dodatkowe ceny z bazy (cenyPubliczne) nadpisujące ceny katalogu; brak = ceny z katalogu. */
+  ceny?: CenyBazy;
 }): Zestaw | null {
   const katalog = args.katalog ?? katalogDemo;
   const stawka = (pozycja: KluczPracy) =>
     wybierzStawke(args.stawki, { pozycja, woj: args.woj, powiat: args.powiat, instalatorId: args.instalatorId, nazwaInstalatora: args.nazwaInstalatora });
-  const produkt = wybierzUrzadzenie(args.kategoria, args.mocKw, args.klasa, args.dozwolony, katalog);
+  const produkt = wybierzUrzadzenie(args.kategoria, args.mocKw, args.klasa, args.dozwolony, katalog, args.ceny);
   if (!produkt) return null;
   const dop = dopasujSchemat(produkt, args.schematy, { ogrzewanie: args.ogrzewanie });
   const schemat = dop.schemat;
@@ -158,7 +172,8 @@ export function zbudujZestaw(args: {
     doWeryfikacji.push(...dop.uwagi);
     for (const el of schemat.elementy) {
       const wymagana = wymaganaPojemnosc(el, produkt, args.cwuZasobnikL);
-      const o = dobierzOsprzet(el, args.klasa, wymagana, katalog.osprzet);
+      const o0 = dobierzOsprzet(el, args.klasa, wymagana, katalog.osprzet);
+      const o = o0 && zCena(o0, args.ceny);
       if (!o) {
         doWeryfikacji.push(`Brak w bazie elementu: ${el.opis}${wymagana ? ` (min. ${wymagana} l)` : ""}.`);
         kompletny = false;
@@ -185,7 +200,8 @@ export function zbudujZestaw(args: {
         if (w.poziom === "musi") kominDoSprawdzenia.push(`${w.etykieta}: ${w.wartosc ?? "wymagany"} – instalator sprawdzi, czy istniejący wkład spełnia wymagania producenta.`);
         continue;
       }
-      const o = katalog.osprzet.find((x) => x.slug === e.osprzet);
+      const o0 = katalog.osprzet.find((x) => x.slug === e.osprzet);
+      const o = o0 && zCena(o0, args.ceny);
       if (!o) { doWeryfikacji.push(`Brak w bazie elementu kominowego: ${w.etykieta.toLowerCase()}.`); kompletny = false; continue; }
       const poz: PozycjaBom = { nazwa: o.nazwa, ilosc: 1, jednostka: o.jednostka, cena: o.cenaBrutto, rodzaj: "komin", uwaga: w.poziom === "musi" ? "wymagany przez producenta" : "zalecany przez producenta", demo: o.demo, slug: o.slug };
       if (w.poziom === "musi") {
@@ -235,9 +251,9 @@ export function trzyWersje(args: Omit<Parameters<typeof zbudujZestaw>[0], "klasa
 }
 
 /** „Od X zł” – najniższa osiągalna cena zestawu dla regionu (null, gdy brak cennika). */
-export function zMontazemOd(p: Produkt, woj: string, powiat: string, stawki: WierszStawki[], schematy: RegulaSchematu[], katalog?: KatalogZestawu): number | null {
-  if (p.cenaBrutto == null || p.mocKw == null || p.klasa == null) return null;
-  const z = zbudujZestaw({ kategoria: p.kategoria, mocKw: p.mocKw, klasa: p.klasa, woj, powiat, komin: "z_wkladem", stawki, schematy, katalog });
+export function zMontazemOd(p: Produkt, woj: string, powiat: string, stawki: WierszStawki[], schematy: RegulaSchematu[], katalog?: KatalogZestawu, ceny?: CenyBazy): number | null {
+  if (zCena(p, ceny).cenaBrutto == null || p.mocKw == null || p.klasa == null) return null;
+  const z = zbudujZestaw({ kategoria: p.kategoria, mocKw: p.mocKw, klasa: p.klasa, woj, powiat, komin: "z_wkladem", stawki, schematy, katalog, ceny });
   return z && z.produkt.slug === p.slug ? z.suma : null;
 }
 

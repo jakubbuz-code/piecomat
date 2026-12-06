@@ -8,7 +8,7 @@ import { bazaDostepna, db } from "@/lib/db";
 import { numerPosredniczacy, obsluzZdarzenie, zadzwon } from "@/lib/centralka/baza";
 import { operatorVoip } from "@/lib/centralka/operator";
 import { STATUSY_PRACY } from "@/lib/zapytania/przejscia";
-import { weryfikujKonfiguracje, zglosNiepoprawne, zmienStatus } from "@/lib/zapytania/obsluga";
+import { weryfikujKonfiguracje, zglosNiepoprawne, zmienStatus, type ZmianyBomFormularza } from "@/lib/zapytania/obsluga";
 import { ocenPlik } from "@/lib/pliki/serwer";
 
 export type Stan = { ok?: string; blad?: string } | undefined;
@@ -45,11 +45,38 @@ export async function akcjaZglos(numer: string, _: Stan, f: FormData): Promise<S
 
 const DECYZJE = ["ZATWIERDZONA", "POPRAWIONA", "OGLEDZINY"] as const;
 
+/** Liczba z pola (przecinek albo kropka); puste = null, błędna = NaN. */
+const liczbaPola = (v: FormDataEntryValue | null) => {
+  const t = String(v ?? "").trim().replace(",", ".");
+  if (t === "") return null;
+  return /^\d+(\.\d{1,3})?$/.test(t) ? Number(t) : NaN;
+};
+
 export async function akcjaKonfiguracja(numer: string, _: Stan, f: FormData): Promise<Stan> {
   const s = await instalator();
   const d = String(f.get("decyzja") ?? "");
   if (!(DECYZJE as readonly string[]).includes(d)) return { blad: "Wybierz decyzję." };
-  const w = await weryfikujKonfiguracje(s.instalatorId, numer, d as (typeof DECYZJE)[number], String(f.get("uwagi") ?? "").slice(0, 2000), s.email);
+  let zmianyBom: ZmianyBomFormularza | undefined;
+  const n = Math.min(Number(f.get("pozycji") ?? 0) || 0, 200);
+  if (n > 0) {
+    const z = await db().zapytanie.findUnique({ where: { numer }, select: { bom: true } });
+    const stare = Array.isArray(z?.bom) ? z.bom : [];
+    if (stare.length !== n) return { blad: "Zestaw zmienił się w międzyczasie – odśwież stronę." };
+    const ilosci: (number | null)[] = [];
+    for (let i = 0; i < n; i++) {
+      const v = liczbaPola(f.get(`ilosc-${i}`));
+      if (Number.isNaN(v)) return { blad: `Pozycja ${i + 1}: niepoprawna ilość.` };
+      const stara = (stare[i] as { ilosc?: number } | null)?.ilosc;
+      ilosci.push(v == null || v === stara ? null : v);
+    }
+    const slug = String(f.get("dodajSlug") ?? "").trim();
+    const ilosc = liczbaPola(f.get("dodajIlosc"));
+    const rodzaj = String(f.get("dodajRodzaj") ?? "osprzet");
+    if (slug && (ilosc == null || Number.isNaN(ilosc) || ilosc <= 0)) return { blad: "Podaj ilość dodawanego produktu." };
+    if (!["osprzet", "urzadzenie", "komin"].includes(rodzaj)) return { blad: "Wybierz rodzaj pozycji." };
+    zmianyBom = { ilosci, dodaj: slug ? [{ slug, ilosc: ilosc!, rodzaj: rodzaj as "osprzet" | "urzadzenie" | "komin" }] : [] };
+  }
+  const w = await weryfikujKonfiguracje(s.instalatorId, numer, d as (typeof DECYZJE)[number], String(f.get("uwagi") ?? "").slice(0, 2000), s.email, zmianyBom);
   if (!w.ok) return { blad: w.blad };
   revalidatePath(`/instalator/zapytania/${numer}`);
   return { ok: "Zapisano weryfikację konfiguracji." };

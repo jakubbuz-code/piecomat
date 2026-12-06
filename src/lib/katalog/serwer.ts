@@ -48,9 +48,9 @@ export const pobierzKatalog = cache(async (): Promise<Katalog> => {
     const c = cena(p);
     // Ocena: jawne kryteria czekają na zatwierdzenie – liczba tylko dla produktów pokazowych (oznaczonych „demo”).
     const ocena = p.demo ? demo.produkt(p.slug)?.ocena ?? null : null;
-    return mapujProdukt(p, { brutto: c.brutto, zrodlo: c.zrodlo }, ocena);
+    return mapujProdukt(p, { brutto: c.brutto, zrodlo: c.zrodlo, demo: c.demo }, ocena);
   });
-  let osprzet = prod.filter((p) => p.jestOsprzetem).map((p) => mapujOsprzet(p, cena(p).brutto)).filter((o) => o != null);
+  let osprzet = prod.filter((p) => p.jestOsprzetem).map((p) => { const c = cena(p); return mapujOsprzet(p, c.brutto, c.demo); }).filter((o) => o != null);
   if (osprzet.length === 0 && trybDemo) osprzet = demo.osprzet;
   return zbudujKatalog({
     kategorie: kat.map((k) => mapujKategorie(k, meta.get(k.slug))),

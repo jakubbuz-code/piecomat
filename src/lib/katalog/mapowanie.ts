@@ -64,7 +64,7 @@ function atrybutyZJson(v: unknown): Produkt["atrybuty"] {
   return wynik;
 }
 
-export function mapujProdukt(p: ProduktZBazy, cena: { brutto: number | null; zrodlo: string | null }, ocena: number | null = null): Produkt {
+export function mapujProdukt(p: ProduktZBazy, cena: { brutto: number | null; zrodlo: string | null; demo?: boolean }, ocena: number | null = null): Produkt {
   const min = n(p.mocMinKw), max = n(p.mocMaxKw);
   const zielona = p.grafiki.find((g) => g.licencja === "ZIELONY") ?? null;
   return {
@@ -84,18 +84,19 @@ export function mapujProdukt(p: ProduktZBazy, cena: { brutto: number | null; zro
     licencjaZdjec: zielona ? "zielony" : licencjaZBazy(p.producent.licencjaZdjec) === "zielony" ? "zolty" : licencjaZBazy(p.producent.licencjaZdjec),
     zdjecie: zielona ? { url: zielona.url, wlasciciel: zielona.wlasciciel } : null,
     status: p.status === "ZWERYFIKOWANE" ? "zweryfikowane" : "do_weryfikacji",
-    demo: p.demo,
+    // Cena pokazowa (wpis cennika „demo”) też oznacza produkt etykietą „demo”.
+    demo: p.demo || (cena.brutto != null && !!cena.demo),
   };
 }
 
 /** Osprzęt w bazie: Produkt z jestOsprzetem = true; rodzaj, pojemność i jednostka w atrybutach (rodzaj, pojemnoscL, jednostka). */
-export function mapujOsprzet(p: ProduktZBazy, cena: number | null): Osprzet | null {
+export function mapujOsprzet(p: ProduktZBazy, cena: number | null, cenaDemo = false): Osprzet | null {
   const a = atrybutyZJson(p.atrybuty);
   const rodzaj = typeof a.rodzaj === "string" ? a.rodzaj : null;
   const klasa = klasaZBazy(p.klasa);
   if (!rodzaj || !klasa) return null; // bez rodzaju i klasy element nie trafi do schematu – do uzupełnienia w panelu
   return {
     slug: p.slug, nazwa: `${p.producent.nazwa} ${p.model}`, rodzaj, klasa, cenaBrutto: cena,
-    jednostka: typeof a.jednostka === "string" ? a.jednostka : "szt.", pojemnoscL: typeof a.pojemnoscL === "number" ? a.pojemnoscL : null, demo: p.demo,
+    jednostka: typeof a.jednostka === "string" ? a.jednostka : "szt.", pojemnoscL: typeof a.pojemnoscL === "number" ? a.pojemnoscL : null, demo: p.demo || (cena != null && cenaDemo),
   };
 }

@@ -3,11 +3,11 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import { dodajReklamePdf, type ReklamaPdf } from "./reklama";
 import { marka } from "@/config/marka";
 import { kw, kwota } from "@/lib/format";
 import { etykietyDomu } from "@/lib/parametry";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
-import { kategoria } from "@/lib/demo/katalog";
 import { etykietaKlasy } from "@/lib/zestawy";
 import { etykietaDotacji } from "@/lib/dotacje/reguly";
 import type { wycenaZParametrow } from "@/lib/wycenaZParametrow";
@@ -69,7 +69,7 @@ export class Uklad {
   }
 }
 
-export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array> {
+export async function pdfWyceny(d: Dane, teraz = new Date(), reklama: ReklamaPdf | null = null): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const katalog = path.join(process.cwd(), "assets", "fonts");
@@ -120,7 +120,7 @@ export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array
   u.wiersz("Zasobnik C.W.U.", d.wynik.cwu.zasobnikL == null ? "do weryfikacji" : `${d.wynik.cwu.zasobnikL} l`);
   if (d.wynik.doWeryfikacji) u.tekst(`Do weryfikacji: ${d.wynik.powodyWeryfikacji.join(" ")}`, { rozmiar: 9, kolor: K.bursztyn });
 
-  u.naglowek(`Zestaw: ${kategoria(d.wybrana)?.nazwa ?? d.wybrana} – wersja ${etykietaKlasy[d.klasa]}`);
+  u.naglowek(`Zestaw: ${d.katalog.kategoria(d.wybrana)?.nazwa ?? d.wybrana} – wersja ${etykietaKlasy[d.klasa]}`);
   if (!z) {
     u.tekst("Brak urządzenia w bazie dla tej mocy i wersji. Wycena po kontakcie z instalatorem.", { kolor: K.szary });
   } else {
@@ -156,5 +156,6 @@ export async function pdfWyceny(d: Dane, teraz = new Date()): Promise<Uint8Array
 
   u.naglowek("Co dalej");
   u.tekst("Wyślij zapytanie na piecomat.pl – instalator z Twojego regionu sprawdzi dane domu i komina, potwierdzi zestaw i cenę.", { rozmiar: 10 });
+  await dodajReklamePdf(doc, u, reklama);
   return doc.save();
 }

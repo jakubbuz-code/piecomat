@@ -26,6 +26,11 @@ export const etykietyPaliw: Record<Paliwo, { etykieta: string; jednostka: string
   prad: { etykieta: "prąd", jednostka: "kWh" },
 };
 
+/** Nośniki energii w porównaniu źródeł ciepła (ceny w zł/kWh energii końcowej). */
+export const nosnikiPorownania = ["prad", "pellet", "drewno", "gaz", "wegiel", "olej"] as const;
+export type NosnikPorownania = (typeof nosnikiPorownania)[number];
+export const etykietyNosnikow: Record<NosnikPorownania, string> = { prad: "Prąd", pellet: "Pellet", drewno: "Drewno", gaz: "Gaz ziemny", wegiel: "Węgiel / ekogroszek", olej: "Olej opałowy" };
+
 /** Źródło wartości użytej w obliczeniach. */
 export type ZrodloWspolczynnika = "nadzor" | "spec" | "demo" | "brak";
 
@@ -149,6 +154,34 @@ export const grupyWspolczynnikow: DefinicjaGrupy[] = [
       { pole: "max", etykieta: "Największy metraż", jednostka: "m²", min: 1, max: 10000 },
     ],
     sprawdz: (v) => (num(v.min) != null && num(v.max) != null && num(v.min)! > num(v.max)! ? ["Min nie może być większe niż max."] : []),
+  },
+  // ── Porównanie źródeł ciepła (sekcja 8a): założenia edytowalne w panelu, zatwierdzane przez nadzór ──
+  {
+    klucz: "porownanie.ceny_energii",
+    nazwa: "Porównanie źródeł: ceny energii i paliw",
+    opis: "Cena energii końcowej w zł/kWh (sekcja 8a). Puste = koszt roczny „do weryfikacji”, dopóki klient nie wpisze własnej ceny.",
+    pola: nosnikiPorownania.map((n) => ({ pole: n, etykieta: etykietyNosnikow[n], jednostka: "zł/kWh", min: 0.001, max: 20 })),
+    demo: { prad: 1.0, pellet: 0.33, drewno: 0.2, gaz: 0.35, wegiel: 0.25, olej: null },
+  },
+  {
+    klucz: "porownanie.sprawnosci",
+    nazwa: "Porównanie źródeł: sprawności domyślne",
+    opis: "Używane tylko, gdy karta urządzenia z zestawu nie podaje sprawności / SCOP. Puste = „brak danych”.",
+    pola: [
+      { pole: "pompa_scop35", etykieta: "Pompa ciepła – SCOP przy 35°C", min: 0.5, max: 10 },
+      { pole: "pompa_scop55", etykieta: "Pompa ciepła – SCOP przy 55°C", min: 0.5, max: 10 },
+      { pole: "pellet", etykieta: "Kocioł na pellet – sprawność", jednostka: "0–1", min: 0.01, max: 1.2 },
+      { pole: "drewno", etykieta: "Kocioł zgazowujący drewno – sprawność", jednostka: "0–1", min: 0.01, max: 1.2 },
+      { pole: "gaz", etykieta: "Kocioł gazowy kondensacyjny – sprawność", jednostka: "0–1", min: 0.01, max: 1.2 },
+    ],
+  },
+  {
+    klucz: "porownanie.horyzont",
+    nazwa: "Porównanie źródeł: horyzont wykresu",
+    opis: "Liczba lat na wykresie kosztu łącznego (sekcja 8a podaje 10 i 15 lat tylko jako przykład). Brak wartości = brak kosztu łącznego i wykresu („Horyzont do weryfikacji”). Klient może podać własny horyzont na stronie.",
+    pola: [{ pole: "lata", etykieta: "Horyzont", jednostka: "lata", min: 1, max: 30 }],
+    // Bez wartości „spec”: przykład ze specyfikacji nie jest założeniem. Tylko seed demo (oznaczony „demo”).
+    demo: { lata: 15 },
   },
 ];
 
@@ -288,6 +321,12 @@ export interface WspolczynnikiDoboru {
   domyslne: { metraz: number | null; rok: PrzedzialRoku | null; osoby: number | null };
   cwu: { litryNaOsobe: number | null; mnoznikZasobnika: number | null; krokZasobnikaL: number | null; mocNaOsobeKw: number | null };
   zakresMetrazu: { min: number | null; max: number | null };
+  /** Założenia porównania źródeł ciepła (sekcja 8a); null = do weryfikacji. */
+  porownanie: {
+    cenyEnergii: Record<NosnikPorownania, number | null>;
+    sprawnosci: { pompaScop35: number | null; pompaScop55: number | null; pellet: number | null; drewno: number | null; gaz: number | null };
+    horyzontLat: number | null;
+  };
   /** Źródło każdej grupy (klucz Konfiguracja → źródło) – do oznaczeń „demo” / „spec” w wyniku. */
   zrodla: Record<string, ZrodloWspolczynnika>;
 }
@@ -318,6 +357,14 @@ export function zbudujWspolczynniki(zapisy: Record<string, ZapisWspolczynnika | 
       krokZasobnikaL: n("dobor.cwu", "krok_zasobnika"), mocNaOsobeKw: n("dobor.cwu", "moc_na_osobe"),
     },
     zakresMetrazu: { min: n("dobor.zakres_metrazu", "min"), max: n("dobor.zakres_metrazu", "max") },
+    porownanie: {
+      cenyEnergii: Object.fromEntries(nosnikiPorownania.map((x) => [x, n("porownanie.ceny_energii", x)])) as Record<NosnikPorownania, number | null>,
+      sprawnosci: {
+        pompaScop35: n("porownanie.sprawnosci", "pompa_scop35"), pompaScop55: n("porownanie.sprawnosci", "pompa_scop55"),
+        pellet: n("porownanie.sprawnosci", "pellet"), drewno: n("porownanie.sprawnosci", "drewno"), gaz: n("porownanie.sprawnosci", "gaz"),
+      },
+      horyzontLat: n("porownanie.horyzont", "lata"),
+    },
     zrodla: Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x.zrodlo])),
   };
 }

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { zglosOferteKlienta, type StanOferty } from "@/app/(strona)/dobor/wynik/akcje";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 export function FormularzOferty({ slug, nazwa, zgoda, kategoria, kod }: { slug: string; nazwa: string; zgoda: string; kategoria: string; kod: string }) {
   const [otwarty, ustawOtwarty] = useState(false);
@@ -11,7 +12,7 @@ export function FormularzOferty({ slug, nazwa, zgoda, kategoria, kod }: { slug: 
   const blad = (k: string) => s?.bledy?.[k] && <p className="mt-1 text-xs font-semibold text-red-700">{s.bledy[k]}</p>;
   const id = (k: string) => `${slug}-${k}`;
   return (
-    <form action={akcja} className="mt-3 space-y-2 text-sm" aria-label={`Zapytanie o ofertę: ${nazwa}`}>
+    <FormularzBezResetu action={akcja} stan={s} className="mt-3 space-y-2 text-sm" aria-label={`Zapytanie o ofertę: ${nazwa}`}>
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="kategoria" value={kategoria} />
       <div className="hidden" aria-hidden><label htmlFor={id("strona")}>Strona</label><input id={id("strona")} name="strona" tabIndex={-1} autoComplete="off" /></div>
@@ -23,6 +24,6 @@ export function FormularzOferty({ slug, nazwa, zgoda, kategoria, kod }: { slug: 
       {blad("zgoda")}
       <button className="przycisk min-h-10 px-4 text-sm" disabled={trwa}>{trwa ? "Wysyłam…" : "Wyślij do partnera"}</button>
       {s?.blad && <p role="alert" className="text-sm font-semibold text-red-700">{s.blad}</p>}
-    </form>
+    </FormularzBezResetu>
   );
 }

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { zapiszCzasReakcji } from "./akcje";
 import type { UstawieniaCzasuReakcji } from "@/lib/czasReakcji/termin";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 const DNI = ["pn", "wt", "śr", "cz", "pt", "sb", "nd"];
 const hh = (g: number) => `${String(g).padStart(2, "0")}:00`;
@@ -11,7 +12,7 @@ export function FormularzCzasu({ ustawienia, zatwierdzil }: { ustawienia: Ustawi
   const [s, akcja, trwa] = useActionState(zapiszCzasReakcji, undefined);
   const u = s?.wartosci ?? ustawienia;
   return (
-    <form action={akcja} className="karta space-y-4 p-5" key={JSON.stringify(u)}>
+    <FormularzBezResetu action={akcja} stan={s} className="karta space-y-4 p-5" key={JSON.stringify(u)}>
       <label className="flex items-center gap-3 font-semibold">
         <input type="checkbox" name="wlaczony" defaultChecked={u.wlaczony} className="h-5 w-5" /> Przekazuj zapytanie dalej po upływie limitu
       </label>
@@ -42,6 +43,6 @@ export function FormularzCzasu({ ustawienia, zatwierdzil }: { ustawienia: Ustawi
       </div>
       {s?.blad && <p role="alert" className="text-sm font-semibold text-red-700">{s.blad}</p>}
       {s?.ok && <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{s.ok}</p>}
-    </form>
+    </FormularzBezResetu>
   );
 }

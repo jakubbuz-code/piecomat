@@ -35,3 +35,12 @@ export function dataGodzina(d: string | Date): string {
 export function cenaRynkowaPlus5(srednia: number): number {
   return Math.ceil((srednia * 1.05) / 10) * 10;
 }
+
+/** Liczba lat z poprawną odmianą: 1 rok, 2–4 lata (bez 12–14), pozostałe lat. Ułamki: „lat” („2,5 roku” byłoby poprawniejsze, ale nie występuje w danych). */
+export function lata(n: number): string {
+  const liczba = n.toLocaleString("pl-PL");
+  if (!Number.isInteger(n)) return `${liczba} roku`;
+  if (n === 1) return `${liczba} rok`;
+  const j = n % 10, d = n % 100;
+  return `${liczba} ${j >= 2 && j <= 4 && (d < 12 || d > 14) ? "lata" : "lat"}`;
+}

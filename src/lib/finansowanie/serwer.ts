@@ -1,4 +1,5 @@
 import "server-only";
+import { aktualneTresci } from "@/lib/zgody/serwer";
 import { db } from "@/lib/db";
 import { wczytajModul } from "@/lib/moduly/serwer";
 import { naGrosze } from "@/lib/portfel/ustawienia";
@@ -14,7 +15,7 @@ export { partnerFinansowy };
  * Wniosek o finansowanie ze strefy klienta. Dane trafiają do partnera WYŁĄCZNIE po osobnej, domyślnie
  * niezaznaczonej zgodzie (zapis w logu zgód: wersja, data, IP, formularz).
  */
-export async function zlozWniosekFinansowania(zapytanieId: string, d: { kwota: string; okres: string; zgoda: boolean }, ip: string | null, partner = partnerFinansowy()): Promise<Wynik> {
+export async function zlozWniosekFinansowania(zapytanieId: string, d: { kwota: string; okres: string; zgoda: boolean; /** Wersja treści zgody pokazana klientowi (wersjeDoLogu). */ wersjaZgody?: number }, ip: string | null, partner = partnerFinansowy()): Promise<Wynik> {
   const u = await wczytajModul("finansowanie");
   const atrapa = partner.nazwa === atrapaPartnera.nazwa;
   if (!modulWidoczny(u, { atrapa, demo: trybDemo() })) return { ok: false, blad: "Finansowanie jest teraz niedostępne." };
@@ -33,7 +34,7 @@ export async function zlozWniosekFinansowania(zapytanieId: string, d: { kwota: s
   }
   const ostatni = await db().wniosekFinansowania.count({ where: { zapytanieId, utworzono: { gte: new Date(Date.now() - 86_400_000) } } });
   if (ostatni >= 3) return { ok: false, blad: "Wysłano już wnioski – poczekaj na kontakt partnera." };
-  await db().zgoda.create({ data: { zapytanieId, rodzaj: ZGODA_FINANSOWANIE, wersjaTresci: 1, udzielona: true, ip, formularz: "strefa-klienta" } });
+  await db().zgoda.create({ data: { zapytanieId, rodzaj: ZGODA_FINANSOWANIE, wersjaTresci: d.wersjaZgody ?? (await aktualneTresci([ZGODA_FINANSOWANIE]))[ZGODA_FINANSOWANIE]?.wersja ?? 1, udzielona: true, ip, formularz: "strefa-klienta" } });
   let odp: Awaited<ReturnType<PartnerFinansowy["przekaz"]>>;
   try {
     odp = await partner.przekaz({ numerZapytania: z0.numer, imie: z0.imie, telefon: z0.telefon, email: z0.email, kwotaGrosze: kwota, okresMies: okres });

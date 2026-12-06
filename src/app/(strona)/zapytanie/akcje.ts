@@ -8,7 +8,7 @@ import { z } from "zod";
 import { bazaDostepna } from "@/lib/db";
 import { przyjmijZapytanie } from "@/lib/leady/przyjmij";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { dobierz } from "@/lib/dobor";
 import { daneZParametrow } from "@/lib/parametry";
 import { db } from "@/lib/db";
@@ -18,6 +18,9 @@ import { normalizujTelefon } from "@/lib/leady/przyjmij";
 import { wspolczynnikiDoboru } from "@/lib/silnik/serwer";
 import { potwierdzKlientowi } from "@/lib/zapytania/potwierdzenie";
 import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
+import { dolaczPorownanie } from "@/lib/porownanie/zalacznik";
+import { wersjeDoLogu } from "@/lib/zgody/serwer";
+import { ZGODY_ZAPYTANIA } from "./zgody";
 
 export interface StanZapytania {
   bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
@@ -55,16 +58,18 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
   if (!bazaDostepna()) redirect(`/zapytanie/dziekujemy?numer=PCM-DEMO-${randomInt(1000, 10000)}`);
 
   const parametry = Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string")) as Record<string, string>;
-  const lok = lokalizacjaZKodu(wynik.data.kod);
+  const lok = await lokalizacja(wynik.data.kod);
   const daneDomu = daneZParametrow(parametry);
   const wynikDoboru = daneDomu.metraz || daneDomu.rokBudowy !== "nie_wiem" ? dobierz(daneDomu, await wspolczynnikiDoboru()) : null;
   const zrodlo = Object.fromEntries(Object.entries(parametry).filter(([k]) => k.startsWith("utm_") || k === "gclid" || k === "zrodlo"));
   const h = await headers();
+  // Wersja treści widzianej przez klienta (pole ukryte), sprawdzona z bazą (sekcja 17: log zgód z wersją treści).
+  const wersje = await wersjeDoLogu([...ZGODY_ZAPYTANIA], f);
   const zgody = [
-    { rodzaj: "kontakt_telefoniczny", udzielona: true, wersjaTresci: 1 },
-    { rodzaj: "przekazanie_instalatorom", udzielona: true, wersjaTresci: 1 },
-    { rodzaj: "marketing_email", udzielona: tekst(f, "zgodaMarketing") === "tak", wersjaTresci: 1 },
-    { rodzaj: "przypomnienia_przeglady", udzielona: tekst(f, "zgodaPrzeglady") === "tak", wersjaTresci: 1 },
+    { rodzaj: "kontakt_telefoniczny", udzielona: true, wersjaTresci: wersje.kontakt_telefoniczny },
+    { rodzaj: "przekazanie_instalatorom", udzielona: true, wersjaTresci: wersje.przekazanie_instalatorom },
+    { rodzaj: "marketing_email", udzielona: tekst(f, "zgodaMarketing") === "tak", wersjaTresci: wersje.marketing_email },
+    { rodzaj: "przypomnienia_przeglady", udzielona: tekst(f, "zgodaPrzeglady") === "tak", wersjaTresci: wersje.przypomnienia_przeglady },
   ];
   const ip = adresKlienta(h);
   const t0 = Number(tekst(f, "t0"));
@@ -84,6 +89,8 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
     zaleznosciProdukcyjne(),
     { wstrzymajDoSms: ryzyko.decyzja !== "przyjmij" },
   );
+  // Porównanie źródeł ciepła (8a) jako PDF w plikach zapytania – gdy klient przyszedł z porównania.
+  if (w.rodzaj !== "duplikat" && parametry.porownanie === "1") await dolaczPorownanie(w.zapytanie.id, parametry);
   if (w.rodzaj === "oczekuje_na_sms") {
     await wyslijKodSms(w.zapytanie.id, w.zapytanie.telefon);
     redirect(`/zapytanie/potwierdz?numer=${w.zapytanie.numer}`);

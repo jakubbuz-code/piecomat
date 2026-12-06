@@ -3,18 +3,22 @@ import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
 import { Odznaka } from "@/components/ui/Odznaka";
 import { marka } from "@/config/marka";
 import { FormularzPoradnika } from "./Formularz";
+import { aktualneTresci } from "@/lib/zgody/serwer";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Darmowy poradnik o Czystym Powietrzu",
   description: "Podaj adres e-mail, a wyślemy poradnik w PDF o programie Czyste Powietrze i wymianie źródła ciepła. Zapisy programu sprawdź w oficjalnych dokumentach.",
 };
 
-export default function Poradnik() {
+export default async function Poradnik() {
+  const { marketing_email: zgoda } = await aktualneTresci(["marketing_email"]);
   return (
     <>
       <NaglowekStrony nadtytul="Darmowy poradnik PDF" tytul="Czyste Powietrze krok po kroku" opis="Podaj adres e-mail, a wyślemy poradnik w PDF o programie dopłat do wymiany źródła ciepła." />
       <Kontener className="grid gap-6 pb-10 md:grid-cols-[1fr_1fr]">
-        <FormularzPoradnika />
+        <FormularzPoradnika zgodaMarketing={{ wersja: zgoda.wersja, tresc: zgoda.tresc }} />
         <div className="space-y-4">
           <section className="karta p-5">
             <h2 className="text-lg">Co znajdziesz w środku</h2>

@@ -1,6 +1,6 @@
 /**
  * Zamówienia do hurtowni – szkielet etapu 15 (sekcja 14): pozycje z BOM zestawu, statusy, eksport CSV.
- * Bez płatności i bez wysyłki: adapter wysyłki jest atrapą (nic nie opuszcza systemu).
+ * Wysyłka przez adapter e-mail (skrzynka nadawcza – dostawca e-mail na razie atrapa).
  */
 import { z } from "zod";
 import { doCsv } from "@/lib/raporty/csv";
@@ -90,13 +90,49 @@ export function csvZamowienia(z: { numer: string; pozycje: NowaPozycja[] }): str
   );
 }
 
-/** Adapter wysyłki zamówień do hurtowni (e-mail / API w przyszłości). */
-export interface AdapterZamowien { nazwa: string; wyslij(z: { numer: string; csv: string }): Promise<{ ok: boolean; komunikat: string }> }
+/** Adres dostawy na zamówieniu (dostawa bezpośrednio do klienta). */
+export interface AdresDostawy { odbiorca: string; ulica: string; kodPocztowy: string; miejscowosc: string; telefon: string }
+
+export interface ZamowienieDoWyslania {
+  numer: string; csv: string; hurtownia: string; adresEmail: string | null; adresDostawy: AdresDostawy | null;
+  /** Zapytanie klienta – e-mail z adresem dostawy podlega anonimizacji i eksportowi RODO. */
+  zapytanieId?: string | null;
+}
+
+/** Adapter wysyłki zamówień do hurtowni (e-mail na start, API gdy hurtownia je udostępni). */
+export interface AdapterZamowien { nazwa: string; wyslij(z: ZamowienieDoWyslania): Promise<{ ok: boolean; komunikat: string }> }
 
 /** Atrapa: niczego nie wysyła, tylko potwierdza, że zamówienie byłoby gotowe do wysłania. */
 export const adapterAtrapa: AdapterZamowien = {
   nazwa: "atrapa",
   async wyslij(z) {
-    return { ok: true, komunikat: `Atrapa adaptera: zamówienie ${z.numer} NIE zostało wysłane do hurtowni (etap 15 – szkielet).` };
+    return { ok: true, komunikat: `Atrapa adaptera: zamówienie ${z.numer} NIE zostało wysłane do hurtowni.` };
   },
 };
+
+/** Treść e-maila z zamówieniem (tekst + CSV w treści; dostawca e-mail na razie atrapa – skrzynka nadawcza). */
+export function trescZamowieniaEmail(z: ZamowienieDoWyslania): { temat: string; tekst: string } {
+  const a = z.adresDostawy;
+  const dostawa = a
+    ? `Dostawa bezpośrednio do klienta:\n${a.odbiorca}\n${a.ulica}\n${a.kodPocztowy} ${a.miejscowosc}\ntel. ${a.telefon}`
+    : "Adres dostawy: do uzgodnienia (zamówienie bez zamówienia klienta).";
+  return {
+    temat: `Zamówienie ${z.numer} – Piecomat`,
+    tekst: `Dzień dobry,\n\nprzesyłamy zamówienie ${z.numer} dla hurtowni ${z.hurtownia}.\n\n${dostawa}\n\nPozycje (CSV, separator „;”):\n${z.csv.replace(/^\uFEFF/, "")}\n\nProsimy o potwierdzenie przyjęcia zamówienia i termin wysyłki.`,
+  };
+}
+
+/** Adapter e-mail: wysyłka przez przekazaną funkcję (w aplikacji – skrzynka nadawcza e-mail, na razie atrapa). */
+export function adapterEmail(wyslijEmail: (w: { do: string; temat: string; tekst: string; zapytanieId: string | null }) => Promise<{ ok: boolean; odpowiedz: string }>): AdapterZamowien {
+  return {
+    nazwa: "email",
+    async wyslij(z) {
+      if (!z.adresEmail) return { ok: false, komunikat: `Hurtownia ${z.hurtownia} nie ma adresu e-mail do zamówień – uzupełnij go w „Ceny i import”.` };
+      const t = trescZamowieniaEmail(z);
+      const w = await wyslijEmail({ do: z.adresEmail, ...t, zapytanieId: z.zapytanieId ?? null });
+      return w.ok
+        ? { ok: true, komunikat: `Zamówienie ${z.numer} zapisane w skrzynce nadawczej e-mail (${w.odpowiedz}).` }
+        : { ok: false, komunikat: `Nie udało się wysłać zamówienia e-mailem: ${w.odpowiedz}` };
+    },
+  };
+}

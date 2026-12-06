@@ -5,7 +5,7 @@ import { z } from "zod";
 import { bazaDostepna, db } from "@/lib/db";
 import { adresKlienta } from "@/lib/ip";
 import { wyslijEmail } from "@/lib/email/serwer";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { zglosOferte } from "@/lib/oferty/baza";
 import { atrapaWebhookaPartnera } from "@/lib/oferty/kanaly";
 
@@ -32,7 +32,7 @@ export async function zglosOferteKlienta(_: StanOferty, f: FormData): Promise<St
     return { bledy };
   }
   if (!bazaDostepna()) return { blad: "Usługa chwilowo niedostępna." };
-  const lok = w.data.kod ? lokalizacjaZKodu(w.data.kod) : null;
+  const lok = w.data.kod ? await lokalizacja(w.data.kod) : null;
   const r = await zglosOferte(db(), {
     slug: w.data.slug, imie: w.data.imie, telefon: w.data.telefon, email: w.data.email || null, kodPocztowy: w.data.kod || null,
     kontekst: { kategoriaDoboru: w.data.kategoria || null, wojewodztwo: lok?.wojewodztwo ?? null }, ip: adresKlienta(await headers()),

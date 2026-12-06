@@ -38,13 +38,13 @@ export const SLOTY: Record<IdSlotu, Slot> = {
     zasady: "Po treści artykułu, wyraźnie oddzielone od tekstu redakcyjnego.",
   },
   "email-sekcja": {
-    id: "email-sekcja", nazwa: "Sekcja w e-mailu", gdzie: "E-mail z poradnikiem PDF – zdefiniowany, osadzenie po wyborze dostawcy e-mail",
-    oznaczenie: "Reklama", etap: "email", szerokosc: 600, wysokosc: 200, osadzony: false,
+    id: "email-sekcja", nazwa: "Sekcja w e-mailu", gdzie: "E-mail z poradnikiem PDF, sekcja tekstowa na końcu wiadomości (bez zliczania wyświetleń)",
+    oznaczenie: "Reklama", etap: "email", szerokosc: 600, wysokosc: 200, osadzony: true,
     zasady: "Na końcu wiadomości, z oznaczeniem „Reklama”.",
   },
   "pdf-sekcja": {
-    id: "pdf-sekcja", nazwa: "Sekcja w PDF", gdzie: "PDF wyceny – zdefiniowany, osadzenie w kolejnym etapie",
-    oznaczenie: "Reklama", etap: "pdf", szerokosc: 500, wysokosc: 120, osadzony: false,
+    id: "pdf-sekcja", nazwa: "Sekcja w PDF", gdzie: "PDF wyceny i PDF porównania źródeł do pobrania – osobna ostatnia strona (załącznik do zapytania bez reklam)",
+    oznaczenie: "Reklama", etap: "pdf", szerokosc: 500, wysokosc: 120, osadzony: true,
     zasady: "Ostatnia strona PDF, poza wyceną.",
   },
 };

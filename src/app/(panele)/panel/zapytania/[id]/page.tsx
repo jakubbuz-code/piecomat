@@ -6,11 +6,17 @@ import { KomunikatDemo, OdznakaStatusu, PrzyciskDemo, Sekcja } from "@/component
 import { instalator, instalatorzy, zapytanie } from "@/lib/demo/operacje";
 import { kategoria, produkt } from "@/lib/demo/katalog";
 import { dataGodzina, kw, kwota } from "@/lib/format";
+import { bazaDostepna } from "@/lib/db";
+import { SzczegolyZapytaniaZBazy } from "@/components/panel/nadzor/SzczegolyZapytaniaZBazy";
 
 const statusDost = { dostarczone: "partner", blad: "blad", ponawiane: "weryfikacja", w_kolejce: "weryfikacja", mail_awaryjny: "weryfikacja" } as const;
 
 export default async function SzczegolyZapytania({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (bazaDostepna() && id.startsWith("PCM-")) {
+    const zBazy = await SzczegolyZapytaniaZBazy({ numer: decodeURIComponent(id) });
+    if (zBazy) return zBazy;
+  }
   const z = zapytanie(id);
   if (!z) notFound();
   const p = z.produkt ? produkt(z.produkt) : null;

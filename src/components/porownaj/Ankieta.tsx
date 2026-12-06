@@ -81,7 +81,7 @@ export function Ankieta() {
               {p.opcje.map(([wartosc, etykieta]) => {
                 const wybrane = odp[p.klucz] === wartosc;
                 return (
-                  <label key={wartosc} className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-przycisk border px-4 text-sm font-semibold ${wybrane ? "border-granat bg-granat text-biel" : "border-popiol bg-white"}`}>
+                  <label key={wartosc} className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-przycisk border px-4 text-sm font-semibold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-plomien has-focus-visible:outline-solid ${wybrane ? "border-granat bg-granat text-biel" : "border-popiol bg-white"}`}>
                     <input type="radio" className="sr-only" name={p.klucz} value={wartosc} checked={wybrane} onChange={() => { setOdp((s) => ({ ...s, [p.klucz]: wartosc })); setWyslano(false); }} />
                     {etykieta}
                   </label>

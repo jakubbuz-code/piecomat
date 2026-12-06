@@ -186,3 +186,46 @@ export function noweZapytanieSerwisowe(d: { urzadzenie: string; termin: string; 
 Szczegóły i dane kontaktowe w panelu instalatora:\n${d.linkPanelu}${stopka}`,
   };
 }
+
+// ───────── Etap 15: sprzedaż zestawów ─────────
+
+export function platnoscPrzyjeta(d: { numer: string; kwota: string; status: string; link: string; testowa: boolean }): TrescEmaila {
+  return {
+    szablon: "sprzedaz_platnosc",
+    temat: bezpiecznyTemat(`Przyjęliśmy płatność – zamówienie ${d.numer}`),
+    tekst: `Dzień dobry,
+
+przyjęliśmy płatność ${d.kwota} za zamówienie ${d.numer}.${d.testowa ? " (TRYB TESTOWY – atrapa operatora, żadne pieniądze nie zostały pobrane.)" : ""}
+Status zamówienia: ${linia(d.status)}.
+
+Status, dostawę i prawo odstąpienia od umowy sprawdzisz w strefie klienta (nie przekazuj linku innym):
+${d.link}${stopka}`,
+  };
+}
+
+export function zmianaStatusuZamowienia(d: { numer: string; status: string; link: string }): TrescEmaila {
+  return {
+    szablon: "sprzedaz_status",
+    temat: bezpiecznyTemat(`Zamówienie ${d.numer}: ${d.status}`),
+    tekst: `Dzień dobry,
+
+status Twojego zamówienia ${d.numer}: ${linia(d.status)}.
+
+Szczegóły w strefie klienta:
+${d.link}${stopka}`,
+  };
+}
+
+export function potwierdzenieOdstapienia(d: { numer: string; kiedy: string; link: string }): TrescEmaila {
+  return {
+    szablon: "sprzedaz_odstapienie",
+    temat: bezpiecznyTemat(`Potwierdzenie otrzymania oświadczenia o odstąpieniu – ${d.numer}`),
+    tekst: `Dzień dobry,
+
+potwierdzamy otrzymanie oświadczenia o odstąpieniu od umowy dla zamówienia ${d.numer} (złożone ${linia(d.kiedy)}).
+O sposobie odesłania towaru i zwrocie płatności poinformujemy osobno.
+
+Strefa klienta:
+${d.link}${stopka}`,
+  };
+}

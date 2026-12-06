@@ -1,18 +1,28 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import Link from "next/link";
+import { startTransition, useActionState, useState } from "react";
 import { Zgoda } from "@/components/formularze/Zgoda";
 import { wyslijZapytanie } from "./akcje";
 
-export function FormularzZapytania({ ukryte, kod }: { ukryte: Record<string, string>; kod: string }) {
+export type TresciZgod = Record<string, { wersja: number; tresc: string | null }>;
+
+export function FormularzZapytania({ ukryte, kod, tresci, pokazowy }: { ukryte: Record<string, string>; kod: string; tresci: TresciZgod; pokazowy: boolean }) {
   const [stan, akcja, trwa] = useActionState(wyslijZapytanie, undefined);
   // Znacznik czasu otwarcia formularza (sygnał antyspamowy: boty wysyłają w ułamku sekundy).
   const [t0] = useState(() => Date.now());
   const b = stan?.bledy ?? {};
   const w = stan?.wartosci ?? {};
+  // Z JS wysyłamy bez automatycznego resetu formularza (React 19 czyści pola po akcji): po błędzie walidacji klient
+  // nie traci wybranego terminu ani zaznaczonych zgód. Bez JS działa zwykłe `action`.
+  const bezResetu = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const dane = new FormData(e.currentTarget);
+    startTransition(() => akcja(dane));
+  };
   const blad = (t?: string, id?: string) => t && <p id={id} className="mt-1 text-sm font-semibold text-red-700" role="alert">{t}</p>;
   return (
-    <form action={akcja} className="karta space-y-4 p-5 md:p-6" noValidate>
+    <form action={akcja} onSubmit={bezResetu} className="karta space-y-4 p-5 md:p-6" noValidate>
       <input type="hidden" name="t0" value={t0} />
       {Object.entries(ukryte).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -55,13 +65,14 @@ export function FormularzZapytania({ ukryte, kod }: { ukryte: Record<string, str
       </div>
       <fieldset className="space-y-3 border-t border-ramka pt-4">
         <legend className="mb-1 text-sm font-semibold">Zgody (domyślnie niezaznaczone)</legend>
-        <Zgoda nazwa="zgodaTelefon" wymagana blad={b.zgodaTelefon}>Zgadzam się na kontakt telefoniczny w sprawie mojego zapytania.</Zgoda>
-        <Zgoda nazwa="zgodaInstalatorzy" wymagana blad={b.zgodaInstalatorzy}>Zgadzam się na przekazanie mojego zapytania instalatorom zarejestrowanym na platformie z mojego regionu.</Zgoda>
-        <Zgoda nazwa="zgodaMarketing">Chcę otrzymywać informacje handlowe e-mailem.</Zgoda>
-        <Zgoda nazwa="zgodaPrzeglady">Chcę dostawać przypomnienia o przeglądach urządzenia.</Zgoda>
+        {Object.entries(tresci).map(([r, t]) => <input key={r} type="hidden" name={`wersja_${r}`} value={t.wersja} />)}
+        <Zgoda nazwa="zgodaTelefon" wymagana blad={b.zgodaTelefon}>{tresci.kontakt_telefoniczny?.tresc}</Zgoda>
+        <Zgoda nazwa="zgodaInstalatorzy" wymagana blad={b.zgodaInstalatorzy}>{tresci.przekazanie_instalatorom?.tresc}</Zgoda>
+        <Zgoda nazwa="zgodaMarketing">{tresci.marketing_email?.tresc}</Zgoda>
+        <Zgoda nazwa="zgodaPrzeglady">{tresci.przypomnienia_przeglady?.tresc}</Zgoda>
       </fieldset>
       <button className="przycisk w-full" disabled={trwa}>{trwa ? "Wysyłanie…" : "Wyślij zapytanie"}</button>
-      <p className="text-xs text-pomocniczy">Administratorem danych jest Piecomat. Szczegóły w polityce prywatności. Wersja pokazowa: zapytanie nie jest zapisywane ani przekazywane.</p>
+      <p className="text-xs text-pomocniczy">Administratorem danych jest Piecomat. Szczegóły w <Link className="link" href="/polityka-prywatnosci">polityce prywatności</Link>.{pokazowy && " Wersja pokazowa: zapytanie nie jest zapisywane ani przekazywane."}</p>
     </form>
   );
 }

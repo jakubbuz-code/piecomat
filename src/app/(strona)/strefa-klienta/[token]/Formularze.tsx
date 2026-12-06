@@ -8,6 +8,7 @@ import {
   akcjaDokument, akcjaFinansowanie, akcjaNowyLink, akcjaOdhacz, akcjaOpinia, akcjaPotwierdzPrzeglad, akcjaPrzypomnienia,
   akcjaRozpocznijWniosek, akcjaUsunDane, type Stan,
 } from "./akcje";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 function Komunikat({ s }: { s: Stan }) {
   if (s?.blad) return <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{s.blad}</p>;
@@ -18,22 +19,24 @@ function Komunikat({ s }: { s: Stan }) {
 export function PotwierdzPrzeglad({ token }: { token: string }) {
   const [s, akcja, trwa] = useActionState(akcjaPotwierdzPrzeglad.bind(null, token), undefined);
   return (
-    <form action={akcja} className="mt-3">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-3">
       <button className="przycisk" disabled={trwa || !!s?.ok}>{trwa ? "Wysyłam…" : "Potwierdzam, chcę umówić przegląd"}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
-export function Przypomnienia({ token, wlaczone }: { token: string; wlaczone: boolean }) {
+/** trescZgody / wersjaZgody – aktualna treść zgody „przypomnienia_przeglady” z panelu (wersja trafia do logu zgód). */
+export function Przypomnienia({ token, wlaczone, trescZgody, wersjaZgody }: { token: string; wlaczone: boolean; trescZgody: string; wersjaZgody: number }) {
   const [s, akcja, trwa] = useActionState(akcjaPrzypomnienia.bind(null, token), undefined);
   return (
-    <form action={akcja} className="mt-3">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-3">
       <input type="hidden" name="wlacz" value={wlaczone ? "nie" : "tak"} />
+      <input type="hidden" name="wersja_przypomnienia_przeglady" value={wersjaZgody} />
       <button className="przycisk-drugi w-full" disabled={trwa}>{wlaczone ? "Wyłącz przypomnienia o przeglądach" : "Włącz przypomnienia o przeglądach"}</button>
-      {!wlaczone && <p className="mt-1 text-xs text-pomocniczy">Włączenie oznacza zgodę na przypomnienia e-mail o przeglądach (możesz ją wycofać jednym kliknięciem).</p>}
+      {!wlaczone && <p className="mt-1 text-xs text-pomocniczy">Włączenie oznacza zgodę: „{trescZgody}” (możesz ją wycofać jednym kliknięciem).</p>}
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
@@ -42,12 +45,12 @@ export function Opinia({ token }: { token: string }) {
   const [ocena, setOcena] = useState(0);
   if (s?.ok) return <Komunikat s={s} />;
   return (
-    <form action={akcja} className="mt-3 space-y-3">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-3 space-y-3">
       <fieldset>
         <legend className="etykieta">Ocena instalatora</legend>
         <div className="flex gap-1" role="radiogroup">
           {[1, 2, 3, 4, 5].map((n) => (
-            <label key={n} className="cursor-pointer text-3xl leading-none" title={`${n} / 5`}>
+            <label key={n} className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg text-3xl leading-none has-focus-visible:outline-3 has-focus-visible:outline-plomien has-focus-visible:outline-solid" title={`${n} / 5`}>
               <input type="radio" name="ocena" value={n} className="sr-only" checked={ocena === n} onChange={() => setOcena(n)} required />
               <span aria-hidden className={n <= ocena ? "text-plomien" : "text-popiol"}>★</span>
               <span className="sr-only">{n} z 5</span>
@@ -59,24 +62,24 @@ export function Opinia({ token }: { token: string }) {
         <textarea id="komentarz" name="komentarz" maxLength={2000} rows={3} className="pole" /></div>
       <button className="przycisk" disabled={trwa}>{trwa ? "Wysyłam…" : "Wyślij opinię"}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
 export function RozpocznijWniosek({ token }: { token: string }) {
   const [s, akcja, trwa] = useActionState(akcjaRozpocznijWniosek.bind(null, token), undefined);
   return (
-    <form action={akcja} className="mt-3">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-3">
       <button className="przycisk" disabled={trwa}>Zaczynam przygotowanie wniosku</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
 export function DodajDokument({ token, pozycje }: { token: string; pozycje: { klucz: string; nazwa: string }[] }) {
   const [s, akcja, trwa] = useActionState(akcjaDokument.bind(null, token), undefined);
   return (
-    <form action={akcja} className="mt-4 space-y-3 rounded-2xl border border-ramka p-4">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-4 space-y-3 rounded-2xl border border-ramka p-4">
       <div><label className="etykieta" htmlFor="klucz-dok">Dokument</label>
         <select id="klucz-dok" name="klucz" className="pole" required defaultValue="">
           <option value="" disabled>Wybierz pozycję z listy…</option>
@@ -86,19 +89,19 @@ export function DodajDokument({ token, pozycje }: { token: string; pozycje: { kl
         <input id="plik-dok" name="plik" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" className="pole" required /></div>
       <button className="przycisk-drugi" disabled={trwa}>{trwa ? "Przesyłam…" : "Dodaj dokument"}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
 export function Odhacz({ token, klucz, gotowe }: { token: string; klucz: string; gotowe: boolean }) {
   const [s, akcja, trwa] = useActionState(akcjaOdhacz.bind(null, token), undefined);
   return (
-    <form action={akcja} className="inline">
+    <FormularzBezResetu action={akcja} stan={s} className="inline">
       <input type="hidden" name="klucz" value={klucz} />
       <input type="hidden" name="gotowe" value={gotowe ? "nie" : "tak"} />
       <button className="link text-xs" disabled={trwa}>{gotowe ? "cofnij oznaczenie" : "oznacz jako gotowe"}</button>
       {s?.blad && <span role="alert" className="ml-2 text-xs text-red-700">{s.blad}</span>}
-    </form>
+    </FormularzBezResetu>
   );
 }
 
@@ -106,6 +109,10 @@ export interface ParametryFinansowania {
   partner: string; okresyMies: number[]; kwotaMinGrosze: number | null; kwotaMaxGrosze: number | null;
   /** Rata z przykładu reprezentatywnego partnera (sformatowana) – Piecomat sam nie liczy rat. */
   rataPrzykladu: string; kwotaPrzykladu: string; okresPrzykladu: number | null;
+  /** Obowiązująca treść zgody (z panelu, {partner} = nazwa partnera). */
+  trescZgody: string;
+  /** Wersja tej treści – pole ukryte, do logu zgód. */
+  wersjaZgody: number;
 }
 
 /** Zapytanie o finansowanie. Bez własnego wyliczenia raty: ratę dla wybranej kwoty i okresu podaje partner. */
@@ -114,7 +121,7 @@ export function Finansowanie({ token, p }: { token: string; p: ParametryFinansow
   const [kwota, setKwota] = useState("");
   const [okres, setOkres] = useState(String(p.okresyMies[0]));
   return (
-    <form action={akcja} className="mt-3 space-y-3">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-3 space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className="etykieta" htmlFor="kwota-kr">Kwota (zł)</label>
           <input id="kwota-kr" name="kwota" inputMode="decimal" className="pole" value={kwota} onChange={(e) => setKwota(e.target.value)} required /></div>
@@ -128,31 +135,32 @@ export function Finansowanie({ token, p }: { token: string; p: ParametryFinansow
         Rata dla wybranej kwoty i okresu: <strong>{RATA_DO_WERYFIKACJI}</strong>
         <span className="block text-xs text-pomocniczy">Przykład reprezentatywny partnera ({p.partner}): rata {p.rataPrzykladu}{p.okresPrzykladu != null ? ` przy kwocie ${p.kwotaPrzykladu} na ${p.okresPrzykladu} mies.` : ""}. Nie jest to oferta – decyzję i warunki podaje partner.</span>
       </p>
-      <Zgoda nazwa="zgodaFinansowanie">Zgadzam się na przekazanie moich danych (imię, telefon, e-mail, numer zapytania, kwota i okres) partnerowi finansowemu {p.partner} w celu przygotowania oferty finansowania.</Zgoda>
+      <input type="hidden" name="wersja_przekazanie_partnerowi_finansowemu" value={p.wersjaZgody} />
+      <Zgoda nazwa="zgodaFinansowanie">{p.trescZgody.replaceAll("{partner}", p.partner)}</Zgoda>
       <button className="przycisk" disabled={trwa}>{trwa ? "Wysyłam…" : "Wyślij zapytanie do partnera"}</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
 export function UsunDane({ token }: { token: string }) {
   const [s, akcja, trwa] = useActionState(akcjaUsunDane.bind(null, token), undefined);
   return (
-    <form action={akcja} onSubmit={(e) => { if (!confirm("Zgłosić żądanie usunięcia danych tego zapytania?")) e.preventDefault(); }}>
+    <FormularzBezResetu action={akcja} stan={s} onSubmit={(e) => { if (!confirm("Zgłosić żądanie usunięcia danych tego zapytania?")) e.preventDefault(); }}>
       <button className="przycisk-drugi w-full" disabled={trwa || !!s?.ok}>Usuń moje dane</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }
 
 export function NowyLink() {
   const [s, akcja, trwa] = useActionState(akcjaNowyLink, undefined);
   return (
-    <form action={akcja} className="mt-4 space-y-3">
+    <FormularzBezResetu action={akcja} stan={s} className="mt-4 space-y-3">
       <div><label className="etykieta" htmlFor="numer">Numer zapytania</label><input id="numer" name="numer" className="pole" placeholder="PCM-…" required maxLength={40} /></div>
       <div><label className="etykieta" htmlFor="email">E-mail podany w zapytaniu</label><input id="email" name="email" type="email" className="pole" required maxLength={120} /></div>
       <button className="przycisk" disabled={trwa}>Wyślij nowy link</button>
       <Komunikat s={s} />
-    </form>
+    </FormularzBezResetu>
   );
 }

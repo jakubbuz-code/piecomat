@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { kategorie } from "@/lib/demo/katalog";
-import { produktyKategorii } from "@/lib/demo/katalog";
+import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { Kontener, NaglowekStrony } from "@/components/ui/Sekcja";
 import { Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
+
+// Lista kategorii i liczby produktów pochodzą z bazy – renderowanie przy każdym żądaniu (jak pozostałe strony katalogu),
+// żeby zmiany kategorii w panelu były widoczne od razu, a build bez bazy nie zapisał danych z kodu na stałe.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Porównywarka źródeł ciepła i urządzeń",
   description: "Porównaj urządzenia tej samej kategorii albo różne technologie ogrzewania dla swojego domu. Ranking nie zależy od reklam.",
 };
 
-export default function Porownaj() {
+export default async function Porownaj() {
+  const { kategorie, produktyKategorii } = await pobierzKatalog();
   const grupy = [...new Set(kategorie.map((k) => k.grupa))];
   return (
     <>

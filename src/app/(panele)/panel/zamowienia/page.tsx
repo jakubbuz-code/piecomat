@@ -12,12 +12,12 @@ import { nowyZBom } from "./akcje";
 export default async function Zamowienia() {
   if (!bazaDostepna()) notFound();
   const [lista, hurtownie] = await Promise.all([
-    db().zamowienieHurtowni.findMany({ orderBy: { utworzono: "desc" }, take: 100, include: { hurtownia: { select: { nazwa: true } }, zapytanie: { select: { numer: true } }, _count: { select: { pozycje: true } } } }),
+    db().zamowienieHurtowni.findMany({ orderBy: { utworzono: "desc" }, take: 100, include: { hurtownia: { select: { nazwa: true } }, zapytanie: { select: { numer: true } }, zamowienieKlienta: { select: { id: true, numer: true } }, _count: { select: { pozycje: true } } } }),
     db().hurtownia.findMany({ where: { aktywna: true }, orderBy: { nazwa: "asc" }, select: { id: true, nazwa: true, demo: true } }),
   ]);
   return (
     <>
-      <TytulPanelu tytul="Zamówienia do hurtowni" opis="Szkielet etapu 15: zamówienie z pozycji BOM zestawu, statusy i eksport CSV. Bez płatności i bez wysyłki – adapter wysyłki to atrapa." />
+      <TytulPanelu tytul="Zamówienia do hurtowni" opis="Zamówienia z pozycji BOM zestawu, statusy i eksport CSV. Wysyłka e-mailem przez skrzynkę nadawczą (dostawca e-mail to atrapa). Zamówienia opłacone przez klientów tworzysz w „Sprzedaż i płatności”." />
       <Sekcja tytul="Nowe zamówienie z BOM zapytania" opis="Tylko dla zapytań z konfiguracją zweryfikowaną przez instalatora (sekcja 11). Prace montażowe nie trafiają do zamówienia.">
         <div className="karta p-5">
           {hurtownie.length === 0 ? <p className="text-sm text-pomocniczy">Najpierw dodaj hurtownię w <Link className="link" href="/panel/ceny">Ceny i import</Link>.</p> : (
@@ -35,7 +35,7 @@ export default async function Zamowienia() {
               <tr key={z.id}>
                 <td className="px-4 py-3"><Link className="link font-semibold" href={`/panel/zamowienia/${z.id}`}>{z.numer}</Link> {z.demo && <Demo />}</td>
                 <td className="px-4 py-3">{z.hurtownia.nazwa}</td>
-                <td className="px-4 py-3">{z.zapytanie?.numer ?? "–"}</td>
+                <td className="px-4 py-3">{z.zapytanie?.numer ?? "–"}{z.zamowienieKlienta && <> · <Link className="link" href={`/panel/sprzedaz/${z.zamowienieKlienta.id}`}>{z.zamowienieKlienta.numer}</Link></>}</td>
                 <td className="px-4 py-3">{z._count.pozycje}</td>
                 <td className="px-4 py-3">{ETYKIETY_STATUSU_ZAMOWIENIA[z.status]}</td>
                 <td className="px-4 py-3">{dataGodzina(z.utworzono)}</td>

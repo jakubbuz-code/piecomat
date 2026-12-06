@@ -55,6 +55,8 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
+        # Identyfikator żądania w logach błędów aplikacji (JSON) – ten sam co w logu nginx, jeśli dodasz \$request_id do log_format.
+        proxy_set_header X-Request-Id \$request_id;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_set_header Upgrade \$http_upgrade;
@@ -76,7 +78,7 @@ if sudo certbot --nginx -d "$DOMENA" --non-interactive --keep-until-expiring --r
 else
   echo "UWAGA: certyfikat nie został wydany – strona działa na razie po HTTP. Sprawdzę przyczynę."
 fi
-sudo nginx -t > /dev/null 2>&1 || { wycofaj; sudo systemctl reload nginx; blad "konfiguracja po certbocie niepoprawna – wycofano Piecomat z nginx"; }
+sudo nginx -t > /dev/null 2>&1 || { wycofaj; if sudo nginx -t; then sudo systemctl reload nginx; else echo "nginx -t nadal zgłasza błąd po wycofaniu – NIE przeładowuję nginx (działa poprzednia konfiguracja w pamięci)." >&2; fi; blad "konfiguracja po certbocie niepoprawna – wycofano Piecomat z nginx"; }
 
 krok "5. Sprawdzenie"
 echo "https://${DOMENA} bez hasła: HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://${DOMENA}/" || echo brak) (oczekiwane 401)"

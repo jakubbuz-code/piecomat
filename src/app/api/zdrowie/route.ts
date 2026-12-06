@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
-import { bazaDostepna, db } from "@/lib/db";
+import { cronAutoryzowany } from "@/lib/system/cron";
+import { zdrowie } from "@/lib/system/serwer";
 
 export const dynamic = "force-dynamic";
 
-/** Sprawdzenie działania (Docker HEALTHCHECK, monitoring dostępności). Bez szczegółów błędów na zewnątrz. */
-export async function GET() {
-  if (!bazaDostepna()) return NextResponse.json({ ok: false, baza: "brak konfiguracji" }, { status: 503 });
-  try {
-    await db().$queryRaw`SELECT 1`;
-    return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ ok: false, baza: "niedostępna" }, { status: 503 });
-  }
+/**
+ * Sprawdzenie działania (Docker HEALTHCHECK, deploy/monitor.sh). Publicznie tylko { ok, stan } – bez wersji,
+ * czasu pracy i stanu kolejki. Szczegóły (wersja = commit, czas pracy, baza, kolejka wysyłek) tylko z nagłówkiem
+ * „Authorization: Bearer $CRON_SECRET”. 503 tylko przy niedziałającej bazie; zaległa kolejka = stan „uwaga” z kodem 200.
+ */
+export async function GET(req: Request) {
+  const z = await zdrowie();
+  const tresc = cronAutoryzowany(req.headers.get("authorization")) ? z.tresc : { ok: z.tresc.ok, stan: z.tresc.stan };
+  return NextResponse.json(tresc, { status: z.kod, headers: { "cache-control": "no-store" } });
 }

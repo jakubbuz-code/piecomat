@@ -8,6 +8,7 @@ import { Odznaka } from "@/components/ui/Odznaka";
 import { poradnik, poradniki } from "@/lib/tresci/poradniki";
 import { JsonLd } from "@/components/JsonLd";
 import { artykulJsonLd, breadcrumbJsonLd } from "@/lib/seo";
+import { TrescMdx } from "@/components/tresci/TrescMdx";
 
 export function generateStaticParams() {
   return poradniki.map((p) => ({ slug: p.slug }));
@@ -33,14 +34,8 @@ export default async function StronaPoradnika({ params }: { params: Promise<{ sl
       <h1 className="mt-3 text-3xl leading-tight md:text-5xl">{p.tytul}</h1>
       <p className="mt-3 text-lg text-pomocniczy">{p.opis}</p>
 
-      <div className="mt-8 space-y-8">
-        {p.sekcje.map((s) => (
-          <section key={s.naglowek}>
-            <h2 className="text-2xl">{s.naglowek}</h2>
-            {s.akapity.map((a) => <p key={a} className="mt-3 text-pomocniczy">{a}</p>)}
-          </section>
-        ))}
-      </div>
+      <div className="mt-8"><TrescMdx bloki={p.bloki} /></div>
+      {p.pdf && <p className="mt-6 text-sm text-pomocniczy">Wolisz PDF? <Link href="/poradnik" className="link">Wyślemy poradnik na Twój e-mail</Link>.</p>}
 
       {/* Slot partnera: „wyróżnienie w poradniku” (sekcja 15g). Slot bez zatwierdzonej kampanii jest niewidoczny. Reklama zawsze oznaczona „Partner”. */}
       <Suspense fallback={null}><SlotReklamowy slot="poradnik-wyroznienie" className="mt-10" /></Suspense>

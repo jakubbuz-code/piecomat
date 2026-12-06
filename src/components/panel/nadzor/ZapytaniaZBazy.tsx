@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { bazaDostepna, db } from "@/lib/db";
 import { Tabela } from "@/components/panel/Powloka";
 import { Odznaka } from "@/components/ui/Odznaka";
@@ -16,7 +17,7 @@ export async function ZapytaniaZBazy() {
         {lista.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-pomocniczy">Brak zapytań. Wyślij formularz na stronie /zapytanie.</td></tr>}
         {lista.map((z) => (
           <tr key={z.id}>
-            <td className="px-4 py-3 font-semibold">{z.numer}</td>
+            <td className="px-4 py-3 font-semibold"><Link className="link" href={`/panel/zapytania/${z.numer}`}>{z.numer}</Link></td>
             <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(z.utworzono)}</td>
             <td className="px-4 py-3"><Odznaka>{z.status.toLowerCase().replaceAll("_", " ")}</Odznaka></td>
             <td className="px-4 py-3">{z.wojewodztwo ?? "—"}, {z.powiat ?? "—"}</td>

@@ -12,12 +12,14 @@ import { usunZDysku } from "@/lib/pliki/katalog";
 import { LIMIT_DOKUMENTU, TYPY_DOKUMENTOW } from "@/lib/pliki/sygnatury";
 import type { DaneZgloszenia } from "./zgloszenie";
 import { zmianaStatusuKonta } from "./statusy";
+import { koniecDniaWarszawa } from "@/lib/czas";
 
 export const LIMIT_ZGLOSZEN_Z_IP_NA_GODZ = 3;
 /** Zgłoszenia bez rozpoznanego IP (brak X-Real-IP z nginx) dzielą jeden wspólny, twardy limit. */
 export const LIMIT_ZGLOSZEN_BEZ_IP_NA_GODZ = 10;
 const AKCJE_ZGLOSZEN = ["instalator.zgloszenie", "instalator.zgloszenie.powtorne"];
-const data = (v: string) => (v ? new Date(`${v}T23:59:59Z`) : null);
+/** Ważne do końca podanego dnia w czasie polskim (Europe/Warsaw). */
+const data = (v: string) => (v ? koniecDniaWarszawa(v) : null);
 
 export type WynikZgloszenia = { ok: true } | { ok: false; blad: string; status?: number };
 

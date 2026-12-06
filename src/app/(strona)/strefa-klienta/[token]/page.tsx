@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { aktualneTresci } from "@/lib/zgody/serwer";
 import Link from "next/link";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
 import { DoWeryfikacji, Odznaka } from "@/components/ui/Odznaka";
@@ -9,7 +10,8 @@ import { daneStrefy, zapytanieStrefy } from "@/lib/strefa/serwer";
 import { ETAPY_KLIENTA, etapKlienta } from "@/lib/strefa/os";
 import { tokenZdjec } from "@/lib/pliki/token";
 import { ETYKIETY_STATUSU_PLIKU } from "@/lib/pliki/dostep";
-import { ETYKIETY_KONFIGURACJI } from "@/lib/zapytania/przejscia";
+import { ETYKIETY_KONFIGURACJI, mozeOplacic } from "@/lib/zapytania/przejscia";
+import { ETYKIETY_ZAMOWIENIA_KLIENTA } from "@/lib/sprzedaz/reguly";
 import { ETYKIETY_SERWISU } from "@/lib/przeglady/reguly";
 import { ETYKIETY_OPINII } from "@/lib/opinie/reguly";
 import { ZASTRZEZENIE_WNIOSKU, braki, indeksEtapu, nazwaEtapu } from "@/lib/wnioski/reguly";
@@ -41,6 +43,9 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
   if (token === "demo") return <StrefaDemo />;
   const id = bazaDostepna() ? await zapytanieStrefy(token) : null;
   const d = id ? await daneStrefy(id) : null;
+  const tresciZgod = await aktualneTresci(["przekazanie_partnerowi_finansowemu", "przypomnienia_przeglady"]);
+  const zgodaFin = tresciZgod.przekazanie_partnerowi_finansowemu?.tresc ?? "";
+  const zgodaPrzeglady = tresciZgod.przypomnienia_przeglady;
   if (!d) {
     return (
       <>
@@ -82,6 +87,16 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
               </ul>
             )}
             <Link href={linkZdjec} className="przycisk-drugi mt-4">Dosyłam zdjęcia</Link>
+          </section>
+
+          <section className="karta p-5 md:p-6" id="zakup">
+            <h2 className="text-lg">Zakup zestawu</h2>
+            {z.zamowienieKlienta && z.zamowienieKlienta.status !== "ANULOWANE" ? (
+              <p className="mt-2 text-sm">Zamówienie {z.zamowienieKlienta.numer}: <strong>{ETYKIETY_ZAMOWIENIA_KLIENTA[z.zamowienieKlienta.status]}</strong></p>
+            ) : (
+              <p className="mt-2 text-sm text-pomocniczy">{mozeOplacic(z.konfiguracjaStatus) ? "Konfiguracja zatwierdzona – możesz zamówić zestaw z dostawą do domu." : "Zakup będzie możliwy po zatwierdzeniu konfiguracji przez instalatora."}</p>
+            )}
+            <Link href={`/strefa-klienta/${token}/platnosc`} className="przycisk-drugi mt-4">{z.zamowienieKlienta && z.zamowienieKlienta.status !== "ANULOWANE" ? "Szczegóły zamówienia" : "Zamówienie i płatność"}</Link>
           </section>
 
           {moduly.wnioski.wlaczony && (
@@ -174,7 +189,7 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
           {d.finansowanie && (
             <section className="karta p-5 md:p-6" id="finansowanie">
               <h2 className="text-lg">Finansowanie części niepokrytej dotacją</h2>
-              <Finansowanie token={token} p={{ partner: fin.partner, okresyMies: fin.okresyMies, kwotaMinGrosze: fin.kwotaMinGrosze, kwotaMaxGrosze: fin.kwotaMaxGrosze, rataPrzykladu: rataZPrzykladu(przyk), kwotaPrzykladu: zlote(przyk.kwotaKredytuGrosze), okresPrzykladu: przyk.okresMies }} />
+              <Finansowanie token={token} p={{ partner: fin.partner, okresyMies: fin.okresyMies, kwotaMinGrosze: fin.kwotaMinGrosze, kwotaMaxGrosze: fin.kwotaMaxGrosze, rataPrzykladu: rataZPrzykladu(przyk), kwotaPrzykladu: zlote(przyk.kwotaKredytuGrosze), okresPrzykladu: przyk.okresMies, trescZgody: zgodaFin, wersjaZgody: tresciZgod.przekazanie_partnerowi_finansowemu?.wersja ?? 1 }} />
               <p className="mt-4 rounded-xl border border-ramka p-3 text-xs text-pomocniczy">
                 <strong>Przykład reprezentatywny</strong> (dane partnera {fin.partner}, stan na {przyk.dataWyliczenia}): RRSO {przyk.rrsoProc}%, całkowita kwota kredytu {zlote(przyk.kwotaKredytuGrosze)},
                 {" "}oprocentowanie {przyk.oprocentowanieProc}%, prowizja {zlote(przyk.prowizjaGrosze)}, całkowity koszt kredytu {zlote(przyk.calkowityKosztGrosze)},
@@ -207,7 +222,7 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
           <section className="karta p-5">
             <h2 className="text-base">Twoje dane i zgody</h2>
             <div className="mt-3 flex flex-col gap-2">
-              <Przypomnienia token={token} wlaczone={d.zgodaPrzeglady && !z.instalacja?.przypomnieniaWylaczone} />
+              <Przypomnienia token={token} wlaczone={d.zgodaPrzeglady && !z.instalacja?.przypomnieniaWylaczone} trescZgody={zgodaPrzeglady?.tresc ?? ""} wersjaZgody={zgodaPrzeglady?.wersja ?? 1} />
               <form method="post" action="/api/strefa/eksport">
                 <input type="hidden" name="t" value={token} />
                 <button className="przycisk-drugi w-full">Pobierz moje dane</button>

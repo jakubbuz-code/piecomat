@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { atrybutyKategorii, kategoria as kat, produkt as znajdz } from "@/lib/demo/katalog";
-import { lokalizacjaZKodu } from "@/lib/demo/regiony";
+import { pobierzKatalog } from "@/lib/katalog/serwer";
+import { lokalizacja } from "@/lib/regiony/serwer";
 import { etykietaKlasy, zMontazemOd } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
-import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, wartosc } from "@/lib/format";
+import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, lata, wartosc } from "@/lib/format";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
@@ -16,7 +16,7 @@ import { schematyDoDoboru } from "@/lib/silnik/serwer";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const p = znajdz(slug);
+  const p = (await pobierzKatalog()).produkt(slug);
   if (!p) return { title: "Nie znaleziono produktu" };
   return {
     title: `${p.producent} ${p.model}`,
@@ -29,13 +29,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function KartaProduktu({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<SP> }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const p = znajdz(slug);
+  const katalog = await pobierzKatalog();
+  const p = katalog.produkt(slug);
   if (!p) notFound();
-  const k = kat(p.kategoria);
+  const k = katalog.kategoria(p.kategoria);
   const kod = param(sp, "kod");
-  const lok = lokalizacjaZKodu(kod);
-  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru()) : null;
-  const atrybuty = atrybutyKategorii[p.kategoria] ?? [];
+  const lok = await lokalizacja(kod);
+  const montaz = lok ? zMontazemOd(p, lok.wojewodztwo, lok.powiat, await stawkiDoWyceny(lok.wojewodztwo), await schematyDoDoboru(), katalog) : null;
+  const atrybuty = katalog.atrybutyKategorii[p.kategoria] ?? [];
   const bezParametrow = p.mocKw == null && p.cenaBrutto == null;
   const doKodu = kod && lok ? `&kod=${encodeURIComponent(kod)}` : "";
 
@@ -43,7 +44,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
     ["Moc znamionowa", kw(p.mocKw)],
     ["Zakres mocy", p.zakresMocy ? `${p.zakresMocy[0]}–${p.zakresMocy[1]} kW` : BRAK_DANYCH],
     ["Klasa", p.klasa ? etykietaKlasy[p.klasa] : BRAK_DANYCH],
-    ["Gwarancja", p.gwarancjaLata != null ? `${p.gwarancjaLata} lat` : BRAK_DANYCH],
+    ["Gwarancja", p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH],
     ["Ekoprojekt", tnTekst(p.ekoprojekt)],
     ["Lista ZUM", tnTekst(p.listaZum)],
     ["Wymaga zasilania 3-fazowego", tnTekst(p.wymaga3Faz)],
@@ -78,9 +79,13 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
             {k && <p className="mt-2 text-pomocniczy">{k.nazwa}</p>}
           </header>
 
-          {p.licencjaZdjec === "zielony" ? (
-            // Zdjęcie wolno pokazać wyłącznie przy licencji „zielony”. Model nie ma jeszcze pola z adresem pliku – podłączymy w fazie B.
-            <div className="karta flex h-64 items-center justify-center bg-biel text-pomocniczy"><Ikona nazwa="zdjecie" className="h-10 w-10" /><span className="ml-3">Zdjęcie producenta (licencja zielona)</span></div>
+          {p.zdjecie ? (
+            // Zdjęcie wolno pokazać wyłącznie przy licencji „zielony” (zatwierdzona grafika w panelu producentów).
+            <figure className="karta overflow-hidden bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element -- adres z zewnętrznego źródła producenta, bez optymalizacji */}
+              <img src={p.zdjecie.url} alt={`${p.producent} ${p.model}`} className="h-64 w-full object-contain" loading="lazy" />
+              {p.zdjecie.wlasciciel && <figcaption className="px-4 py-2 text-xs text-pomocniczy">Zdjęcie: {p.zdjecie.wlasciciel}</figcaption>}
+            </figure>
           ) : (
             <div className="karta flex h-64 flex-col items-center justify-center gap-2 bg-biel text-center text-pomocniczy">
               <Ikona nazwa="zdjecie" className="h-12 w-12" />
@@ -140,7 +145,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
             <p className="mt-2 text-sm text-pomocniczy">Kryteria oceny: sprawność, gwarancja, serwis w Polsce i cena. Ranking nie zależy od reklam ani płatnych wyróżnień.</p>
             <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
               <li>Sprawność: {p.atrybuty.sprawnosc != null ? `${p.atrybuty.sprawnosc}%` : p.atrybuty.scop55 != null ? `SCOP 55°C: ${p.atrybuty.scop55}` : BRAK_DANYCH}</li>
-              <li>Gwarancja: {p.gwarancjaLata != null ? `${p.gwarancjaLata} lat` : BRAK_DANYCH}</li>
+              <li>Gwarancja: {p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH}</li>
               <li>Serwis w Polsce: {DO_WERYFIKACJI}</li>
               <li>Cena: {kwota(p.cenaBrutto)}</li>
             </ul>
@@ -170,7 +175,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <div className="karta p-6">
             <p className="text-sm text-pomocniczy">Cena urządzenia</p>
-            <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? <>od {kwota(p.cenaBrutto)}*</> : kwota(null)}</p>
+            <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? <>od {kwota(p.cenaBrutto)}*</> : kwota(null)} {p.cenaBrutto != null && p.demo && <Demo />}</p>
             <p className="mt-1 text-xs text-pomocniczy">* Cena brutto urządzenia{p.demo ? " (pokazowa)" : ""}, bez montażu i osprzętu.</p>
             <div className="mt-4 border-t border-ramka pt-4 text-sm">
               {lok ? (

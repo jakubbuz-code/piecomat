@@ -5,11 +5,16 @@ import { headers } from "next/headers";
 import { adresKlienta } from "@/lib/ip";
 import { bazaDostepna } from "@/lib/db";
 import { zapytanieStrefy, wyslijNowyLink, zglosUsuniecie } from "@/lib/strefa/serwer";
-import { potwierdzPrzeglad, ustawPrzypomnienia } from "@/lib/przeglady/serwer";
+import { potwierdzPrzeglad, ustawPrzypomnienia, ZGODA_PRZEGLADY } from "@/lib/przeglady/serwer";
+import { ZGODA_FINANSOWANIE } from "@/lib/finansowanie/serwer";
+import { wersjeDoLogu } from "@/lib/zgody/serwer";
 import { wystawOpinie } from "@/lib/opinie/serwer";
 import { dodajDokument, odhaczPozycje, rozpocznijWniosek } from "@/lib/wnioski/serwer";
 import { zlozWniosekFinansowania } from "@/lib/finansowanie/serwer";
 import type { Wynik } from "@/lib/zapytania/przejscia";
+import { redirect } from "next/navigation";
+import { schematDostawy, type RodzajPlatnosci } from "@/lib/sprzedaz/reguly";
+import { anulujPlatnoscZeStrefy, odstapOdUmowy, rozpocznijPlatnosc, zaplacTestowo } from "@/lib/sprzedaz/serwer";
 
 /**
  * Akcje strefy klienta. Każda akcja sprawdza token od nowa (podpis, termin ważności, dane nieusunięte) –
@@ -38,7 +43,8 @@ export async function akcjaPotwierdzPrzeglad(token: string, _: Stan): Promise<St
 export async function akcjaPrzypomnienia(token: string, _: Stan, f: FormData): Promise<Stan> {
   const wlacz = tekst(f, "wlacz") === "tak";
   const adres = await ip();
-  return zTokenem(token, (id) => ustawPrzypomnienia(id, wlacz, adres), wlacz ? "Przypomnienia o przeglądach włączone." : "Przypomnienia o przeglądach wyłączone.");
+  const wersja = (await wersjeDoLogu([ZGODA_PRZEGLADY], f))[ZGODA_PRZEGLADY];
+  return zTokenem(token, (id) => ustawPrzypomnienia(id, wlacz, adres, wersja), wlacz ? "Przypomnienia o przeglądach włączone." : "Przypomnienia o przeglądach wyłączone.");
 }
 
 export async function akcjaOpinia(token: string, _: Stan, f: FormData): Promise<Stan> {
@@ -62,7 +68,8 @@ export async function akcjaOdhacz(token: string, _: Stan, f: FormData): Promise<
 
 export async function akcjaFinansowanie(token: string, _: Stan, f: FormData): Promise<Stan> {
   const adres = await ip();
-  return zTokenem(token, (id) => zlozWniosekFinansowania(id, { kwota: tekst(f, "kwota"), okres: tekst(f, "okres"), zgoda: tekst(f, "zgodaFinansowanie") === "tak" }, adres),
+  const wersjaZgody = (await wersjeDoLogu([ZGODA_FINANSOWANIE], f))[ZGODA_FINANSOWANIE];
+  return zTokenem(token, (id) => zlozWniosekFinansowania(id, { kwota: tekst(f, "kwota"), okres: tekst(f, "okres"), zgoda: tekst(f, "zgodaFinansowanie") === "tak", wersjaZgody }, adres),
     "Przekazaliśmy wniosek partnerowi finansowemu. Decyzję kredytową podejmuje partner.");
 }
 
@@ -75,4 +82,48 @@ export async function akcjaUsunDane(token: string, _: Stan): Promise<Stan> {
 export async function akcjaNowyLink(_: Stan, f: FormData): Promise<Stan> {
   if (bazaDostepna()) await wyslijNowyLink(tekst(f, "numer"), tekst(f, "email"), await ip());
   return { ok: "Jeśli numer zapytania i e-mail się zgadzają, wysłaliśmy nowy link na ten adres." };
+}
+
+// ───────── Etap 15: płatność za zatwierdzony zestaw ─────────
+
+const RODZAJE: RodzajPlatnosci[] = ["ZALICZKA", "CALOSC", "DOPLATA"];
+
+export async function akcjaPlatnosc(token: string, _: Stan, f: FormData): Promise<Stan> {
+  if (!bazaDostepna()) return { blad: "Strefa klienta jest chwilowo niedostępna." };
+  const id = await zapytanieStrefy(token);
+  if (!id) return NIEWAZNY;
+  const rodzaj = tekst(f, "rodzaj") as RodzajPlatnosci;
+  if (!RODZAJE.includes(rodzaj)) return { blad: "Wybierz formę płatności." };
+  let dostawa = null;
+  if (tekst(f, "nowe") === "tak") {
+    const d = schematDostawy.safeParse({
+      odbiorca: tekst(f, "odbiorca"), ulica: tekst(f, "ulica"), kodPocztowy: tekst(f, "kodPocztowy"), miejscowosc: tekst(f, "miejscowosc"),
+      telefon: tekst(f, "telefon"), konsument: tekst(f, "konsument") || undefined, regulamin: tekst(f, "regulamin") || undefined,
+    });
+    if (!d.success) return { blad: d.error.issues[0]?.message ?? "Uzupełnij dane dostawy." };
+    dostawa = d.data;
+  }
+  const w = await rozpocznijPlatnosc(id, { rodzaj, dostawa, ip: await ip(), adresPowrotu: `/strefa-klienta/${token}/platnosc` });
+  if (!w.ok) return { blad: w.blad };
+  redirect(w.adres);
+}
+
+export async function akcjaZaplacTestowo(token: string, platnoscId: string, _: Stan): Promise<Stan> {
+  const s = await zTokenem(token, (id) => zaplacTestowo(id, platnoscId), "Płatność testowa przyjęta.");
+  if (s?.blad) return s;
+  redirect(`/strefa-klienta/${token}/platnosc?oplacono=1`);
+}
+
+export async function akcjaAnulujPlatnosc(token: string, platnoscId: string, _: Stan): Promise<Stan> {
+  const s = await zTokenem(token, (id) => anulujPlatnoscZeStrefy(id, platnoscId), "Płatność anulowana.");
+  if (s?.blad) return s;
+  redirect(`/strefa-klienta/${token}/platnosc`);
+}
+
+export async function akcjaOdstap(token: string, _: Stan, f: FormData): Promise<Stan> {
+  if (tekst(f, "potwierdzam") !== "tak") return { blad: "Zaznacz potwierdzenie oświadczenia o odstąpieniu." };
+  const adres = await ip();
+  const s = await zTokenem(token, (id) => odstapOdUmowy(id, adres), "Przyjęliśmy oświadczenie o odstąpieniu od umowy. Potwierdzenie wyślemy na e-mail.");
+  revalidatePath(`/strefa-klienta/${token}/platnosc`);
+  return s;
 }

@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { testujWebhook, uniewaznijKlucz, utworzKluczApi, zapiszWebhook, type StanIntegracji } from "./akcje";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 function Wynik({ s }: { s?: StanIntegracji }) {
   if (!s) return null;
@@ -34,16 +35,16 @@ export function IntegracjeZBazy({ url, maSekret, klucze }: { url: string; maSekr
       <section className="karta p-5">
         <h2 className="text-lg">Webhook</h2>
         <p className="mt-1 text-sm text-pomocniczy">Zapytania wysyłamy metodą POST na ten adres, z podpisem HMAC-SHA256.</p>
-        <form action={zapisz} className="mt-4 space-y-3">
+        <FormularzBezResetu action={zapisz} stan={sZ} className="mt-4 space-y-3">
           <div><label htmlFor="url" className="etykieta">Adres URL (https)</label><input id="url" name="url" type="url" className="pole" defaultValue={url} required placeholder="https://twoja-strona.pl/piecomat" /></div>
           {maSekret && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="nowySekret" value="tak" className="h-5 w-5" /> Wygeneruj nowy sekret (stary przestanie działać)</label>}
           <button className="przycisk" disabled={zapisuje}>{zapisuje ? "Zapisywanie…" : "Zapisz webhook"}</button>
-        </form>
+        </FormularzBezResetu>
         <Wynik s={sZ} />
-        <form action={testuj} className="mt-4 border-t border-ramka pt-4">
+        <FormularzBezResetu action={testuj} stan={sT} className="mt-4 border-t border-ramka pt-4">
           <button className="przycisk-drugi" disabled={testuje || !url}>{testuje ? "Wysyłam…" : "Test połączenia"}</button>
           <p className="mt-2 text-xs text-pomocniczy">Wysyła zapytanie testowe PCM-TEST-00000 z prawdziwym podpisem.</p>
-        </form>
+        </FormularzBezResetu>
         <Wynik s={sT} />
       </section>
       <section className="karta p-5">
@@ -58,7 +59,7 @@ export function IntegracjeZBazy({ url, maSekret, klucze }: { url: string; maSekr
             </li>
           ))}
         </ul>
-        <form action={utworz} className="mt-4"><button className="przycisk-drugi" disabled={tworzy}>Utwórz klucz API</button></form>
+        <FormularzBezResetu action={utworz} stan={sK} className="mt-4"><button className="przycisk-drugi" disabled={tworzy}>Utwórz klucz API</button></FormularzBezResetu>
         <Wynik s={sK} />
       </section>
     </div>

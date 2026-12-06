@@ -92,7 +92,7 @@ export default async function Przydzialy() {
             const byli = [...new Set(z.przydzialy.map((p) => firmy.find((f) => f.id === p.instalatorId)?.nazwa ?? p.instalatorId))];
             return (
               <tr key={z.id}>
-                <td className="px-4 py-3 font-semibold">{z.numer}</td>
+                <td className="px-4 py-3 font-semibold"><Link className="link" href={`/panel/zapytania/${z.numer}`}>{z.numer}</Link></td>
                 <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(z.utworzono)}</td>
                 <td className="px-4 py-3">{z.wojewodztwo ?? "—"}{z.powiat ? `, ${z.powiat}` : ""}</td>
                 <td className="px-4 py-3">{z.kategoria ?? "—"}</td>

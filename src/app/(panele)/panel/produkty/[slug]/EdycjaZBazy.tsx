@@ -7,6 +7,7 @@ import { TytulPanelu } from "@/components/panel/Powloka";
 import { Demo, DoWeryfikacji } from "@/components/ui/Odznaka";
 import { FormularzProduktu } from "./FormularzProduktu";
 import { CenyProduktu } from "./CenyProduktu";
+import { DokumentyIGrafiki } from "./DokumentyIGrafiki";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
 
@@ -48,6 +49,7 @@ export async function EdycjaZBazy({ slug }: { slug: string }) {
         log: log.map((l) => ({ akcja: l.akcja, kto: s((l.zmiany as { kto?: string } | null)?.kto), kiedy: dataGodzina(l.kiedy) })),
       }} />
       <CenyProduktu produktId={p.id} slug={slug} ean={p.ean} kodProducenta={p.kodProducenta} />
+      <DokumentyIGrafiki produktId={p.id} />
     </>
   );
 }

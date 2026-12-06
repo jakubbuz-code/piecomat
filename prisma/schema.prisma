@@ -240,6 +240,7 @@ model Produkt {
   pozycjeZamowien         PozycjaZamowienia[]
   grafiki                 Grafika[]
   wymaganiaKominowe       WymaganieKominowe[]
+  uwagiKontrolne          UwagaKontrolna[]
 
   @@index([kodProducenta])
 }
@@ -461,8 +462,13 @@ model ZamowienieHurtowni {
   zmieniono   DateTime            @updatedAt
   demo        Boolean             @default(false)
   pozycje     PozycjaZamowienia[]
+  /// Etap 15: zamówienie klienta, którego towar zamawiamy (dostawa na adres klienta).
+  zamowienieKlientaId String?
+  zamowienieKlienta   ZamowienieKlienta?  @relation(fields: [zamowienieKlientaId], references: [id])
+  adresDostawy        Json? // { odbiorca, ulica, kodPocztowy, miejscowosc, telefon } – kopia z zamówienia klienta
 
   @@index([status, utworzono])
+  @@index([zamowienieKlientaId])
 }
 
 model PozycjaZamowienia {
@@ -648,6 +654,7 @@ model Instalator {
   instalacje          Instalacja[]
   opinie              Opinia[]
   zapytaniaSerwisowe  ZapytanieSerwisowe[]
+  akceptacjeUmowy     AkceptacjaUmowy[]
 }
 
 model ObszarDzialania {
@@ -730,6 +737,7 @@ model Zapytanie {
   przydzialy          PrzydzialZapytania[]
   pliki               Plik[]
   zamowienia          ZamowienieHurtowni[]
+  zamowienieKlienta   ZamowienieKlienta?
   konfiguracjaStatus  StatusKonfiguracji       @default(NIEZWERYFIKOWANA) // sekcja 11: weryfikacja przez instalatora przed płatnością
   konfiguracjaUwagi   String?
   pierwszyKontakt     DateTime? // 15j/15a: pierwsze połączenie instalatora z klientem przez centralkę
@@ -1392,4 +1400,289 @@ model ZdarzenieSciezki {
   kiedy       DateTime    @default(now())
 
   @@index([etap, kiedy])
+}
+
+// ───────── Treści prawne: zgody i umowa instalatora (sekcja 17) ─────────
+
+/**
+ * Wersjonowana treść prawna: zgoda (rodzaj = klucz zgody, np. „kontakt_telefoniczny”) albo umowa instalatora
+ * („umowa_instalatora”). Nowa treść = nowa wersja (bez nadpisywania). Obowiązuje najwyższa wersja z obowiazujeOd ≤ teraz.
+ * Log zgód (Zgoda.wersjaTresci) wskazuje wersję widzianą przez klienta.
+ */
+model TrescPrawna {
+  id           String             @id @default(cuid())
+  rodzaj       String
+  wersja       Int
+  tytul        String
+  tresc        String
+  obowiazujeOd DateTime           @default(now())
+  autor        String?
+  utworzono    DateTime           @default(now())
+  akceptacje   AkceptacjaUmowy[]
+
+  @@unique([rodzaj, wersja])
+}
+
+/** Log akceptacji umowy z Piecomatem przez instalatora: wersja, kto, kiedy, IP. */
+model AkceptacjaUmowy {
+  id           String      @id @default(cuid())
+  trescId      String
+  tresc        TrescPrawna @relation(fields: [trescId], references: [id])
+  instalatorId String
+  instalator   Instalator  @relation(fields: [instalatorId], references: [id])
+  uzytkownik   String? // e-mail konta, które zaakceptowało
+  ip           String?
+  kiedy        DateTime    @default(now())
+
+  @@unique([trescId, instalatorId])
+  @@index([instalatorId])
+}
+
+// ───────── Etap 15: sprzedaż zestawów (sekcje 11 i 14) ─────────
+
+enum StatusZamowieniaKlienta {
+  OCZEKUJE_NA_PLATNOSC
+  ZALICZKA_OPLACONA
+  OPLACONE
+  ZAMOWIONE // zamówienie przekazane do hurtowni
+  WYSLANE // hurtownia wysłała towar do klienta
+  DOSTARCZONE
+  ODSTAPIENIE // konsument odstąpił od umowy (14 dni) – czeka na zwrot towaru i płatności
+  ZWROT
+  REKLAMACJA
+  ANULOWANE
+}
+
+enum RodzajPlatnosciKlienta {
+  ZALICZKA
+  CALOSC
+  DOPLATA
+}
+
+enum RodzajWpisuSprzedazy {
+  WPLATA
+  ZWROT
+}
+
+/**
+ * Zamówienie klienta na zatwierdzony zestaw (jedno na zapytanie; anulowane można przygotować ponownie).
+ * Kwoty w groszach (Int). Opłacona kwota = suma wpisów WpisSprzedazy (niezmienialnych).
+ */
+model ZamowienieKlienta {
+  id                     String                     @id @default(cuid())
+  numer                  String                     @unique
+  zapytanieId            String                     @unique
+  zapytanie              Zapytanie                  @relation(fields: [zapytanieId], references: [id], onDelete: Restrict)
+  status                 StatusZamowieniaKlienta    @default(OCZEKUJE_NA_PLATNOSC)
+  kwotaBruttoGrosze      Int
+  konsument              Boolean // prawo odstąpienia 14 dni
+  odbiorca               String?
+  ulica                  String?
+  kodPocztowy            String?
+  miejscowosc            String?
+  telefon                String?
+  email                  String?
+  regulaminWersja        Int
+  regulaminZaakceptowano DateTime
+  ip                     String?
+  dostarczono            DateTime?
+  odstapiono             DateTime?
+  historia               Json // { status, kto, kiedy, uwaga? }[]
+  demo                   Boolean                    @default(false)
+  utworzono              DateTime                   @default(now())
+  zmieniono              DateTime                   @updatedAt
+  pozycje                PozycjaZamowieniaKlienta[]
+  platnosci              PlatnoscKlienta[]
+  wpisy                  WpisSprzedazy[]
+  zamowieniaHurtowni     ZamowienieHurtowni[]
+  zdarzeniaCrm           ZdarzenieCrm[]
+  wplatyDoWyjasnienia    WplataDoWyjasnienia[]
+
+  @@index([status, utworzono])
+}
+
+/**
+ * Pozycja zamówienia klienta: migawka cen z chwili przygotowania zamówienia (Decimal).
+ */
+model PozycjaZamowieniaKlienta {
+  id              String            @id @default(cuid())
+  zamowienieId    String
+  zamowienie      ZamowienieKlienta @relation(fields: [zamowienieId], references: [id], onDelete: Cascade)
+  produktId       String?
+  slug            String?
+  nazwa           String
+  ilosc           Decimal
+  jednostka       String
+  cenaBrutto      Decimal // jednostkowa cena sprzedaży brutto
+  cenaNetto       Decimal? // jednostkowa netto ze źródła ceny (null = liczona z VAT albo do weryfikacji)
+  vatProc         Decimal? // stawka VAT z konfiguracji w chwili zamówienia (null = do ustalenia)
+  cenaZakupuNetto Decimal? // null = do weryfikacji
+  zrodloCeny      String
+}
+
+/**
+ * Płatność klienta u operatora płatności (na start wyłącznie atrapa w trybie testowym).
+ */
+model PlatnoscKlienta {
+  id           String                 @id @default(cuid())
+  zamowienieId String
+  zamowienie   ZamowienieKlienta      @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  rodzaj       RodzajPlatnosciKlienta
+  kwotaGrosze  Int
+  status       StatusPlatnosci        @default(OCZEKUJE)
+  operator     String
+  testowa      Boolean                @default(true)
+  zewnetrzneId String?                @unique
+  utworzono    DateTime               @default(now())
+  oplacono     DateTime?
+
+  @@index([zamowienieId, utworzono])
+}
+
+enum StatusWplatyDoWyjasnienia {
+  DO_WYJASNIENIA
+  ZWROCONA
+  WYJASNIONA
+}
+
+/**
+ * Wpłata, którą operator potwierdził dla płatności już anulowanej (np. zmiana konfiguracji w trakcie płacenia).
+ * Nie wchodzi do księgi ani salda zamówienia – nadzór dostaje alert i decyduje: zwrot klientowi albo wyjaśnienie.
+ * Jedna na płatność (powtórzone powiadomienie nie dubluje).
+ */
+model WplataDoWyjasnienia {
+  id           String                    @id @default(cuid())
+  platnoscId   String                    @unique
+  zamowienieId String
+  zamowienie   ZamowienieKlienta         @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  kwotaGrosze  Int
+  zewnetrzneId String?
+  zdarzenieId  String?
+  status       StatusWplatyDoWyjasnienia @default(DO_WYJASNIENIA)
+  powod        String
+  kto          String
+  demo         Boolean                   @default(false)
+  utworzono    DateTime                  @default(now())
+  rozpatrzono  DateTime?
+  rozpatrzyl   String?
+
+  @@index([status, utworzono])
+}
+
+/**
+ * Księga płatności klienta: każda wpłata i zwrot to nowy, niezmienialny wpis (trigger w bazie).
+ * kwotaGrosze: + wpłata, − zwrot. Saldo zamówienia = suma.
+ */
+model WpisSprzedazy {
+  id                String               @id @default(cuid())
+  zamowienieId      String
+  zamowienie        ZamowienieKlienta    @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  rodzaj            RodzajWpisuSprzedazy
+  kwotaGrosze       Int
+  kluczIdempotencji String               @unique
+  platnoscId        String?
+  opis              String?
+  kto               String
+  utworzono         DateTime             @default(now())
+  demo              Boolean              @default(false)
+
+  @@index([zamowienieId, utworzono])
+}
+
+/**
+ * Zdarzenia do CRM (outbox): zapis w transakcji zmiany, dostarczenie przez łącznik (mock) z ponawianiem.
+ */
+model ZdarzenieCrm {
+  id                String             @id @default(cuid())
+  rodzaj            String // np. zamowienie.status, zamowienie.platnosc
+  kanal             String // crm:mock
+  zamowienieId      String?
+  zamowienie        ZamowienieKlienta? @relation(fields: [zamowienieId], references: [id], onDelete: SetNull)
+  zapytanieId       String?
+  dane              Json
+  kluczIdempotencji String             @unique
+  status            StatusDostarczenia @default(W_KOLEJCE)
+  proby             Int                @default(0)
+  odpowiedz         String?
+  nastepnaProba     DateTime?
+  utworzono         DateTime           @default(now())
+  zmieniono         DateTime           @updatedAt
+
+  @@index([status, nastepnaProba])
+  @@index([zamowienieId])
+}
+
+/**
+ * Regulamin sprzedaży – wersjonowany (każda zmiana = nowa wersja). Szkic do uzupełnienia przez prawnika.
+ */
+model RegulaminSprzedazy {
+  id        String   @id @default(cuid())
+  wersja    Int      @unique
+  tresc     String
+  szkic     Boolean  @default(true)
+  utworzyl  String
+  utworzono DateTime @default(now())
+}
+
+// ───────── Zadania kontrolne i monitoring (sekcja 16, etap 16) ─────────
+
+enum RodzajKontroli {
+  LINK_DOKUMENTU
+  WIEK_CENY
+  LISTA_ZUM
+}
+
+enum StatusUwagi {
+  OTWARTA
+  ROZPATRZONA
+}
+
+/**
+ * Wynik okresowej kontroli (linki do dokumentów producentów, wiekowe ceny, lista ZUM) – trafia na listę „Do weryfikacji”.
+ * Kontrola NIGDY nie zmienia danych produktu sama: decyzję podejmuje nadzór.
+ * odcisk = stan, który wykryto (np. kod HTTP, id ceny); po rozpatrzeniu ten sam stan nie otwiera uwagi ponownie.
+ */
+model UwagaKontrolna {
+  id              String         @id @default(cuid())
+  rodzaj          RodzajKontroli
+  produktId       String?
+  produkt         Produkt?       @relation(fields: [produktId], references: [id])
+  obiekt          String // Link | Cena | Produkt
+  obiektId        String
+  opis            String
+  szczegoly       Json?
+  odcisk          String
+  status          StatusUwagi    @default(OTWARTA)
+  wykryto         DateTime       @default(now())
+  ostatnioWykryto DateTime       @default(now())
+  rozpatrzyl      String?
+  rozpatrzono     DateTime?
+  notatka         String?
+
+  @@unique([rodzaj, obiektId])
+  @@index([status, rodzaj])
+}
+
+/** Ostatnie sprawdzenie adresu dokumentu producenta (jeden wpis na adres, nawet gdy używa go kilka dokumentów). */
+model SprawdzenieLinku {
+  url         String   @id
+  sprawdzono  DateTime
+  ok          Boolean
+  kodHttp     Int?
+  blad        String?
+  bledyZRzedu Int      @default(0)
+}
+
+/** Błędy serwera do podglądu w /panel/system – bez danych osobowych: wzorzec trasy (bez wartości parametrów), oczyszczony komunikat. */
+model BladSerwera {
+  id        String   @id @default(cuid())
+  kiedy     DateTime @default(now())
+  idZadania String
+  trasa     String?
+  metoda    String?
+  rodzaj    String
+  komunikat String
+  skrot     String? // digest pokazywany użytkownikowi na stronie błędu
+
+  @@index([kiedy])
 }

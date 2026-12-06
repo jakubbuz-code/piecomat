@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 export type StanAkcji = { ok?: string; blad?: string } | undefined;
 
@@ -14,13 +15,13 @@ export function FormularzAkcji({ akcja, przycisk, children, className = "space-y
 }) {
   const [s, wykonaj, trwa] = useActionState(akcja, undefined);
   return (
-    <form action={wykonaj} className={className}>
+    <FormularzBezResetu action={wykonaj} stan={s} className={className}>
       {children}
       <div className="flex flex-wrap items-center gap-3">
         <button className={drugi ? "przycisk-drugi" : "przycisk"} disabled={trwa}>{trwa ? "Chwilę…" : przycisk}</button>
         {s?.ok && <p role="status" className="text-sm font-semibold text-emerald-800">{s.ok}</p>}
         {s?.blad && <p role="alert" className="text-sm font-semibold text-red-700">{s.blad}</p>}
       </div>
-    </form>
+    </FormularzBezResetu>
   );
 }

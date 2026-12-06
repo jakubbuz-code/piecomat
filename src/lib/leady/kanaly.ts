@@ -2,7 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
 import { podpisz } from "@/lib/leady/podpis";
-import type { Kanal, LeadV1, WynikKanalu } from "@/lib/leady/typy";
+import type { Kanal, KanalZdarzen, LeadV1, WynikKanalu, ZdarzenieCrmV1 } from "@/lib/leady/typy";
 
 const zmierz = async (f: () => Promise<{ ok: boolean; odpowiedz: string }>): Promise<WynikKanalu> => {
   const start = performance.now();
@@ -78,6 +78,20 @@ export function kanalCrmMock(opcje: { awaria?: boolean } = {}): Kanal {
       zmierz(async () => {
         if (opcje.awaria) throw new Error("CRM mock: symulowana awaria");
         if (!odebraneCrmMock.some((x) => x.klucz === kluczIdempotencji)) odebraneCrmMock.push({ klucz: kluczIdempotencji, lead });
+        return { ok: true, odpowiedz: "przyjęto (mock)" };
+      }),
+  };
+}
+
+/** Mock CRM dla zdarzeń zamówień (etap 15): zapis w pamięci, idempotentny po kluczu. */
+export const odebraneZdarzeniaCrmMock: { klucz: string; zdarzenie: ZdarzenieCrmV1 }[] = [];
+export function kanalZdarzenCrmMock(opcje: { awaria?: boolean } = {}): KanalZdarzen {
+  return {
+    nazwa: "crm:mock",
+    wyslij: (zdarzenie, { kluczIdempotencji }) =>
+      zmierz(async () => {
+        if (opcje.awaria) throw new Error("CRM mock: symulowana awaria");
+        if (!odebraneZdarzeniaCrmMock.some((x) => x.klucz === kluczIdempotencji)) odebraneZdarzeniaCrmMock.push({ klucz: kluczIdempotencji, zdarzenie });
         return { ok: true, odpowiedz: "przyjęto (mock)" };
       }),
   };

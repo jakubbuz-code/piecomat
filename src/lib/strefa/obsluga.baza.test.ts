@@ -189,6 +189,10 @@ describe.runIf(wlaczone)("faza D – przepływ na bazie", async () => {
     const d = await strefa.daneStrefy(z.id);
     expect(d!.zgodaPrzeglady).toBe(false);
     expect(d!.z.instalacja!.przypomnieniaWylaczone).not.toBeNull();
+    // Wersja treści zgody z formularza (pole ukryte, po wersjeDoLogu) trafia do logu zgód.
+    expect(await przeglady.ustawPrzypomnienia(z.id, true, null, 1)).toEqual({ ok: true });
+    const zg = await db().zgoda.findFirst({ where: { zapytanieId: z.id, rodzaj: "przypomnienia_przeglady" }, orderBy: { kiedy: "desc" } });
+    expect(zg).toMatchObject({ udzielona: true, wersjaTresci: 1 });
   });
 
   it("RODO: eksport zawiera nowe dane, anonimizacja je czyści i unieważnia strefę", async () => {

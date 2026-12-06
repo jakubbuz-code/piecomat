@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Komunikat, type StanCennika } from "@/components/panel/cenniki/FormularzStawek";
+import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
 
 type Akcja = (s: StanCennika, f: FormData) => Promise<StanCennika>;
 
@@ -11,12 +12,12 @@ export function FormularzAkcji({ akcja, przycisk, drugi, children, className, po
 }) {
   const [s, wyslij, trwa] = useActionState(akcja, undefined);
   return (
-    <form action={wyslij} className={className ?? "space-y-3"} onSubmit={potwierdz ? (e) => { if (!confirm(potwierdz)) e.preventDefault(); } : undefined}>
+    <FormularzBezResetu action={wyslij} stan={s} className={className ?? "space-y-3"} onSubmit={potwierdz ? (e) => { if (!confirm(potwierdz)) e.preventDefault(); } : undefined}>
       {children}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={trwa} className={drugi ? "przycisk-drugi" : "przycisk"}>{trwa ? "Zapisywanie…" : przycisk}</button>
         <Komunikat s={s} />
       </div>
-    </form>
+    </FormularzBezResetu>
   );
 }

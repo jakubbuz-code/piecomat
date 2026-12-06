@@ -16,8 +16,14 @@ echo "== 1. Kopia bazy przed wdrożeniem (projekt $PROJEKT, wersja $POPRZEDNI)"
 mkdir -p kopie/stan
 if sudo docker compose ps --status running --services 2>/dev/null | grep -qx baza; then
   PLIK="kopie/przed-wdrozeniem-$(date +%F-%H%M)-$POPRZEDNI.dump"
-  sudo docker compose exec -T baza pg_dump -U piecomat -d piecomat -Fc < /dev/null | sudo tee "$PLIK" > /dev/null
-  sudo chmod 600 "$PLIK"
+  # Plik tymczasowy tworzony od razu z prawami 600 (umask 077 w podpowłoce sudo); nazwa docelowa dopiero po udanym zrzucie.
+  # pipefail: błąd pg_dump przerywa wdrożenie, a niepełna kopia zostaje usunięta.
+  if ! sudo docker compose exec -T baza pg_dump -U piecomat -d piecomat -Fc < /dev/null | sudo sh -c 'umask 077; cat > "$1"' sh "$PLIK.tmp"; then
+    sudo rm -f "$PLIK.tmp"
+    echo "Kopia bazy przed wdrożeniem nie powiodła się – przerywam (nic nie zmieniono)." >&2
+    exit 1
+  fi
+  sudo mv "$PLIK.tmp" "$PLIK"
   echo "kopia: $PLIK ($(sudo stat -c %s "$PLIK") B)"
 else
   echo "baza nie działa – pomijam kopię (pierwsze uruchomienie?)"

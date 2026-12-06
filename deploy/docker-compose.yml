@@ -62,25 +62,31 @@ services:
 
   # Co minutę: kolejka wysyłek, czas reakcji (15a), retencja RODO.
   # Co godzinę (w tle): zadania kontrolne (linki producentów, wiek cen, ZUM) i alerty monitoringu.
+  # Tylko potrzebne zmienne (nie cały deploy/.env). Sekret trafia do curl przez stdin (-K -), nie przez argumenty procesu.
   cron:
     image: curlimages/curl:8.11.1
     restart: unless-stopped
     mem_limit: 32m
-    env_file: .env
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?ustaw CRON_SECRET w deploy/.env}
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'i=0; while true; do curl -fsS -m 50 -X POST -H "Authorization: Bearer $$CRON_SECRET" http://aplikacja:3000/api/cron/kolejka > /dev/null || echo "cron: błąd kolejki $$(date)"; if [ $$((i % 60)) -eq 5 ]; then (curl -fsS -m 290 -X POST -H "Authorization: Bearer $$CRON_SECRET" http://aplikacja:3000/api/cron/kontrole > /dev/null || echo "cron: błąd kontroli $$(date)") & fi; i=$$((i + 1)); sleep 60; done'
+      - 'k() { printf "header = \"Authorization: Bearer %s\"\n" "$$CRON_SECRET"; }; i=0; while true; do k | curl -fsS -m 50 -K - -X POST http://aplikacja:3000/api/cron/kolejka > /dev/null || echo "cron: błąd kolejki $$(date)"; if [ $$((i % 60)) -eq 5 ]; then (k | curl -fsS -m 290 -K - -X POST http://aplikacja:3000/api/cron/kontrole > /dev/null || echo "cron: błąd kontroli $$(date)") & fi; i=$$((i + 1)); sleep 60; done'
     depends_on: [aplikacja]
     networks: [wewnetrzna]
 
   # Monitor dostępności: /api/zdrowie co minutę, alert po 3 nieudanych sprawdzeniach (deploy/monitor.sh).
   # Gdy pada cały Docker, ten kontener też – dlatego warto dodać monitor.sh także do crona hosta (docs/wdrozenie.md).
+  # Tylko zmienne monitora (nie cały deploy/.env z hasłem bazy i kluczami).
   monitor:
     image: curlimages/curl:8.11.1
     restart: unless-stopped
     mem_limit: 32m
-    env_file: .env
     environment:
+      CRON_SECRET: ${CRON_SECRET:-}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      SRODOWISKO: ${SRODOWISKO:-}
+      PROG_BLEDOW: ${PROG_BLEDOW:-3}
       URL_ZDROWIA: http://aplikacja:3000/api/zdrowie
       URL_ALERTU: http://aplikacja:3000/api/cron/alert
       INTERWAL: "60"

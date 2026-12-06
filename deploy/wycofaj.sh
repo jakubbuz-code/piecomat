@@ -29,7 +29,9 @@ sudo docker compose up -d --no-build --no-deps aplikacja < /dev/null
 
 for _ in $(seq 1 60); do
   if curl -fs "http://127.0.0.1:${PORT}/api/zdrowie" > /dev/null 2>&1; then
-    echo "Piecomat działa w wersji: $(curl -fs "http://127.0.0.1:${PORT}/api/zdrowie" | grep -o '"wersja":"[^"]*"')"
+    # Wersja widoczna tylko z nagłówkiem CRON_SECRET; sekret przekazany curl przez stdin (-K -), nie w argumentach procesu.
+    SEKRET="$(grep -E '^CRON_SECRET=' .env | cut -d= -f2- || true)"
+    echo "Piecomat działa w wersji: $(printf 'header = "Authorization: Bearer %s"\n' "$SEKRET" | curl -fs -K - "http://127.0.0.1:${PORT}/api/zdrowie" | grep -o '"wersja":"[^"]*"' || echo "nieznana (brak CRON_SECRET?)")"
     echo "Uwaga: kod w /opt/... nadal wskazuje nowszy commit. Następne ./deploy/wdroz.sh zbuduje najnowszą wersję gałęzi."
     exit 0
   fi

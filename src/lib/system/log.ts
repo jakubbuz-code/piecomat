@@ -45,13 +45,26 @@ export function trasaDoLogu(wzorzec: string | null | undefined, sciezka: string 
 
 export interface OpisBledu { rodzaj: string; komunikat: string; skrot: string | null }
 
+/** Pierwsza niepusta linia tekstu (wielolinijkowe komunikaty bywają zrzutami zapytań z danymi). */
+export const pierwszaLinia = (t: string) => (t.split(/\r?\n/).find((l) => l.trim()) ?? "").trim();
+
+/**
+ * Opis błędu do logu i tabeli BladSerwera: zawsze tylko pierwsza linia komunikatu. Błędy Prisma (PrismaClient*)
+ * zawierają w treści zapytanie i wartości – zapisujemy tylko nazwę, kod i pierwszą linię.
+ */
 export function opiszBlad(e: unknown): OpisBledu {
   if (e instanceof Error) {
     const d = (e as unknown as { digest?: unknown }).digest;
     const skrot = typeof d === "string" ? d.slice(0, 64) : null;
-    return { rodzaj: (e.name || "Error").slice(0, 80), komunikat: oczyscKomunikat(e.message || ""), skrot };
+    const rodzaj = (e.name || "Error").slice(0, 80);
+    if (/^PrismaClient/.test(rodzaj) || /^PrismaClient/.test(e.constructor?.name ?? "")) {
+      const kod = (e as unknown as { code?: unknown }).code;
+      const linia = pierwszaLinia(e.message || "");
+      return { rodzaj, komunikat: oczyscKomunikat([typeof kod === "string" ? `[${kod}]` : null, linia].filter(Boolean).join(" "), 300), skrot };
+    }
+    return { rodzaj, komunikat: oczyscKomunikat(pierwszaLinia(e.message || "")), skrot };
   }
-  return { rodzaj: typeof e, komunikat: oczyscKomunikat(String(e)), skrot: null };
+  return { rodzaj: typeof e, komunikat: oczyscKomunikat(pierwszaLinia(String(e))), skrot: null };
 }
 
 /** Linia JSON do logu. `dane` przechodzą przez oczyszczanie, jeśli są tekstem. */

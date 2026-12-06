@@ -44,6 +44,17 @@ describe("log JSON bez danych osobowych", () => {
     const e = Object.assign(new TypeError("x"), { digest: "123" });
     expect(opiszBlad(e)).toEqual({ rodzaj: "TypeError", komunikat: "x", skrot: "123" });
   });
+  it("komunikat obcięty do pierwszej linii", () => {
+    expect(opiszBlad(new Error("Nie udało się\nSELECT * FROM x WHERE nazwisko = 'Kowalski'")).komunikat).toBe("Nie udało się");
+  });
+  it("błąd Prisma: tylko nazwa, kod i pierwsza linia (bez zapytania i wartości)", () => {
+    class PrismaClientKnownRequestError extends Error { code = "P2002"; constructor(m: string) { super(m); this.name = "PrismaClientKnownRequestError"; } }
+    const e = new PrismaClientKnownRequestError("\nInvalid `prisma.zapytanie.create()` invocation:\n{\n  data: { imie: \"Jan\", telefon: \"500100200\" }\n}\nUnique constraint failed");
+    const o = opiszBlad(e);
+    expect(o.rodzaj).toBe("PrismaClientKnownRequestError");
+    expect(o.komunikat).toBe("[P2002] Invalid `prisma.zapytanie.create()` invocation:");
+    expect(o.komunikat).not.toMatch(/Jan|500/);
+  });
 });
 
 const atrapaHttp = (odp: Record<string, WynikHttp>, log: string[] = []): KlientHttp => ({

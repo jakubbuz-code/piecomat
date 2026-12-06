@@ -78,7 +78,7 @@ if sudo certbot --nginx -d "$DOMENA" --non-interactive --keep-until-expiring --r
 else
   echo "UWAGA: certyfikat nie został wydany – strona działa na razie po HTTP. Sprawdzę przyczynę."
 fi
-sudo nginx -t > /dev/null 2>&1 || { wycofaj; sudo systemctl reload nginx; blad "konfiguracja po certbocie niepoprawna – wycofano Piecomat z nginx"; }
+sudo nginx -t > /dev/null 2>&1 || { wycofaj; if sudo nginx -t; then sudo systemctl reload nginx; else echo "nginx -t nadal zgłasza błąd po wycofaniu – NIE przeładowuję nginx (działa poprzednia konfiguracja w pamięci)." >&2; fi; blad "konfiguracja po certbocie niepoprawna – wycofano Piecomat z nginx"; }
 
 krok "5. Sprawdzenie"
 echo "https://${DOMENA} bez hasła: HTTP $(curl -s -o /dev/null -w '%{http_code}' "https://${DOMENA}/" || echo brak) (oczekiwane 401)"

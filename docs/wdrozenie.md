@@ -97,8 +97,11 @@ własną bazę (wolumen `piecomat-prod_baza`), własne pliki, sieć i obrazy –
 sudo git clone https://github.com/jakubbuz-code/piecomat.git /opt/piecomat-prod
 sudo chown -R "$USER" /opt/piecomat-prod
 cd /opt/piecomat-prod && git checkout main
-cd deploy && cp .env.przyklad .env && chmod 600 .env
-for z in POSTGRES_PASSWORD SESSION_SECRET SECRETS_KEY CRON_SECRET; do sed -i "s|^$z=.*|$z=$(openssl rand -hex 32)|" .env; done
+cd deploy && (umask 077 && cp .env.przyklad .env) && chmod 600 .env
+# Sekrety dopisywane przez printf (polecenie wbudowane powłoki) w podpowłoce z umask 077 – nie trafiają do argumentów
+# procesów (ps), na ekran ani do historii; sed usuwa tylko puste wpisy z wzoru.
+sed -i -E '/^(POSTGRES_PASSWORD|SESSION_SECRET|SECRETS_KEY|CRON_SECRET)=/d' .env
+(umask 077; for z in POSTGRES_PASSWORD SESSION_SECRET SECRETS_KEY CRON_SECRET; do printf '%s=%s\n' "$z" "$(openssl rand -hex 32)" >> .env; done)
 sed -i -e 's|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=piecomat-prod|' \
        -e 's|^PORT_APLIKACJI=.*|PORT_APLIKACJI=3101|' \
        -e 's|^SRODOWISKO=.*|SRODOWISKO=produkcja|' \
@@ -109,7 +112,7 @@ nano .env        # uzupełnij EMAIL_AWARYJNY, ewentualnie ALERT_WEBHOOK_URL
 mkdir -p kopie/stan
 sudo env WERSJA_COMMIT="$(git rev-parse --short HEAD)" docker compose up -d --build
 sudo docker compose run --rm migracje npm run db:seed:produkcja   # tylko słowniki, bez danych demo
-curl -s http://127.0.0.1:3101/api/zdrowie
+curl -s http://127.0.0.1:3101/api/zdrowie      # publicznie: {"ok":true,"stan":"ok"}
 PORT_APLIKACJI=3101 bash nginx-produkcja.sh
 ```
 
@@ -182,7 +185,12 @@ Plik `deploy/.env` (wzór: `deploy/.env.przyklad`). Wartości sekretów nigdy ni
 ## 5. Sekrety
 
 - Sekrety są tylko w `deploy/.env` na serwerze (`chmod 600`), osobno dla stagingu i produkcji. Nie ma ich w repozytorium, obrazie Docker ani w logach.
-- Generowanie: `openssl rand -hex 32`. Skrypty wpisują je do pliku bez wyświetlania.
+- Generowanie: `openssl rand -hex 32` (znaki 0-9a-f – bez cudzysłowów, bezpieczne w konfiguracji curl). Skrypty wpisują je do pliku bez wyświetlania:
+  `printf` w podpowłoce z `umask 077` dopisuje `NAZWA=wartość` do `.env` (nie `sed -i "s|…$(openssl …)|"` – wartość byłaby w argumentach procesu `sed`).
+- Sekrety nie trafiają do argumentów procesów: `cron`, `monitor.sh` i `wycofaj.sh` przekazują nagłówek `Authorization` do curl
+  przez stdin (`curl -K -`), a nie `-H "Authorization: Bearer …"`.
+- Kontenery `cron` i `monitor` dostają tylko potrzebne zmienne (`environment` w compose: `CRON_SECRET`, a monitor także
+  `ALERT_WEBHOOK_URL`, `SRODOWISKO`, `PROG_BLEDOW`), nie cały `deploy/.env` (hasło bazy, `SESSION_SECRET`, `SECRETS_KEY`).
 - Sekrety: `POSTGRES_PASSWORD`, `SESSION_SECRET`, `SECRETS_KEY`, `CRON_SECRET`, adres `ALERT_WEBHOOK_URL` (kto go zna, może wysyłać wiadomości), hasło basic auth stagingu (`deploy/.haslo-staging`, `/etc/nginx/piecomat-staging.htpasswd`), przyszłe klucze dostawców (SMS, e-mail, płatności, VoIP, KSeF, CRM).
 - Wymiana sekretu: edytuj `.env`, potem `sudo docker compose up -d` (restart aplikacji). Wyjątki:
   - `SESSION_SECRET` – wszyscy zostaną wylogowani, linki do stref klienta i plików przestaną działać;
@@ -201,7 +209,9 @@ cd /opt/piecomat-prod && ./deploy/wdroz.sh main       # produkcja
 
 `wdroz.sh` po kolei:
 
-1. robi **kopię bazy przed wdrożeniem** (`deploy/kopie/przed-wdrozeniem-RRRR-MM-DD-GGMM-<commit>.dump`),
+1. robi **kopię bazy przed wdrożeniem** (`deploy/kopie/przed-wdrozeniem-RRRR-MM-DD-GGMM-<commit>.dump`) – zrzut trafia
+   najpierw do pliku `.tmp` tworzonego z `umask 077` (prawa 600 od początku), nazwa docelowa dopiero po udanym `pg_dump`;
+   błąd kopii przerywa wdrożenie (niepełny plik jest usuwany),
 2. pobiera kod (`git pull --ff-only`),
 3. buduje obrazy z wersją = skrót commita i oznacza je etykietą `<projekt>-aplikacja:<commit>` (do wycofania),
 4. uruchamia migracje (usługa `migracje`) i restartuje aplikację,
@@ -306,11 +316,21 @@ sudo docker compose run --rm -v "$PWD/kopie:/kopie:ro" --entrypoint sh aplikacja
 
 ### `/api/zdrowie`
 
-Publiczne sprawdzenie (Docker HEALTHCHECK, monitor). Bez danych osobowych:
+Sprawdzenie dla Docker HEALTHCHECK i monitora. Publicznie zwraca tylko `ok` i `stan`:
 
 ```json
-{ "ok": true, "stan": "ok", "baza": "ok", "kolejka": { "zalegle": 0, "najstarszaMin": null }, "wersja": "3f2a1bc", "czasPracySek": 5231, "czas": "…" }
+{ "ok": true, "stan": "ok" }
 ```
+
+Szczegóły (wersja, czas pracy, baza, kolejka) – tylko z nagłówkiem `Authorization: Bearer $CRON_SECRET` (sekret przez stdin, nie w argumentach):
+
+```bash
+set -a; . deploy/.env; set +a
+printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" | curl -s -K - http://127.0.0.1:3101/api/zdrowie
+# { "ok": true, "stan": "ok", "baza": "ok", "kolejka": { "zalegle": 0, "najstarszaMin": null }, "wersja": "3f2a1bc", "czasPracySek": 5231, "czas": "…" }
+```
+
+Te same informacje są w `/panel/system` (po zalogowaniu).
 
 - `503` tylko, gdy baza nie działa (`stan: "awaria"`);
 - `stan: "uwaga"` – wysyłki czekają w kolejce dłużej niż próg z panelu (kod 200, alert wysyła aplikacja).

@@ -21,11 +21,15 @@ log() { echo "{\"czas\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"zdarzenie\":\"monit
 # Tekst alertu bez cudzysłowów i ukośników (bezpieczny w JSON).
 json_tekst() { printf '%s' "$1" | tr -d '"\\' | tr '\n' ' '; }
 
+# Konfiguracja curl z nagłówkiem autoryzacji (printf to polecenie wbudowane powłoki – sekret nie pojawia się w ps).
+naglowek_autoryzacji() { printf 'header = "Authorization: Bearer %s"\n' "${CRON_SECRET:-}"; }
+
 alert() {
   tekst="Piecomat ${SRODOWISKO:+$SRODOWISKO }– $1"
   log "$tekst"
   t="$(json_tekst "$tekst")"
-  if [ -n "${CRON_SECRET:-}" ] && curl -fsS -m 20 -X POST -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+  # Sekret w konfiguracji curl czytanej ze stdin (-K -) – nie trafia do argumentów procesu (ps, /proc/*/cmdline).
+  if [ -n "${CRON_SECRET:-}" ] && naglowek_autoryzacji | curl -fsS -m 20 -K - -X POST -H "Content-Type: application/json" \
        -d "{\"tekst\":\"$t\"}" "$URL_ALERTU" > /dev/null 2>&1; then
     return 0
   fi
@@ -44,6 +48,8 @@ case "$BLEDY" in ''|*[!0-9]*) BLEDY=0 ;; esac
 case "$ZGLOSZONO" in 1) ;; *) ZGLOSZONO=0 ;; esac
 
 sprawdz() {
+  # /api/zdrowie publicznie zwraca tylko { ok, stan } – monitorowi wystarcza kod HTTP (503 = awaria bazy).
+  # Szczegóły (wersja, kolejka) tylko z nagłówkiem CRON_SECRET: /panel/system albo curl -K - (docs/wdrozenie.md).
   kod="$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$URL_ZDROWIA" 2>/dev/null)"
   if [ "$kod" = "200" ]; then
     if [ "$ZGLOSZONO" = 1 ]; then alert "przywrócono: /api/zdrowie odpowiada poprawnie"; fi

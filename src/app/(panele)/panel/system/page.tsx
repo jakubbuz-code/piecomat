@@ -23,7 +23,7 @@ export default async function System() {
   const { sek: uptime, start } = czasPracyProcesu();
   const naglowek = (
     <>
-      <TytulPanelu tytul="System" opis="Wersja, czas pracy, kopie zapasowe, test odtworzenia, ostatnie błędy serwera i zadania kontrolne." />
+      <TytulPanelu tytul="System" opis="Wersja, czas pracy, kopie zapasowe, test odtworzenia, ostatnie błędy serwera i zadania kontrolne. Publiczne /api/zdrowie pokazuje tylko ok i stan – szczegóły są tutaj (albo w /api/zdrowie z nagłówkiem CRON_SECRET)." />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kafel etykieta="Wersja (commit)" wartosc={<code>{wersjaAplikacji()}</code>} opis={`Środowisko: ${nazwaSrodowiska()}`} />
         <Kafel etykieta="Czas pracy" wartosc={czasPracy(uptime)} opis={`od ${dataGodzina(start)}`} />

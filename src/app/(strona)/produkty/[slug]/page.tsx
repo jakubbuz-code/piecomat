@@ -5,7 +5,7 @@ import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { lokalizacja } from "@/lib/regiony/serwer";
 import { etykietaKlasy, zMontazemOd } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
-import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, wartosc } from "@/lib/format";
+import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, lata, wartosc } from "@/lib/format";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
@@ -44,7 +44,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
     ["Moc znamionowa", kw(p.mocKw)],
     ["Zakres mocy", p.zakresMocy ? `${p.zakresMocy[0]}–${p.zakresMocy[1]} kW` : BRAK_DANYCH],
     ["Klasa", p.klasa ? etykietaKlasy[p.klasa] : BRAK_DANYCH],
-    ["Gwarancja", p.gwarancjaLata != null ? `${p.gwarancjaLata} lat` : BRAK_DANYCH],
+    ["Gwarancja", p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH],
     ["Ekoprojekt", tnTekst(p.ekoprojekt)],
     ["Lista ZUM", tnTekst(p.listaZum)],
     ["Wymaga zasilania 3-fazowego", tnTekst(p.wymaga3Faz)],
@@ -145,7 +145,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
             <p className="mt-2 text-sm text-pomocniczy">Kryteria oceny: sprawność, gwarancja, serwis w Polsce i cena. Ranking nie zależy od reklam ani płatnych wyróżnień.</p>
             <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
               <li>Sprawność: {p.atrybuty.sprawnosc != null ? `${p.atrybuty.sprawnosc}%` : p.atrybuty.scop55 != null ? `SCOP 55°C: ${p.atrybuty.scop55}` : BRAK_DANYCH}</li>
-              <li>Gwarancja: {p.gwarancjaLata != null ? `${p.gwarancjaLata} lat` : BRAK_DANYCH}</li>
+              <li>Gwarancja: {p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH}</li>
               <li>Serwis w Polsce: {DO_WERYFIKACJI}</li>
               <li>Cena: {kwota(p.cenaBrutto)}</li>
             </ul>

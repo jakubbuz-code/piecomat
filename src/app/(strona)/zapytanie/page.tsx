@@ -11,6 +11,7 @@ import { FormularzZapytania } from "./Formularz";
 import { aktualneTresci } from "@/lib/zgody/serwer";
 import { ZGODY_ZAPYTANIA } from "./zgody";
 import { schematyDoDoboru } from "@/lib/silnik/serwer";
+import { bazaDostepna } from "@/lib/db";
 
 export const metadata: Metadata = { title: "Zapytanie o wycenę", robots: { index: false } };
 
@@ -33,7 +34,7 @@ export default async function Zapytanie({ searchParams }: { searchParams: Promis
     <>
       <NaglowekStrony nadtytul="Zapytanie" tytul="Zamów wycenę od instalatora" opis="Pięć pól i zgody. Instalator z Twojego regionu sprawdzi konfigurację i przygotuje wiążącą ofertę." />
       <Kontener className="grid gap-6 pb-10 lg:grid-cols-[1fr_380px]">
-        <FormularzZapytania ukryte={ukryte} kod={kod} tresci={Object.fromEntries(Object.entries(tresci).map(([k, v]) => [k, { wersja: v.wersja, tresc: v.tresc }]))} />
+        <FormularzZapytania ukryte={ukryte} kod={kod} pokazowy={!bazaDostepna()} tresci={Object.fromEntries(Object.entries(tresci).map(([k, v]) => [k, { wersja: v.wersja, tresc: v.tresc }]))} />
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           {p ? (
             <div className="karta p-5">

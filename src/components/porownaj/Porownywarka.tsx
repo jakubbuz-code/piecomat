@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { DefinicjaAtrybutu, Poziom, Produkt } from "@/lib/typy";
 import { kluczeKominowe } from "@/lib/demo/katalog";
-import { BRAK_DANYCH, kw, kwota, wartosc } from "@/lib/format";
+import { BRAK_DANYCH, kw, kwota, lata, wartosc } from "@/lib/format";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { etykietaPoziomu, tnTekst } from "./pomocnicze";
@@ -49,7 +49,7 @@ function zbudujWiersze(wybrane: Produkt[], atrybuty: DefinicjaAtrybutu[], zMonta
     { naglowek: "Cena i gwarancja" },
     wierszLiczbowy("Cena urządzenia (brutto)", wybrane.map((p) => p.cenaBrutto), (v) => kwota(v), "mniej_lepiej"),
     wierszLiczbowy("Z montażem od*", wybrane.map(montaz), (v) => (v != null ? kwota(v) : maLokalizacje ? "wycena po kontakcie" : "podaj kod pocztowy"), "mniej_lepiej"),
-    wierszLiczbowy("Gwarancja", wybrane.map((p) => p.gwarancjaLata), (v) => (v == null ? BRAK_DANYCH : `${v} lat`), "wiecej_lepiej"),
+    wierszLiczbowy("Gwarancja", wybrane.map((p) => p.gwarancjaLata), (v) => (v == null ? BRAK_DANYCH : lata(v)), "wiecej_lepiej"),
     wierszLiczbowy("Ocena (kryteria: sprawność, gwarancja, serwis w Polsce, cena)", wybrane.map((p) => p.ocena), (v) => (v == null ? BRAK_DANYCH : `${v.toLocaleString("pl-PL")} / 5`), "wiecej_lepiej"),
     { naglowek: "Parametry ogólne" },
     wierszLiczbowy("Moc znamionowa", wybrane.map((p) => p.mocKw), (v) => kw(v)),
@@ -134,6 +134,8 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
           <p className="mt-1 text-sm text-pomocniczy">Zmień filtry albo wyczyść je. W tej kategorii baza jest jeszcze uzupełniana.</p>
         </div>
       ) : (
+        <>
+        <h2 className="sr-only">Lista urządzeń: {nazwaKategorii}</h2>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label={`Lista urządzeń: ${nazwaKategorii}`}>
           {produkty.map((p) => {
             const zaznaczony = wybor.includes(p.slug);
@@ -155,7 +157,7 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
                 <h3 className="text-lg leading-snug"><Link href={linkProduktu(p.slug)} className="hover:underline">{p.model}</Link></h3>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
                   <dt className="text-pomocniczy">Moc</dt><dd className="font-semibold">{kw(p.mocKw)}</dd>
-                  <dt className="text-pomocniczy">Gwarancja</dt><dd className="font-semibold">{p.gwarancjaLata != null ? `${p.gwarancjaLata} lat` : BRAK_DANYCH}</dd>
+                  <dt className="text-pomocniczy">Gwarancja</dt><dd className="font-semibold">{p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH}</dd>
                   <dt className="text-pomocniczy">Ocena</dt><dd className="font-semibold">{p.ocena != null ? `${p.ocena.toLocaleString("pl-PL")} / 5` : BRAK_DANYCH}</dd>
                 </dl>
                 <div className="mt-4 border-t border-ramka pt-3">
@@ -172,7 +174,7 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
                 <div className="mt-auto flex items-center justify-between gap-3 pt-4">
                   <label className={`flex min-h-11 items-center gap-2 text-sm font-semibold ${blokada ? "opacity-50" : "cursor-pointer"}`}>
                     <input type="checkbox" className="h-5 w-5 accent-zar" checked={zaznaczony} disabled={blokada} onChange={() => przelacz(p.slug)} />
-                    porównaj
+                    porównaj<span className="sr-only"> {p.producent} {p.model}</span>
                   </label>
                   <Link href={linkProduktu(p.slug)} className="link text-sm">Karta produktu</Link>
                 </div>
@@ -180,6 +182,7 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
             );
           })}
         </ul>
+        </>
       )}
       <p className="text-xs text-pomocniczy">* Orientacyjna cena zestawu z montażem według cennika regionalnego, bez dotacji. Kolejność listy nie zależy od reklam ani partnerów.</p>
 

@@ -14,21 +14,21 @@ export function Stopka() {
         </div>
         <div className="text-sm">
           <p className="mb-3 font-semibold text-biel">Dla klientów</p>
-          <ul className="space-y-2">
-            <li><Link href="/dobor" className="hover:text-biel">Dobór ogrzewania</Link></li>
-            <li><Link href="/porownaj" className="hover:text-biel">Porównywarki</Link></li>
-            <li><Link href="/kalkulator" className="hover:text-biel">Koszt z montażem</Link></li>
-            <li><Link href="/poradnik" className="hover:text-biel">Poradnik PDF o dotacjach</Link></li>
+          <ul className="space-y-1">
+            <li><Link href="/dobor" className="inline-flex min-h-8 items-center hover:text-biel">Dobór ogrzewania</Link></li>
+            <li><Link href="/porownaj" className="inline-flex min-h-8 items-center hover:text-biel">Porównywarki</Link></li>
+            <li><Link href="/kalkulator" className="inline-flex min-h-8 items-center hover:text-biel">Koszt z montażem</Link></li>
+            <li><Link href="/poradnik" className="inline-flex min-h-8 items-center hover:text-biel">Poradnik PDF o dotacjach</Link></li>
           </ul>
         </div>
         <div className="text-sm">
           <p className="mb-3 font-semibold text-biel">Piecomat</p>
-          <ul className="space-y-2">
-            <li><Link href="/dla-instalatorow" className="hover:text-biel">Dla instalatorów</Link></li>
-            <li><Link href="/logowanie" className="hover:text-biel">Logowanie do panelu</Link></li>
-            <li><Link href="/polityka-prywatnosci" className="hover:text-biel">Polityka prywatności</Link></li>
-            <li><Link href="/regulamin" className="hover:text-biel">Regulamin</Link></li>
-            <li><Link href="/regulamin-sprzedazy" className="hover:text-biel">Regulamin sprzedaży</Link></li>
+          <ul className="space-y-1">
+            <li><Link href="/dla-instalatorow" className="inline-flex min-h-8 items-center hover:text-biel">Dla instalatorów</Link></li>
+            <li><Link href="/logowanie" className="inline-flex min-h-8 items-center hover:text-biel">Logowanie do panelu</Link></li>
+            <li><Link href="/polityka-prywatnosci" className="inline-flex min-h-8 items-center hover:text-biel">Polityka prywatności</Link></li>
+            <li><Link href="/regulamin" className="inline-flex min-h-8 items-center hover:text-biel">Regulamin</Link></li>
+            <li><Link href="/regulamin-sprzedazy" className="inline-flex min-h-8 items-center hover:text-biel">Regulamin sprzedaży</Link></li>
             <li><UstawieniaCookies /></li>
           </ul>
         </div>

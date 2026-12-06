@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
 import { Ikona } from "@/components/ui/Ikona";
@@ -55,9 +55,20 @@ export function Kreator({ start }: { start: Dane }) {
 
   useEffect(() => { localStorage.setItem(KLUCZ, JSON.stringify({ dane, krok })); }, [dane, krok]);
 
+  // Klawiatura i czytniki ekranu: po przejściu do kolejnego pytania fokus trafia na jego treść
+  // (kliknięty przycisk znika). Kroki z polem tekstowym ustawiają fokus w polu (autoFocus).
+  const pytanieRef = useRef<HTMLHeadingElement>(null);
+  const pierwszyKrok = useRef(true);
+  useEffect(() => {
+    if (pierwszyKrok.current) { pierwszyKrok.current = false; return; }
+    if (kroki[krok].typ !== "kod" && kroki[krok].typ !== "liczba") pytanieRef.current?.focus();
+  }, [krok]);
+
   const k = kroki[krok];
   const postep = useMemo(() => Math.round(((krok + 1) / kroki.length) * 100), [krok]);
   const ustaw = (pole: string, w: string) => setDane((d) => ({ ...d, [pole]: w }));
+
+  const enterDalej = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") { e.preventDefault(); dalej(); } };
 
   function dalej(nadpisz?: Dane) {
     const d = { ...dane, ...nadpisz };
@@ -71,19 +82,19 @@ export function Kreator({ start }: { start: Dane }) {
     <div className="karta mx-auto max-w-2xl p-5 md:p-8">
       <div className="mb-6">
         <div className="flex justify-between text-sm text-pomocniczy"><span>Krok {krok + 1} z {kroki.length}</span><span>{postep}%</span></div>
-        <div className="mt-2 h-2 rounded-full bg-popiol" role="progressbar" aria-valuenow={postep} aria-valuemin={0} aria-valuemax={100}>
+        <div className="mt-2 h-2 rounded-full bg-popiol" role="progressbar" aria-label="Postęp doboru" aria-valuenow={postep} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-2 rounded-full bg-plomien transition-all" style={{ width: `${postep}%` }} />
         </div>
       </div>
 
-      <h2 className="text-2xl">{k.pytanie}</h2>
+      <h2 ref={pytanieRef} tabIndex={-1} className="text-2xl">{k.pytanie}</h2>
       {k.podpowiedz && <p className="mt-2 text-pomocniczy">{k.podpowiedz}</p>}
 
       <div className="mt-6">
         {k.opcje && (
           <div className="grid gap-2 sm:grid-cols-2">
             {k.opcje.map((o) => (
-              <button key={o.w} type="button" onClick={() => dalej({ [k.pole]: o.w })}
+              <button key={o.w} type="button" aria-pressed={dane[k.pole] === o.w} onClick={() => dalej({ [k.pole]: o.w })}
                 className={`min-h-14 rounded-przycisk border px-4 py-3 text-left transition hover:border-plomien ${dane[k.pole] === o.w ? "border-zar bg-plomien/5" : "border-popiol bg-white"} ${o.w === "nie_wiem" ? "text-pomocniczy" : "font-semibold"}`}>
                 {o.e}{o.o && <span className="block text-sm font-normal text-pomocniczy">{o.o}</span>}
               </button>
@@ -93,27 +104,27 @@ export function Kreator({ start }: { start: Dane }) {
         {k.typ === "kod" && (
           <div>
             <label htmlFor="pole-kod" className="etykieta">Kod pocztowy</label>
-            <input id="pole-kod" className="pole text-lg" inputMode="numeric" placeholder="00-000" value={dane.kod ?? ""} onChange={(e) => ustaw("kod", e.target.value)} autoFocus />
+            <input id="pole-kod" className="pole text-lg" inputMode="numeric" placeholder="00-000" value={dane.kod ?? ""} onChange={(e) => ustaw("kod", e.target.value)} onKeyDown={enterDalej} autoFocus />
           </div>
         )}
         {k.typ === "liczba" && (
           <div>
             <label htmlFor="pole-metraz" className="etykieta">Powierzchnia (m²)</label>
-            <input id="pole-metraz" className="pole text-lg" type="number" inputMode="numeric" min={20} max={1000} value={dane.metraz ?? ""} onChange={(e) => ustaw("metraz", e.target.value)} autoFocus />
+            <input id="pole-metraz" className="pole text-lg" type="number" inputMode="numeric" min={20} max={1000} value={dane.metraz ?? ""} onChange={(e) => ustaw("metraz", e.target.value)} onKeyDown={enterDalej} autoFocus />
           </div>
         )}
         {k.typ === "zuzycie" && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {paliwa.map((p) => (
-                <button key={p.w} type="button" onClick={() => ustaw("paliwo", p.w)}
+                <button key={p.w} type="button" aria-pressed={dane.paliwo === p.w} onClick={() => ustaw("paliwo", p.w)}
                   className={`min-h-12 rounded-przycisk border px-3 font-semibold ${dane.paliwo === p.w ? "border-zar bg-plomien/5" : "border-popiol bg-white"}`}>{p.e}</button>
               ))}
             </div>
             {dane.paliwo && dane.paliwo !== "nie_wiem" && (
               <div>
                 <label htmlFor="pole-zuzycie" className="etykieta">Roczne zużycie ({paliwa.find((p) => p.w === dane.paliwo)?.j})</label>
-                <input id="pole-zuzycie" className="pole" type="number" inputMode="decimal" min={0} step="0.1" value={dane.zuzycie ?? ""} onChange={(e) => ustaw("zuzycie", e.target.value)} />
+                <input id="pole-zuzycie" className="pole" type="number" inputMode="decimal" min={0} step="0.1" value={dane.zuzycie ?? ""} onChange={(e) => ustaw("zuzycie", e.target.value)} onKeyDown={enterDalej} />
               </div>
             )}
           </div>

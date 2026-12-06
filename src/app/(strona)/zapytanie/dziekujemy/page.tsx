@@ -4,6 +4,7 @@ import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
 import { Ikona } from "@/components/ui/Ikona";
 import { Demo } from "@/components/ui/Odznaka";
 import { konfiguracja } from "@/lib/konfiguracja";
+import { ZdarzenieAnalityki } from "@/components/Analityka";
 
 export const metadata: Metadata = { title: "Dziękujemy za zapytanie", robots: { index: false }, referrer: "no-referrer" };
 
@@ -37,6 +38,7 @@ export default async function Dziekujemy({ searchParams }: { searchParams: Promi
           </div>
         </section>
         {t && <p className="text-sm text-pomocniczy">Link do dosyłania zdjęć jest ważny 30 dni. Jeśli podałeś e-mail, wysłaliśmy go też w potwierdzeniu.</p>}
+        {!demo && !sp.duplikat && <ZdarzenieAnalityki etap="ZAPYTANIE" />}
         {demo && <Uwaga>Wersja pokazowa: zapytanie nie zostało zapisane ani przekazane żadnemu instalatorowi.</Uwaga>}
       </Kontener>
     </>

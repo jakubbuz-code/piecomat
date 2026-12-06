@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { kwota } from "@/lib/format";
+import { BRAK_DANYCH, kwota, lata } from "@/lib/format";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
 import type { Zestaw } from "@/lib/zestawy";
 import { etykietaDotacji } from "@/lib/dotacje/reguly";
@@ -26,7 +26,7 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
         <h3 className="mt-3 text-2xl leading-tight tracking-[-0.03em] md:text-[1.7rem]">{p.producent} {p.model}</h3>
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-biel px-3 py-1 font-semibold">Moc {p.mocKw} kW</span>
-          <span className="rounded-full bg-biel px-3 py-1 font-semibold">Gwarancja {p.gwarancjaLata ?? "brak danych"} {p.gwarancjaLata ? "lata" : ""}</span>
+          <span className="rounded-full bg-biel px-3 py-1 font-semibold">Gwarancja {p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH}</span>
         </div>
         <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-ramka pt-4">
           <span className="text-sm font-semibold text-pomocniczy">Razem z montażem</span>

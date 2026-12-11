@@ -16,6 +16,7 @@ import { etykietaKlasy } from "@/lib/zestawy";
 import { schematyDoDoboru } from "@/lib/silnik/serwer";
 import { JsonLd } from "@/components/JsonLd";
 import { breadcrumbJsonLd } from "@/lib/seo";
+import { podsumowaniaOfert } from "@/lib/gdzieKupic/serwer";
 
 export async function generateMetadata({ params }: { params: Promise<{ kategoria: string }> }): Promise<Metadata> {
   const { kategoria } = await params;
@@ -106,6 +107,7 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
     for (const p of lista) zMontazem[p.slug] = zMontazemOd(p, lok.wojewodztwo, lok.powiat, stawki, schematy, katalog);
   }
 
+  const oferty = await podsumowaniaOfert(lista.map((p) => p.slug));
   const poczatkowe = param(sp, "porownaj").split(",").filter((s) => lista.some((p) => p.slug === s)).slice(0, 4);
   const klasy = ["budzet", "srednia", "premium"] as const;
 
@@ -185,6 +187,7 @@ export default async function Porownywarka_({ params, searchParams }: { params: 
           key={poczatkowe.join(",")}
           kategoria={k.slug}
           przepisy={przepisy}
+          oferty={oferty}
           nazwaKategorii={k.nazwa}
           poziom={k.poziom}
           produkty={lista}

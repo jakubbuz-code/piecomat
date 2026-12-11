@@ -13,6 +13,9 @@ import { JsonLd } from "@/components/JsonLd";
 import { breadcrumbJsonLd } from "@/lib/seo";
 import { etykietaPoziomu, param, tnTekst, type SP } from "@/components/porownaj/pomocnicze";
 import { schematyDoDoboru } from "@/lib/silnik/serwer";
+import { ofertyDoKarty } from "@/lib/gdzieKupic/serwer";
+import { podsumuj } from "@/lib/gdzieKupic/oferty";
+import { OdCenySklepow, PasekOfert, SekcjaGdzieKupic } from "@/components/gdzieKupic/GdzieKupic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -39,6 +42,8 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
   const atrybuty = katalog.atrybutyKategorii[p.kategoria] ?? [];
   const bezParametrow = p.mocKw == null && p.cenaBrutto == null;
   const doKodu = kod && lok ? `&kod=${encodeURIComponent(kod)}` : "";
+  const oferty = await ofertyDoKarty(p.slug);
+  const zOfert = podsumuj(oferty);
 
   const parametry: [string, string][] = [
     ["Moc znamionowa", kw(p.mocKw)],
@@ -52,7 +57,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
   ];
 
   return (
-    <Kontener className="py-8 md:py-12">
+    <Kontener className={`py-8 md:py-12 ${zOfert ? "pb-28 lg:pb-12" : ""}`}>
       <JsonLd dane={breadcrumbJsonLd([
         { nazwa: "Strona główna", url: "/" },
         { nazwa: "Porównywarka", url: "/porownaj" },
@@ -77,6 +82,12 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
             <p className="mt-3 text-sm font-semibold text-pomocniczy">{p.producent}</p>
             <h1 className="text-3xl md:text-5xl">{p.model}</h1>
             {k && <p className="mt-2 text-pomocniczy">{k.nazwa}</p>}
+            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+              <div><dt className="inline text-pomocniczy">Moc: </dt><dd className="inline font-semibold">{kw(p.mocKw)}</dd></div>
+              <div><dt className="inline text-pomocniczy">Gwarancja: </dt><dd className="inline font-semibold">{p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH}</dd></div>
+              {p.klasa && <div><dt className="inline text-pomocniczy">Klasa: </dt><dd className="inline font-semibold">{etykietaKlasy[p.klasa]}</dd></div>}
+            </dl>
+            <OdCenySklepow p={zOfert} slug={p.slug} className="mt-3 text-base" />
           </header>
 
           {p.zdjecie ? (
@@ -87,11 +98,27 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
               {p.zdjecie.wlasciciel && <figcaption className="px-4 py-2 text-xs text-pomocniczy">Zdjęcie: {p.zdjecie.wlasciciel}</figcaption>}
             </figure>
           ) : (
-            <div className="karta flex h-64 flex-col items-center justify-center gap-2 bg-biel text-center text-pomocniczy">
+            <div className="karta flex h-40 flex-col items-center justify-center gap-2 bg-biel text-center text-pomocniczy md:h-48">
               <Ikona nazwa="zdjecie" className="h-12 w-12" />
               <p className="text-sm font-semibold">zdjęcie po uzyskaniu zgody producenta</p>
             </div>
           )}
+
+          <SekcjaGdzieKupic oferty={oferty} nazwa={`${p.producent} ${p.model}`} nieaktualna={param(sp, "oferta") === "nieaktualna"} />
+
+          {/* Montaż = osobna usługa (zapytanie do instalatora), wizualnie oddzielona od zakupu w sklepie. */}
+          <section aria-labelledby="h-montaz" className="rounded-2xl border-2 border-dashed border-granat/25 bg-biel p-5 md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="max-w-md">
+                <h2 id="h-montaz" className="text-lg">Wolisz z montażem?</h2>
+                <p className="mt-1 text-sm text-pomocniczy">Instalator z Twojej okolicy sprawdzi dom, dobierze osprzęt i przygotuje wycenę urządzenia razem z montażem. Bez zobowiązań.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/zapytanie?produkt=${p.slug}${doKodu}`} className="przycisk-drugi">Zamów montaż z wyceną</Link>
+                {k?.poziom !== "B" && <Link href={`/kalkulator?produkt=${p.slug}${doKodu}`} className="link self-center text-sm">albo policz sam</Link>}
+              </div>
+            </div>
+          </section>
 
           {p.opis ? <p className="text-lg">{p.opis}</p> : <p className="text-pomocniczy">Opis: {BRAK_DANYCH}.</p>}
 
@@ -174,7 +201,14 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <div className="karta p-6">
-            <p className="text-sm text-pomocniczy">Cena urządzenia</p>
+            {zOfert && (
+              <div className="mb-4 border-b border-ramka pb-4">
+                <p className="text-sm text-pomocniczy">W sklepach</p>
+                <p className="font-naglowek text-3xl font-extrabold">od {kwota(zOfert.od)} {zOfert.demo && <Demo />}</p>
+                <a href="#gdzie-kupic" className="link text-sm">porównaj ceny {zOfert.liczba > 1 ? `w ${zOfert.liczba} sklepach` : "w sklepie"}</a>
+              </div>
+            )}
+            <p className="text-sm text-pomocniczy">Cena orientacyjna urządzenia</p>
             <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? <>od {kwota(p.cenaBrutto)}*</> : kwota(null)} {p.cenaBrutto != null && p.demo && <Demo />}</p>
             <p className="mt-1 text-xs text-pomocniczy">* Cena brutto urządzenia{p.demo ? " (pokazowa)" : ""}, bez montażu i osprzętu.</p>
             <div className="mt-4 border-t border-ramka pt-4 text-sm">
@@ -195,8 +229,8 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
           </div>
 
           <div className="karta space-y-3 p-6">
-            <p className="font-semibold">Co dalej?</p>
-            <Link href={`/zapytanie?produkt=${p.slug}${doKodu}`} className="przycisk w-full">Poczekaj na kontakt instalatora</Link>
+            <p className="font-semibold">Wolisz z montażem?</p>
+            <Link href={`/zapytanie?produkt=${p.slug}${doKodu}`} className="przycisk w-full">Zamów montaż z wyceną</Link>
             {k?.poziom === "B" ? (
               <Link href={`/zapytanie?kat=${p.kategoria}`} className="przycisk-drugi w-full">Ankieta i wycena po kontakcie</Link>
             ) : (
@@ -207,6 +241,7 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
           {k && <Link href={`/porownaj/${k.slug}`} className="link block text-sm">Porównaj z innymi: {k.nazwa}</Link>}
         </aside>
       </div>
+      <PasekOfert p={zOfert} />
     </Kontener>
   );
 }

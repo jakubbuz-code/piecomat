@@ -71,7 +71,7 @@ services:
       CRON_SECRET: ${CRON_SECRET:?ustaw CRON_SECRET w deploy/.env}
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'k() { printf "header = \"Authorization: Bearer %s\"\n" "$$CRON_SECRET"; }; i=0; while true; do k | curl -fsS -m 50 -K - -X POST http://aplikacja:3000/api/cron/kolejka > /dev/null || echo "cron: błąd kolejki $$(date)"; if [ $$((i % 60)) -eq 5 ]; then (k | curl -fsS -m 290 -K - -X POST http://aplikacja:3000/api/cron/kontrole > /dev/null || echo "cron: błąd kontroli $$(date)") & fi; i=$$((i + 1)); sleep 60; done'
+      - 'k() { printf "header = \"Authorization: Bearer %s\"\n" "$$CRON_SECRET"; }; i=0; while true; do k | curl -fsS -m 50 -K - -X POST http://aplikacja:3000/api/cron/kolejka > /dev/null || echo "cron: błąd kolejki $$(date)"; if [ $$((i % 60)) -eq 5 ]; then (k | curl -fsS -m 290 -K - -X POST http://aplikacja:3000/api/cron/kontrole > /dev/null || echo "cron: błąd kontroli $$(date)") & fi; if [ $$((i % 360)) -eq 10 ]; then (k | curl -fsS -m 600 -K - -X POST http://aplikacja:3000/api/cron/oferty > /dev/null || echo "cron: błąd feedów ofert $$(date)") & fi; i=$$((i + 1)); sleep 60; done'
     depends_on: [aplikacja]
     networks: [wewnetrzna]
 

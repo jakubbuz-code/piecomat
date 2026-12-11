@@ -14,6 +14,8 @@ import { SlotReklamowy } from "@/components/reklamy/SlotReklamowy";
 import { Ikona } from "@/components/ui/Ikona";
 import { kw } from "@/lib/format";
 import { ZdarzenieSciezki } from "@/components/ZdarzenieSciezki";
+import { OfertyWDoborze } from "@/components/gdzieKupic/GdzieKupic";
+import { ofertyDoKarty } from "@/lib/gdzieKupic/serwer";
 
 export const metadata: Metadata = { title: "Wynik doboru", robots: { index: false } };
 
@@ -27,6 +29,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
   const niedozwolona = przepisyWybranej.status === "niedozwolone";
   const paliwoStale = !wybrana.startsWith("pompa");
   const rok = przedzialyRokuBudowy.find((p) => p.klucz === dane.rokBudowy)?.etykieta ?? "nie wiem";
+  const ofertySklepow = zestaw ? await ofertyDoKarty(zestaw.produkt.slug) : [];
   const linkZapytania = `/zapytanie?${zParametrami(sp, { kat: wybrana, wersja: klasa, ...(zestaw ? { produkt: zestaw.produkt.slug } : {}) })}`;
 
   return (
@@ -111,6 +114,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
           <a href={`/api/wycena/pdf?${zParametrami(sp, { kat: wybrana, wersja: klasa })}`} className="przycisk-drugi w-full" download>
             <Ikona nazwa="dokument" className="h-5 w-5" /> Pobierz wycenę (PDF)
           </a>
+          {zestaw && <OfertyWDoborze oferty={ofertySklepow} slug={zestaw.produkt.slug} nazwa={`${zestaw.produkt.producent} ${zestaw.produkt.model}`} />}
           <SzacunekDotacjiDoboru regula={regulaDlaKlienta(regulaDotacji)} kategoria={zestaw?.produkt.kategoria ?? wybrana} listaZum={zestaw?.produkt.listaZum} koszt={zestaw?.suma ?? null} />
           <div className="karta p-5 md:p-6">
             <p className="text-xs font-semibold tracking-wide text-pomocniczy uppercase">Rekomendowany instalator dla Twojego powiatu</p>

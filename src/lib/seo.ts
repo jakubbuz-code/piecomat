@@ -22,6 +22,8 @@ export const sciezkiPrywatne = [
   "/zapytanie",
   "/dobor/wynik",
   "/zdjecia",
+  "/idz",
+  "/gdzie-kupic",
 ];
 
 export const logoSerwisu = `${adresSerwisu}/logo/logo-jasne.png`;

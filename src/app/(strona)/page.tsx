@@ -15,6 +15,9 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/JsonLd";
 import { organizacjaJsonLd } from "@/lib/seo";
 
+/** Strona czyta dane z bazy (współczynniki, katalog, oferty) – renderowana na żądanie, nie przy budowie obrazu. */
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   description: "Dobierz pompę ciepła, pellet, drewno lub gaz do swojego domu. Zobacz zestaw według schematu producenta, koszt z montażem i szacunek dotacji.",
 };

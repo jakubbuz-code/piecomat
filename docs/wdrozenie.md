@@ -42,7 +42,7 @@ Usługi w `deploy/docker-compose.yml` (każdy projekt ma własny komplet):
 | `baza` | PostgreSQL 16 w kontenerze, bez portów na zewnątrz, limit 512 MB RAM |
 | `migracje` | `prisma migrate deploy` przy każdym starcie, potem się kończy; ten sam obraz służy do seeda i tworzenia kont |
 | `aplikacja` | Next.js (`node server.js`), limit 768 MB RAM, port `127.0.0.1:${PORT_APLIKACJI}` |
-| `cron` | co minutę `/api/cron/kolejka` (wysyłki, czas reakcji, RODO, przeglądy, wnioski); co godzinę `/api/cron/kontrole` (zadania kontrolne + alerty) |
+| `cron` | co minutę `/api/cron/kolejka` (wysyłki, czas reakcji, RODO, przeglądy, wnioski); co godzinę `/api/cron/kontrole` (zadania kontrolne + alerty); co 6 h `/api/cron/oferty` (feedy sklepów „Gdzie kupić” z adresem) |
 | `monitor` | co minutę `/api/zdrowie`; po 3 błędach z rzędu alert (`deploy/monitor.sh`) |
 | `kopie` | raz na dobę kopia bazy i plików do `deploy/kopie/` (`deploy/kopia.sh`), rotacja `KOPIE_DNI` |
 
@@ -431,3 +431,12 @@ Rzeczy czekające na właściciela (bez nich produkcja działa na atrapach albo 
 - [ ] Certyfikat dla `piecomat.pl` i `www.piecomat.pl`; przekierowanie `www`; `robots.txt` i sitemap bez blokady.
 - [ ] Plik poradnika PDF (`PORADNIK_PDF`) – jeśli poradnik ma być wysyłany.
 - [ ] Sprawdzenie, że aplikacja taxi działa po każdej zmianie (`systemctl is-active taxi-*`, `https://taxi.finergy.pl`).
+
+## „Gdzie kupić” – oferty sklepów partnerskich
+
+- Moduł afiliacyjny (linki partnerskie, przychód za przejście lub zakup) – **odrębny od leadów instalacyjnych**.
+- Panel: `/panel/gdzie-kupic` (sklepy, kliknięcia, import feedu), `/panel/gdzie-kupic/dopasowania` (kolejka ręcznego dopasowania).
+- Feedy: Ceneo XML, Google Merchant, CSV. Dopasowanie po EAN, potem po kodzie producenta, potem ręcznie. Oferta znika ze strony po `waznoscGodzin` bez aktualizacji (domyślnie 72 h, ustawienie sklepu) albo gdy zniknie z feedu.
+- Przejście: `/idz/<id>` → link partnerski (szablon sklepu z `{url}`); kliknięcie zapisane w `KlikniecieOferty` bez IP i ciasteczek.
+- Ceneo API: atrapa do czasu otrzymania klucza (`CENEO_KLUCZ_API`).
+- Staging: oferty pokazowe (3 fikcyjne sklepy) – `sudo docker compose run --rm migracje npm run db:seed:oferty-demo` (działa tylko przy `DEMO_MODE=true`).

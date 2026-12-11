@@ -12,6 +12,7 @@ import { grupyWspolczynnikow, zapisWspolczynnikaZSeedu } from "../src/lib/silnik
 import { regulySchematowPokazowe, stanSchematuZSeedu } from "../src/lib/silnik/schematy";
 import { instalatorzy, przydzialy } from "../src/lib/demo/operacje";
 import { wgrajProdukty, wgrajSlowniki, wojId } from "./seed/slowniki";
+import { wgrajOfertyPokazowe } from "../src/lib/gdzieKupic/seedDemo";
 
 const p = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 /**
@@ -97,6 +98,9 @@ async function main() {
       });
     }
   }
+
+  // „Gdzie kupić”: 3 fikcyjne sklepy pokazowe z ofertami dla produktów DemoTherm (demo = true).
+  await wgrajOfertyPokazowe(p);
 
   console.log("Seed zakończony:", await p.produkt.count(), "produktów,", await p.instalator.count(), "instalatorów");
 }

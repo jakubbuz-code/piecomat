@@ -241,6 +241,8 @@ model Produkt {
   grafiki                 Grafika[]
   wymaganiaKominowe       WymaganieKominowe[]
   uwagiKontrolne          UwagaKontrolna[]
+  ofertySklepow           OfertaSklepu[]
+  dopasowaniaOfert        DopasowanieOferty[]
 
   @@index([kodProducenta])
 }
@@ -448,20 +450,20 @@ enum StatusZamowienia {
  * Zamówienie do hurtowni z pozycji BOM zestawu (szkielet etapu 15: bez płatności i bez wysyłki).
  */
 model ZamowienieHurtowni {
-  id          String              @id @default(cuid())
-  numer       String              @unique
-  hurtowniaId String
-  hurtownia   Hurtownia           @relation(fields: [hurtowniaId], references: [id])
-  zapytanieId String?
-  zapytanie   Zapytanie?          @relation(fields: [zapytanieId], references: [id])
-  status      StatusZamowienia    @default(SZKIC)
-  notatka     String?
-  historia    Json // { status, kto, kiedy, uwaga? }[]
-  utworzyl    String
-  utworzono   DateTime            @default(now())
-  zmieniono   DateTime            @updatedAt
-  demo        Boolean             @default(false)
-  pozycje     PozycjaZamowienia[]
+  id                  String              @id @default(cuid())
+  numer               String              @unique
+  hurtowniaId         String
+  hurtownia           Hurtownia           @relation(fields: [hurtowniaId], references: [id])
+  zapytanieId         String?
+  zapytanie           Zapytanie?          @relation(fields: [zapytanieId], references: [id])
+  status              StatusZamowienia    @default(SZKIC)
+  notatka             String?
+  historia            Json // { status, kto, kiedy, uwaga? }[]
+  utworzyl            String
+  utworzono           DateTime            @default(now())
+  zmieniono           DateTime            @updatedAt
+  demo                Boolean             @default(false)
+  pozycje             PozycjaZamowienia[]
   /// Etap 15: zamówienie klienta, którego towar zamawiamy (dostawa na adres klienta).
   zamowienieKlientaId String?
   zamowienieKlienta   ZamowienieKlienta?  @relation(fields: [zamowienieKlientaId], references: [id])
@@ -1410,20 +1412,22 @@ model ZdarzenieSciezki {
  * Log zgód (Zgoda.wersjaTresci) wskazuje wersję widzianą przez klienta.
  */
 model TrescPrawna {
-  id           String             @id @default(cuid())
+  id           String            @id @default(cuid())
   rodzaj       String
   wersja       Int
   tytul        String
   tresc        String
-  obowiazujeOd DateTime           @default(now())
+  obowiazujeOd DateTime          @default(now())
   autor        String?
-  utworzono    DateTime           @default(now())
+  utworzono    DateTime          @default(now())
   akceptacje   AkceptacjaUmowy[]
 
   @@unique([rodzaj, wersja])
 }
 
-/** Log akceptacji umowy z Piecomatem przez instalatora: wersja, kto, kiedy, IP. */
+/**
+ * Log akceptacji umowy z Piecomatem przez instalatora: wersja, kto, kiedy, IP.
+ */
 model AkceptacjaUmowy {
   id           String      @id @default(cuid())
   trescId      String
@@ -1663,7 +1667,9 @@ model UwagaKontrolna {
   @@index([status, rodzaj])
 }
 
-/** Ostatnie sprawdzenie adresu dokumentu producenta (jeden wpis na adres, nawet gdy używa go kilka dokumentów). */
+/**
+ * Ostatnie sprawdzenie adresu dokumentu producenta (jeden wpis na adres, nawet gdy używa go kilka dokumentów).
+ */
 model SprawdzenieLinku {
   url         String   @id
   sprawdzono  DateTime
@@ -1673,7 +1679,9 @@ model SprawdzenieLinku {
   bledyZRzedu Int      @default(0)
 }
 
-/** Błędy serwera do podglądu w /panel/system – bez danych osobowych: wzorzec trasy (bez wartości parametrów), oczyszczony komunikat. */
+/**
+ * Błędy serwera do podglądu w /panel/system – bez danych osobowych: wzorzec trasy (bez wartości parametrów), oczyszczony komunikat.
+ */
 model BladSerwera {
   id        String   @id @default(cuid())
   kiedy     DateTime @default(now())
@@ -1685,4 +1693,144 @@ model BladSerwera {
   skrot     String? // digest pokazywany użytkownikowi na stronie błędu
 
   @@index([kiedy])
+}
+
+// ───────── „Gdzie kupić”: oferty sklepów z linkami partnerskimi (afiliacja) ─────────
+// Osobne źródło przychodu niż leady instalacyjne – nie łączyć z zapytaniami ani portfelem instalatorów.
+
+enum RodzajZrodlaOfert {
+  FEED_XML // feed sklepu: format Ceneo XML albo Google Merchant (RSS/Atom)
+  FEED_CSV // plik CSV z nagłówkiem (kolumny opisane w panelu)
+  CENEO_API // Ceneo Program Partnerski – adapter czeka na klucz API
+  RECZNE // oferty wpisywane ręcznie w panelu
+}
+
+enum DostepnoscOferty {
+  DOSTEPNY // wysyłka do 24 h
+  DO_3_DNI
+  DO_TYGODNIA
+  POWYZEJ_TYGODNIA
+  NA_ZAMOWIENIE
+  NIEDOSTEPNY
+  BRAK_INFORMACJI
+}
+
+/**
+ * Sklep (albo sieć partnerska) dostarczający oferty. Jeden sklep = jedno źródło.
+ */
+model ZrodloOfert {
+  id            String              @id @default(cuid())
+  sklep         String              @unique // nazwa sklepu pokazywana klientom
+  rodzaj        RodzajZrodlaOfert
+  adresFeedu    String? // https – pobieranie ręczne z panelu albo cronem
+  /**
+   * Szablon linku partnerskiego, np. https://siec.example/klik?url={url}; pusty = URL z feedu bez zmian (feed z już otagowanymi linkami).
+   */
+  szablonLinku  String?
+  program       String? // nazwa programu / sieci partnerskiej (informacyjnie)
+  /**
+   * Po ilu godzinach od ostatniej aktualizacji oferta znika ze strony. Ustawienie właściciela, nie parametr techniczny.
+   */
+  waznoscGodzin Int                 @default(72)
+  aktywne       Boolean             @default(true)
+  notatka       String?
+  demo          Boolean             @default(false)
+  ostatniImport DateTime?
+  utworzono     DateTime            @default(now())
+  oferty        OfertaSklepu[]
+  importy       ImportOfert[]
+  dopasowania   DopasowanieOferty[]
+  klikniecia    KlikniecieOferty[]
+}
+
+model OfertaSklepu {
+  id           String             @id @default(cuid())
+  zrodloId     String
+  zrodlo       ZrodloOfert        @relation(fields: [zrodloId], references: [id])
+  produktId    String
+  produkt      Produkt            @relation(fields: [produktId], references: [id])
+  klucz        String // identyfikator pozycji w feedzie sklepu (id oferty, EAN albo kod)
+  url          String // adres oferty w sklepie (z feedu); link partnerski budowany przy przekierowaniu
+  cenaBrutto   Decimal
+  kosztDostawy Decimal? // null = brak informacji w feedzie
+  dostawaOpis  String?
+  dostepnosc   DostepnoscOferty   @default(BRAK_INFORMACJI)
+  aktualizacja DateTime // kiedy sklep ostatnio potwierdził cenę (import feedu)
+  aktywna      Boolean            @default(true) // false = zniknęła z feedu albo wyłączona w panelu
+  demo         Boolean            @default(false)
+  utworzono    DateTime           @default(now())
+  klikniecia   KlikniecieOferty[]
+
+  @@unique([zrodloId, klucz])
+  @@index([produktId, aktywna])
+}
+
+/**
+ * Wczytanie feedu – raport bez danych osobowych.
+ */
+model ImportOfert {
+  id         String      @id @default(cuid())
+  zrodloId   String
+  zrodlo     ZrodloOfert @relation(fields: [zrodloId], references: [id])
+  plikNazwa  String
+  wierszy    Int         @default(0)
+  dopasowane Int         @default(0)
+  doKolejki  Int         @default(0)
+  wylaczone  Int         @default(0)
+  bledy      Int         @default(0)
+  raport     Json? // pierwsze błędy wierszy
+  utworzyl   String
+  utworzono  DateTime    @default(now())
+
+  @@index([zrodloId, utworzono])
+}
+
+enum StatusDopasowania {
+  OCZEKUJE // kolejka ręcznego dopasowania w panelu
+  POWIAZANE // nadzór wskazał produkt – używane w kolejnych importach
+  POMINIETE // pozycja nie dotyczy katalogu (np. części, akcesoria)
+}
+
+/**
+ * Pozycja feedu bez dopasowania po EAN / kodzie producenta + decyzja nadzoru (pamiętana dla kolejnych importów).
+ */
+model DopasowanieOferty {
+  id            String            @id @default(cuid())
+  zrodloId      String
+  zrodlo        ZrodloOfert       @relation(fields: [zrodloId], references: [id])
+  klucz         String
+  ean           String?
+  kodProducenta String?
+  nazwa         String?
+  cenaBrutto    Decimal?
+  url           String?
+  status        StatusDopasowania @default(OCZEKUJE)
+  produktId     String?
+  produkt       Produkt?          @relation(fields: [produktId], references: [id])
+  zdecydowal    String?
+  ostatnio      DateTime          @default(now()) // ostatni import, w którym pozycja wystąpiła
+  utworzono     DateTime          @default(now())
+
+  @@unique([zrodloId, klucz])
+  @@index([status])
+}
+
+/**
+ * Przejście do sklepu przez /idz/[id]. Bez danych osobowych: bez IP, ciasteczek i identyfikatora klienta.
+ * Do rozliczeń z partnerami i statystyk w panelu (kliknięcia per sklep).
+ */
+model KlikniecieOferty {
+  id         String       @id @default(cuid())
+  ofertaId   String
+  oferta     OfertaSklepu @relation(fields: [ofertaId], references: [id])
+  zrodloId   String
+  zrodlo     ZrodloOfert  @relation(fields: [zrodloId], references: [id])
+  produktId  String
+  miejsce    String? // karta | lista | dobor | pasek
+  cenaBrutto Decimal // cena w chwili kliknięcia
+  demo       Boolean      @default(false)
+  utworzono  DateTime     @default(now())
+
+  @@index([zrodloId, utworzono])
+  @@index([utworzono])
 }

@@ -9,6 +9,8 @@ import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka"
 import { Ikona } from "@/components/ui/Ikona";
 import { etykietaPoziomu, tnTekst } from "./pomocnicze";
 import type { StatusPrzepisow } from "@/lib/antysmog/reguly";
+import type { PodsumowanieOfert } from "@/lib/gdzieKupic/oferty";
+import { OdCenySklepow } from "@/components/gdzieKupic/GdzieKupic";
 
 const MAKS = 4;
 
@@ -26,6 +28,8 @@ interface Props {
   mocZDoboru: number | null;
   /** Przepisy antysmogowe w regionie klienta (slug → status i powód); puste bez kodu pocztowego. */
   przepisy?: Record<string, { status: StatusPrzepisow; powod: string }>;
+  /** „od X zł w N sklepach” (oferty partnerskie, aktualne); brak klucza = brak ofert. */
+  oferty?: Record<string, PodsumowanieOfert | null>;
 }
 
 interface Komorka { tekst: string; najlepsza?: boolean; brak?: boolean }
@@ -43,11 +47,12 @@ function wierszTekstowy(etykieta: string, teksty: string[], brak: (t: string) =>
   return { etykieta, komorki, rozne: new Set(teksty).size > 1 };
 }
 
-function zbudujWiersze(wybrane: Produkt[], atrybuty: DefinicjaAtrybutu[], zMontazem: Record<string, number | null>, maLokalizacje: boolean): Wiersz[] {
+function zbudujWiersze(wybrane: Produkt[], atrybuty: DefinicjaAtrybutu[], zMontazem: Record<string, number | null>, maLokalizacje: boolean, oferty: Record<string, PodsumowanieOfert | null>): Wiersz[] {
   const montaz = (p: Produkt) => zMontazem[p.slug] ?? null;
   const wiersze: Wiersz[] = [
     { naglowek: "Cena i gwarancja" },
     wierszLiczbowy("Cena urządzenia (brutto)", wybrane.map((p) => p.cenaBrutto), (v) => kwota(v), "mniej_lepiej"),
+    wierszLiczbowy("W sklepach od", wybrane.map((p) => oferty[p.slug]?.od ?? null), (v) => (v != null ? kwota(v) : "brak aktualnych ofert"), "mniej_lepiej"),
     wierszLiczbowy("Z montażem od*", wybrane.map(montaz), (v) => (v != null ? kwota(v) : maLokalizacje ? "wycena po kontakcie" : "podaj kod pocztowy"), "mniej_lepiej"),
     wierszLiczbowy("Gwarancja", wybrane.map((p) => p.gwarancjaLata), (v) => (v == null ? BRAK_DANYCH : lata(v)), "wiecej_lepiej"),
     wierszLiczbowy("Ocena (kryteria: sprawność, gwarancja, serwis w Polsce, cena)", wybrane.map((p) => p.ocena), (v) => (v == null ? BRAK_DANYCH : `${v.toLocaleString("pl-PL")} / 5`), "wiecej_lepiej"),
@@ -86,7 +91,7 @@ function zbudujWiersze(wybrane: Produkt[], atrybuty: DefinicjaAtrybutu[], zMonta
   return wiersze;
 }
 
-export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMontazem, maLokalizacje, atrybuty, poczatkowe, kod, mocZDoboru, przepisy = {} }: Props) {
+export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMontazem, maLokalizacje, atrybuty, poczatkowe, kod, mocZDoboru, przepisy = {}, oferty = {} }: Props) {
   const [wybor, setWybor] = useState<string[]>(poczatkowe);
   const [tylkoRoznice, setTylkoRoznice] = useState(false);
 
@@ -110,7 +115,7 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
   }
 
   const wybrane = wybor.map((s) => produkty.find((p) => p.slug === s)).filter((p): p is Produkt => !!p);
-  const wiersze = wybrane.length >= 2 ? zbudujWiersze(wybrane, atrybuty, zMontazem, maLokalizacje) : [];
+  const wiersze = wybrane.length >= 2 ? zbudujWiersze(wybrane, atrybuty, zMontazem, maLokalizacje, oferty) : [];
   const linkProduktu = (slug: string) => `/produkty/${slug}${kod ? `?kod=${encodeURIComponent(kod)}` : ""}`;
 
   return (
@@ -163,6 +168,7 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
                 <div className="mt-4 border-t border-ramka pt-3">
                   <p className="text-sm text-pomocniczy">Urządzenie</p>
                   <p className="text-xl font-extrabold">{kwota(p.cenaBrutto)}</p>
+                  <OdCenySklepow p={oferty[p.slug]} slug={p.slug} className="mt-1" />
                   {bezParametrow ? (
                     <p className="mt-1 text-sm text-pomocniczy">Parametry i cena do weryfikacji, wycena po kontakcie.</p>
                   ) : maLokalizacje ? (

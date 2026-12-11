@@ -24,6 +24,7 @@ export default async function UkladNadzoru({ children }: { children: React.React
     { href: "/panel/producenci", etykieta: "Producenci i licencje" },
     { href: "/panel/ceny", etykieta: "Ceny i import" },
     { href: "/panel/ceny/marze", etykieta: "Marże i VAT" },
+    { href: "/panel/gdzie-kupic", etykieta: "Gdzie kupić (sklepy, kliknięcia)" },
     { href: "/panel/sprzedaz", etykieta: "Sprzedaż i płatności" },
     { href: "/panel/zamowienia", etykieta: "Zamówienia do hurtowni" },
     { href: "/panel/cenniki", etykieta: "Cenniki prac (regionalne)" },

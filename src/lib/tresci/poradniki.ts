@@ -1,6 +1,7 @@
 /**
  * Poradniki z plików MDX (content/poradniki/*.mdx, bezpieczny podzbiór – zob. ./mdx.ts).
- * Zasada nadrzędna: bez konkretnych liczb, kwot dotacji, cen, współczynników i parametrów.
+ * Zasada nadrzędna: liczba (kwota, próg, data) tylko z linkiem https do oficjalnego źródła w tym samym akapicie
+ * i z sekcją „## Źródła”; data sprawdzenia źródeł = pole `aktualizacja` (pilnuje tego mdx.test.ts).
  * Wszystkie treści to SZKICE do akceptacji przez właściciela.
  */
 import { readdirSync, readFileSync } from "node:fs";

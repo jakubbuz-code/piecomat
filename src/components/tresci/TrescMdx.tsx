@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Blok, Inline } from "@/lib/tresci/mdx";
+import { kotwica, type Blok, type Inline } from "@/lib/tresci/mdx";
 import { Uwaga } from "@/components/ui/Sekcja";
 
 function Wiersz({ tresc }: { tresc: Inline[] }) {
@@ -16,12 +16,12 @@ function Wiersz({ tresc }: { tresc: Inline[] }) {
 }
 
 /** Render treści MDX poradnika: tylko bloki z białej listy, tekst zawsze escapowany przez React. */
-export function TrescMdx({ bloki }: { bloki: Blok[] }) {
+export function TrescMdx({ bloki, className = "space-y-4" }: { bloki: Blok[]; className?: string }) {
   return (
-    <div className="space-y-4">
+    <div className={className}>
       {bloki.map((b, i) => {
         switch (b.typ) {
-          case "naglowek": return b.poziom === 2 ? <h2 key={i} className="pt-4 text-2xl">{b.tekst}</h2> : <h3 key={i} className="pt-2 text-xl">{b.tekst}</h3>;
+          case "naglowek": return b.poziom === 2 ? <h2 key={i} id={kotwica(b.tekst)} className="scroll-mt-24 pt-4 text-2xl">{b.tekst}</h2> : <h3 key={i} className="pt-2 text-xl">{b.tekst}</h3>;
           case "akapit": return <p key={i} className="text-pomocniczy"><Wiersz tresc={b.tresc} /></p>;
           case "lista": return <ul key={i} className="list-disc space-y-1 pl-6 text-pomocniczy">{b.elementy.map((e, j) => <li key={j}><Wiersz tresc={e} /></li>)}</ul>;
           case "uwaga": return <Uwaga key={i}>{b.tekst}</Uwaga>;

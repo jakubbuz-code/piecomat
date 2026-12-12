@@ -16,7 +16,7 @@ describe("PDF poradnika za e-mail", async () => {
     expect(p?.zrodlo).toBe("mdx");
     expect(p?.sciezka.startsWith(path.join(katalog, "poradniki", poradnikPdf()!.slug))).toBe(true);
     expect(readFileSync(p!.sciezka).subarray(0, 5).toString()).toBe("%PDF-");
-    expect(p?.dataAktualizacji).toBeNull(); // „do uzupełnienia” – brak daty
+    expect(p?.dataAktualizacji).toMatch(/^\d{4}-\d{2}-\d{2}$/); // data aktualizacji z nagłówka poradnika
     expect((await plikPoradnika(env))?.sciezka).toBe(p?.sciezka);
   }, 20000);
 

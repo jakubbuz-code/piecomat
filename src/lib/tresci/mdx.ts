@@ -30,7 +30,22 @@ export function bezpiecznyHref(h: string): boolean {
   return hrefWewnetrzny(h) || /^https:\/\/[^\s\\]+$/.test(h);
 }
 
-export function parsujInline(s: string): Inline[] {
+/** Kotwica nagłówka (id w HTML): małe litery bez polskich znaków, słowa łączone „-”. */
+export function kotwica(tekst: string): string {
+  const mapa: Record<string, string> = { ą: "a", ć: "c", ę: "e", ł: "l", ń: "n", ó: "o", ś: "s", ź: "z", ż: "z" };
+  return tekst
+    .toLowerCase()
+    .replace(/[ąćęłńóśźż]/g, (c) => mapa[c] ?? c)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+/** Twarde spacje w liczbach i przed jednostką („12 600 zł” nie łamie się między wierszami). */
+export const twardeSpacje = (t: string) => t.replace(/(\d) (?=\d{3}(?!\d))/g, "$1\u00a0").replace(/(\d) (?=(zł|kW|kWh|dni|lat|r\.)(?![\p{L}]))/gu, "$1\u00a0");
+
+export function parsujInline(zrodlo: string): Inline[] {
+  const s = twardeSpacje(zrodlo);
   const wynik: Inline[] = [];
   const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
   let ost = 0;

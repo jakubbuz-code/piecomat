@@ -94,7 +94,7 @@ export function PrzesylanieZdjec({ numer, token, przeslane: poczatkowe = [] }: {
         <section className="karta p-5">
           <h2 className="text-lg">Jakie zdjęcia będą pomocne</h2>
           <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-            {sugerowane.map((s) => <li key={s} className="flex gap-2"><Ikona nazwa="zdjecie" className="mt-0.5 h-4 w-4 shrink-0 text-zar" />{s}</li>)}
+            {sugerowane.map((s) => <li key={s} className="flex gap-2"><Ikona nazwa="zdjecie" className="mt-0.5 h-4 w-4 shrink-0 text-granat" />{s}</li>)}
           </ul>
         </section>
 
@@ -118,7 +118,7 @@ export function PrzesylanieZdjec({ numer, token, przeslane: poczatkowe = [] }: {
                   </div>
                   <p className="mt-2 truncate text-xs font-semibold" title={p.file.name}>{p.file.name}</p>
                   <p className="text-xs text-pomocniczy">{(p.file.size / 1024 / 1024).toFixed(1)} MB</p>
-                  <button type="button" onClick={() => usun(p)} className="mt-1 min-h-9 text-xs font-semibold text-zar underline-offset-4 hover:underline">Usuń</button>
+                  <button type="button" onClick={() => usun(p)} className="mt-1 min-h-9 text-xs font-semibold text-granat underline underline-offset-4">Usuń</button>
                 </li>
               ))}
             </ul>

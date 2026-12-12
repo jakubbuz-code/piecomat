@@ -4,6 +4,8 @@ import type { StatusZapytania } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { przekazDalej, zakonczPrzydzial } from "@/lib/czasReakcji/serwer";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
+import { dostarczKontakt } from "@/lib/leady/przyjmij";
+import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import { BladPortfela, OPCJE_TX, pobierzOplate, zwrocOplate } from "@/lib/portfel/ksiega";
 import { wczytajPortfel } from "@/lib/portfel/serwer";
 import { cenaZapytania } from "@/lib/portfel/ustawienia";
@@ -13,6 +15,8 @@ import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 import { BladSprzedazy, zablokujZamowienie } from "@/lib/sprzedaz/ksiega";
 import { zmienStatusKlientaTx } from "@/lib/sprzedaz/zmiany";
 import { poprawBom } from "./konfiguracja";
+import { stanUmowy } from "@/lib/zgody/umowa";
+import { saldo } from "@/lib/portfel/ksiega";
 import { decyzjaKonfiguracji, mozeZglosic, przejscie, sprawdzPowod, type DecyzjaKonfiguracji, type Wynik } from "./przejscia";
 
 /**
@@ -30,6 +34,20 @@ async function mojeZapytanie(instalatorId: string, numer: string) {
   return z && z.instalatorId === instalatorId ? z : null;
 }
 
+/** Cena przyjęcia zapytania dla firmy [grosze] albo null (rozliczenia wyłączone – przyjęcie bezpłatne). */
+export async function cenaPrzyjecia(instalatorId: string): Promise<number | null> {
+  const [u, inst] = await Promise.all([wczytajPortfel(), db().instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } })]);
+  return cenaZapytania(u, inst?.cenaZapytaniaGrosze);
+}
+
+/** Informacje do przycisku „Przyjmij” (AUD-034): cena, saldo, czy umowa zaakceptowana (AUD-036). */
+export async function warunkiPrzyjecia(instalatorId: string): Promise<{ cenaGrosze: number | null; saldoGrosze: number; umowaZaakceptowana: boolean }> {
+  const [cenaGrosze, s, umowa] = await Promise.all([cenaPrzyjecia(instalatorId), saldo(db(), instalatorId), stanUmowy(instalatorId)]);
+  return { cenaGrosze, saldoGrosze: Number(s), umowaZaakceptowana: umowa.zaakceptowana };
+}
+
+export const BRAK_UMOWY = "Aby przyjmować płatne zapytania, zaakceptuj aktualną umowę z Piecomatem (menu „Umowa z Piecomatem”).";
+
 export async function zmienStatus(instalatorId: string, numer: string, nowy: StatusZapytania, kto: string, powod?: string): Promise<Wynik & { poprzedni?: StatusZapytania }> {
   const z = await mojeZapytanie(instalatorId, numer);
   if (!z) return { ok: false, blad: "Nie znaleziono zapytania." };
@@ -45,6 +63,10 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   }
   // Przyjęcie zapytania (wyjście ze statusu PRZYDZIELONE) pobiera opłatę z portfela (15i), gdy rozliczenia są włączone.
   const przyjecie = z.status === "PRZYDZIELONE";
+  // AUD-036: płatnego zapytania nie przyjmie firma bez zaakceptowanej, obowiązującej umowy (panel i API).
+  if (przyjecie && nowy === "PRZYJETE" && (await cenaPrzyjecia(instalatorId)) != null && !(await stanUmowy(instalatorId)).zaakceptowana) {
+    return { ok: false, blad: BRAK_UMOWY };
+  }
   const zamkniecie = nowy === "WYGRANA" || nowy === "PRZEGRANA";
   let doZwolnienia = null as string | null; // ustawiane w transakcji
   try {
@@ -82,8 +104,25 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   // Zwolnienie numeru u operatora po zapisie w bazie; błąd operatora nie cofa zmiany statusu (webhook i tak ignoruje zwolnione numery).
   if (doZwolnienia) await operatorVoip().zwolnijNumer(doZwolnienia).catch((e) => console.error("Centralka: nie udało się zwolnić numeru pośredniczącego u operatora.", (e as Error).message));
   // Statystyka ścieżki po zatwierdzeniu transakcji – jej błąd nie cofa przyjęcia (zapiszZdarzenie ma własny try/catch).
-  if (przyjecie) await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo });
+  if (przyjecie) {
+    await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo, przebieg: z.przebiegLejka });
+    await wyslijKontaktPoPrzyjeciu(z.id);
+  }
   return { ok: true, poprzedni: z.status };
+}
+
+/**
+ * Druga faza dostarczania leada (AUD-006): dopiero po przyjęciu i pobraniu opłaty pełny lead z kontaktem trafia
+ * do integracji instalatora (webhook/CRM). Błąd wysyłki nie cofa przyjęcia – dostarczenie ma własną kolejkę ponowień,
+ * a kontakt jest i tak widoczny w panelu oraz w API v1.
+ */
+async function wyslijKontaktPoPrzyjeciu(zapytanieId: string) {
+  try {
+    const zapisane = await magazynPrisma().pobierzZapytanie(zapytanieId);
+    if (zapisane) await dostarczKontakt(zapisane, zaleznosciProdukcyjne());
+  } catch (e) {
+    console.error("Dostarczenie kontaktu po przyjęciu:", e instanceof Error ? e.message : e);
+  }
 }
 
 export async function zglosNiepoprawne(instalatorId: string, numer: string, powod: string, opis: string, kto: string): Promise<Wynik> {

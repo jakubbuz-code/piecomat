@@ -16,6 +16,9 @@ import { kw } from "@/lib/format";
 import { ZdarzenieSciezki } from "@/components/ZdarzenieSciezki";
 import { OfertyWDoborze } from "@/components/gdzieKupic/GdzieKupic";
 import { ofertyDoKarty } from "@/lib/gdzieKupic/serwer";
+import { aktualneTresci } from "@/lib/zgody/serwer";
+import { FormularzKartyDomu } from "@/components/formularze/FormularzKartyDomu";
+import { odpowiedziZParametrow, parametryZOdpowiedzi } from "@/components/strona/przewodnikLogika";
 
 export const metadata: Metadata = { title: "Wynik doboru", robots: { index: false } };
 
@@ -31,11 +34,31 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
   const rok = przedzialyRokuBudowy.find((p) => p.klucz === dane.rokBudowy)?.etykieta ?? "nie wiem";
   const ofertySklepow = zestaw ? await ofertyDoKarty(zestaw.produkt.slug) : [];
   const linkZapytania = `/zapytanie?${zParametrami(sp, { kat: wybrana, wersja: klasa, ...(zestaw ? { produkt: zestaw.produkt.slug } : {}) })}`;
+  // Zakres zamiast fałszywej precyzji: przedział wskaźnikowy (W/m² z bazy) + C.W.U., zaokrąglony na zewnątrz.
+  const cwuKw = wynik.cwu.mocKw ?? 0;
+  const zakres = wynik.zakresWskaznikowyKw ? [Math.floor(wynik.zakresWskaznikowyKw[0] + cwuKw), Math.ceil(wynik.zakresWskaznikowyKw[1] + cwuKw)] as const : null;
+  const odp = odpowiedziZParametrow(sp);
+  const zgodaMarketing = (await aktualneTresci(["marketing_email"])).marketing_email;
+  const bezKodu = !dane.kodPocztowy;
 
   return (
     <Kontener className="pt-6 md:pt-10 lg:pb-4">
       <ZdarzenieSciezki etap="WYNIK" kategoria={rekomendowana} wojewodztwo={lok?.wojewodztwo ?? null} />
-      <div className="grid gap-5 lg:grid-cols-[1fr_440px] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-6">
+      {(bezKodu || !lok) && (
+        <form method="get" className="mb-5 flex flex-col gap-3 rounded-[20px] border-2 border-plomien/60 bg-white p-4 md:flex-row md:items-end md:p-5">
+          {Object.entries(parametryPubliczne(sp)).filter(([k]) => k !== "kod").map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          <div className="md:mr-auto">
+            <p className="font-semibold">{bezKodu ? "Dodaj kod pocztowy – wynik będzie pełny" : `Nie rozpoznaliśmy kodu ${dane.kodPocztowy}`}</p>
+            <p className="text-sm text-pomocniczy">Pokażemy cenę montażu w Twoim powiecie, przepisy antysmogowe gminy i instalatora, który tam działa. Bez imienia i telefonu.</p>
+          </div>
+          <div className="flex gap-2">
+            <label htmlFor="wynik-kod" className="sr-only">Kod pocztowy</label>
+            <input id="wynik-kod" name="kod" className="pole w-36" inputMode="numeric" autoComplete="postal-code" placeholder="00-000" pattern="\d{2}-\d{3}" required defaultValue={bezKodu ? "" : dane.kodPocztowy} />
+            <button className="przycisk shrink-0 px-5">Pokaż</button>
+          </div>
+        </form>
+      )}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_440px] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-6">
         <div className="space-y-5 lg:col-start-1 lg:row-start-1">
           <section className="rounded-[24px] bg-granat p-6 text-biel md:p-8">
             <p className="text-sm font-bold tracking-[0.12em] text-plomien uppercase">Twój wynik doboru</p>
@@ -44,7 +67,9 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
               <p className="mt-1 font-naglowek text-[clamp(4.5rem,3rem+5vw,7rem)] leading-[0.95] font-extrabold tracking-[-0.05em] text-biel">
                 {wynik.mocKw.toLocaleString("pl-PL")}<span className="ml-2 text-[0.42em] tracking-[-0.02em] text-plomien">kW</span>
               </p>
-            ) : (
+            ) : null}
+            {wynik.mocKw != null && zakres && <p className="mt-2 text-biel/85">Zakres: <b className="text-biel">{zakres[0]}–{zakres[1]} kW</b> · liczba w środku to szacunek, wiążącą moc ustala instalator</p>}
+            {wynik.mocKw == null && (
               <p className="mt-2 font-naglowek text-4xl font-extrabold text-biel">do weryfikacji{wynik.zakresWskaznikowyKw && <span className="mt-1 block text-lg font-semibold text-biel/75">przedział {kw(wynik.zakresWskaznikowyKw[0])} – {kw(wynik.zakresWskaznikowyKw[1])}</span>}</p>
             )}
             <p className="mt-4 text-sm leading-relaxed text-biel/75">
@@ -61,12 +86,12 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
 
           <section className="karta p-5 md:p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2.5 text-xl"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-biel text-zar"><Ikona nazwa="dom" /></span>Twój dom</h2>
-              <Link className="inline-flex min-h-12 items-center gap-1.5 rounded-przycisk border border-ramka px-4 text-sm font-semibold text-zar hover:border-zar" href={`/dobor?${zParametrami(sp, {})}`}>zmień</Link>
+              <h2 className="flex items-center gap-2.5 text-xl"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-biel text-granat"><Ikona nazwa="dom" /></span>Twój dom</h2>
+              <Link className="inline-flex min-h-12 items-center gap-1.5 rounded-przycisk border border-ramka px-4 text-sm font-semibold text-granat hover:border-granat" href={`/dobor?${zParametrami(sp, {})}`}>zmień</Link>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
               {[
-                ["Lokalizacja", lok ? `${lok.gmina}, pow. ${lok.powiat}` : "kod nierozpoznany"],
+                ["Lokalizacja", lok ? `${lok.gmina}, pow. ${lok.powiat}` : bezKodu ? "nie podano – dodaj kod powyżej" : "kod nierozpoznany"],
                 ["Metraż", dane.metraz ? `${dane.metraz} m²` : "nie wiem"],
                 ["Rok budowy", rok],
                 ["Ocieplenie", etykietyDomu.ocieplenie[dane.ocieplenie]],
@@ -78,7 +103,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
             </dl>
             {wynik.zalozenia.length > 0 && (
               <details className="mt-4 text-sm">
-                <summary className="cursor-pointer font-semibold text-zar">Co założyliśmy ({wynik.zalozenia.length})</summary>
+                <summary className="cursor-pointer font-semibold text-granat underline underline-offset-[3px]">Co założyliśmy ({wynik.zalozenia.length})</summary>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-pomocniczy">{wynik.zalozenia.map((z) => <li key={z}>{z}</li>)}</ul>
               </details>
             )}
@@ -90,6 +115,20 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
 
         </div>
         <aside className="space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+          {/* Jeden wyraźny wybór: oględziny (lead) albo karta domu na e-mail. Sklepy („Gdzie kupić”) – osobno, niżej. */}
+          <section className="karta space-y-4 p-5 md:p-6" aria-labelledby="co-dalej">
+            <h2 id="co-dalej" className="text-xl">Co dalej?</h2>
+            <div>
+              <Link href={linkZapytania} className="przycisk min-h-14 w-full text-base">Umów bezpłatne oględziny <Ikona nazwa="strzalka" /></Link>
+              <p className="mt-2 text-sm text-pomocniczy">{inst ? <>Twoje dane dostanie tylko <b className="text-granat">{inst.nazwa}</b>{inst.demo && <> <Demo /></>} – w wybranej przez Ciebie porze.</> : "Twoje dane dostanie tylko jeden instalator z Twojego powiatu, w wybranej przez Ciebie porze."}</p>
+            </div>
+            {odp && (
+              <details className="group rounded-2xl border border-ramka p-4" open={false}>
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-semibold"><span className="inline-flex items-center gap-2"><Ikona nazwa="dokument" className="h-5 w-5 text-zar" /> Wyślij mi kartę domu (PDF)</span><span className="text-xl text-zar transition group-open:rotate-45" aria-hidden="true">+</span></summary>
+                <div className="mt-3"><FormularzKartyDomu parametry={parametryZOdpowiedzi(odp).toString()} zgodaMarketing={{ wersja: zgodaMarketing?.wersja ?? 1, tresc: zgodaMarketing?.tresc ?? null }} linkPdf={`/api/karta-domu?${parametryZOdpowiedzi(odp).toString()}`} /></div>
+              </details>
+            )}
+          </section>
           <div>
             <p className="mb-2 text-sm font-semibold text-pomocniczy">Wersja zestawu</p>
             <nav className="grid grid-cols-3 gap-1 rounded-[14px] border border-ramka bg-white p-1.5" aria-label="Wersja zestawu">
@@ -111,10 +150,9 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
               <Link href={linkZapytania} className="przycisk mt-4 w-full">Zamów wycenę od instalatora</Link>
             </div>
           )}
-          <a href={`/api/wycena/pdf?${zParametrami(sp, { kat: wybrana, wersja: klasa })}`} className="przycisk-drugi w-full" download>
-            <Ikona nazwa="dokument" className="h-5 w-5" /> Pobierz wycenę (PDF)
+          <a href={`/api/wycena/pdf?${zParametrami(sp, { kat: wybrana, wersja: klasa })}`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-zar hover:text-zar-ciemny" download>
+            <Ikona nazwa="dokument" className="h-4 w-4" /> Pobierz wycenę zestawu (PDF)
           </a>
-          {zestaw && <OfertyWDoborze oferty={ofertySklepow} slug={zestaw.produkt.slug} nazwa={`${zestaw.produkt.producent} ${zestaw.produkt.model}`} />}
           <SzacunekDotacjiDoboru regula={regulaDlaKlienta(regulaDotacji)} kategoria={zestaw?.produkt.kategoria ?? wybrana} listaZum={zestaw?.produkt.listaZum} koszt={zestaw?.suma ?? null} />
           <div className="karta p-5 md:p-6">
             <p className="text-xs font-semibold tracking-wide text-pomocniczy uppercase">Rekomendowany instalator dla Twojego powiatu</p>
@@ -124,7 +162,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
                 <div><p className="font-semibold">{inst.nazwa} {inst.demo && <Demo />}</p><p className="text-sm text-pomocniczy">{inst.miasto ? `${inst.miasto} · ` : ""}sprawdzony przez Piecomat</p></div>
               </div>
             ) : (
-              <p className="mt-2 text-sm text-pomocniczy">Dobierzemy instalatora ręcznie i oddzwonimy.</p>
+              <p className="mt-2 text-sm text-pomocniczy">{lok ? "W Twoim powiecie nie mamy jeszcze sprawdzonego instalatora. Jeśli umówisz oględziny, firmę dobierzemy ręcznie – zanim ktokolwiek zadzwoni." : "Podaj kod pocztowy (u góry strony), a pokażemy instalatora z Twojego powiatu."}</p>
             )}
           </div>
         </aside>
@@ -161,6 +199,14 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
             </form>
           )}
 
+          {zestaw && (
+            <details className="group karta p-5">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-semibold">Gdzie kupić samo urządzenie (bez montażu)<span className="text-xl text-zar transition group-open:rotate-45" aria-hidden="true">+</span></summary>
+              <p className="mt-2 text-sm text-pomocniczy">Osobna ścieżka: oferty sklepów z linkami partnerskimi. Nie wysyła zapytania do instalatora i nie wpływa na dobór.</p>
+              <div className="mt-3"><OfertyWDoborze oferty={ofertySklepow} slug={zestaw.produkt.slug} nazwa={`${zestaw.produkt.producent} ${zestaw.produkt.model}`} /></div>
+            </details>
+          )}
+
           {/* Oferty dodatkowe (15f) i slot partnera (15g): osobne bloki po wyniku – nie wpływają na dobór, wycenę ani rekomendację. */}
           <OfertyDodatkowe kategoria={wybrana} ocieplenie={dane.ocieplenie ?? null} kod={dane.kodPocztowy ?? ""} />
           <SlotReklamowy slot="wynik-partner" kontekst={{ kategoria: wybrana, wojewodztwo: lok?.wojewodztwo ?? null }} />
@@ -170,7 +216,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
 
       {/* Przyklejony przycisk na telefonie */}
       <div data-przyklejony className="fixed inset-x-0 bottom-0 z-30 border-t border-ramka bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_30px_-20px_rgba(23,32,51,0.5)] backdrop-blur lg:hidden">
-        <Link href={linkZapytania} className="przycisk min-h-14 w-full text-base">Zamów wycenę od instalatora <Ikona nazwa="strzalka" /></Link>
+        <Link href={linkZapytania} className="przycisk min-h-14 w-full text-base">Umów bezpłatne oględziny <Ikona nazwa="strzalka" /></Link>
       </div>
     </Kontener>
   );

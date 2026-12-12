@@ -2,26 +2,49 @@ import Link from "next/link";
 import { TytulPanelu } from "@/components/panel/Powloka";
 import { wymagajRoli } from "@/lib/sesja";
 import { domyslneUstawienia } from "@/lib/leady/przyjmij";
-import type { LeadV1 } from "@/lib/leady/typy";
+import type { LeadV1, PodgladLeadaV1 } from "@/lib/leady/typy";
 import { ETYKIETY_STATUSU } from "@/lib/zapytania/przejscia";
 
 export const metadata = { title: "Dokumentacja API dla instalatorów" };
 
 const STATUSY_API = ["PRZYJETE", "ODRZUCONE", "KONTAKT", "OGLEDZINY", "OFERTA", "MONTAZ", "WYGRANA", "PRZEGRANA"] as const;
 
-// Przykład struktury – wartości fikcyjne (pola liczbowe bez danych = null).
-const przyklad: LeadV1 = {
+// Przykłady struktury – wartości fikcyjne (pola bez danych = null, „do weryfikacji”).
+const podglad: PodgladLeadaV1 = {
   wersja: 1,
+  zdarzenie: "zapytanie.przydzielone",
   numer: "PCM-2026-00001",
   utworzono: "2026-12-05T10:30:00.000Z",
+  typZapytania: "wycena",
+  klient: null,
+  lokalizacja: { wojewodztwo: "małopolskie", powiat: "wielicki", gmina: "Wieliczka" },
+  dom: { metraz: 140, rokBudowy: "nie_wiem", ocieplenie: "czesciowe", ogrzewanie: "grzejniki", komin: "bez_wkladu" },
+  moc: { kw: null, zakresKw: null, doWeryfikacji: true },
+  zestaw: { kategoria: "kociol-pellet", produkt: null, wersja: "srednia" },
+  bom: null,
+  wycena: { sumaBrutto: null, cennik: null, kompletny: false, doWeryfikacji: ["Moc do weryfikacji – instalator dobierze zestaw po rozmowie lub oględzinach."] },
+  dotacja: null,
+  termin: "do_3_miesiecy",
+  maOferteDoSprawdzenia: false,
+};
+const przyklad: LeadV1 = {
+  wersja: 1,
+  zdarzenie: "zapytanie.przyjete",
+  numer: "PCM-2026-00001",
+  utworzono: "2026-12-05T10:30:00.000Z",
+  typZapytania: "wycena",
   klient: { imie: "Anna", telefon: "+48600000000", email: "anna@example.com" },
   lokalizacja: { kodPocztowy: "32-020", wojewodztwo: "małopolskie", powiat: "wielicki", gmina: "Wieliczka" },
   dom: { metraz: 140, rokBudowy: "nie_wiem" },
   wynikDoboru: null,
+  moc: { kw: null, zakresKw: null, doWeryfikacji: true },
   zestaw: { kategoria: "kociol-pellet", produkt: null, wersja: "srednia" },
   bom: null,
-  wycena: { sumaBrutto: null, cennik: null },
+  wycena: { sumaBrutto: null, cennik: null, kompletny: false, doWeryfikacji: ["Moc do weryfikacji – instalator dobierze zestaw po rozmowie lub oględzinach."] },
+  dotacja: null,
   termin: "do_3_miesiecy",
+  wiadomosc: null,
+  kwotaOfertyBrutto: null,
   zgody: [{ rodzaj: "przekazanie_instalatorom", udzielona: true, wersjaTresci: 1, kiedy: "2026-12-05T10:30:00.000Z" }],
   zrodlo: { utm_source: "google" },
 };
@@ -68,7 +91,11 @@ export default async function Dokumentacja() {
       </nav>
       <div className="space-y-6">
         <Sekcja id="webhook" tytul="1. Webhook – jak wysyłamy zapytania">
-          <p>Każde przydzielone Twojej firmie zapytanie wysyłamy metodą <code>POST</code> na adres ustawiony w <Link className="link" href="/instalator/integracje">Integracjach</Link>, z treścią JSON (<code>Content-Type: application/json</code>, UTF-8).</p>
+          <p>Każde przydzielone Twojej firmie zapytanie wysyłamy metodą <code>POST</code> na adres ustawiony w <Link className="link" href="/instalator/integracje">Integracjach</Link>, z treścią JSON (<code>Content-Type: application/json</code>, UTF-8), w dwóch zdarzeniach:</p>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li><code>zapytanie.przydzielone</code> – podgląd bez danych kontaktowych (gmina, powiat, dom, moc, zestaw, wycena, dotacja, termin). Na tej podstawie przyjmujesz albo odrzucasz zapytanie (panel albo <code>PATCH …/status</code>).</li>
+            <li><code>zapytanie.przyjete</code> – pełne zapytanie z imieniem, telefonem, e-mailem i kodem pocztowym klienta, wysyłane dopiero po przyjęciu i pobraniu opłaty z portfela.</li>
+          </ol>
           <ul className="list-disc space-y-1 pl-5">
             <li>Adres musi używać <code>https://</code> i wskazywać na serwer publiczny (adresy prywatne i lokalne są blokowane).</li>
             <li>Czekamy na odpowiedź maksymalnie 4 sekundy. Odpowiedz kodem <code>2xx</code> od razu po zapisaniu, a dalszą obsługę wykonaj w tle.</li>
@@ -77,7 +104,8 @@ export default async function Dokumentacja() {
           <p>Nagłówki:</p>
           <ul className="list-disc space-y-1 pl-5">
             <li><code>X-Piecomat-Signature: t=&lt;czas unix&gt;,v1=&lt;HMAC-SHA256 hex&gt;</code> – podpis (punkt 2),</li>
-            <li><code>X-Piecomat-Idempotency-Key</code> – stały klucz zdarzenia, np. <code>PCM-2026-00001:webhook:&lt;id firmy&gt;</code>; ponowienia mają ten sam klucz,</li>
+            <li><code>X-Piecomat-Event</code> – <code>zapytanie.przydzielone</code> albo <code>zapytanie.przyjete</code>,</li>
+            <li><code>X-Piecomat-Idempotency-Key</code> – stały klucz zdarzenia, np. <code>PCM-2026-00001:webhook:&lt;id firmy&gt;</code> (przyjęcie: z końcówką <code>:kontakt</code>); ponowienia mają ten sam klucz,</li>
             <li><code>User-Agent: Piecomat-Webhook/1</code>.</li>
           </ul>
         </Sekcja>
@@ -90,8 +118,13 @@ export default async function Dokumentacja() {
         </Sekcja>
         <Sekcja id="format" tytul="3. Format zapytania (wersja 1)">
           <p>Przykład struktury (dane fikcyjne). Pola bez danych mają wartość <code>null</code> – nie oznaczają zera. Kwoty są szacunkiem brutto w PLN; wiążąca cena powstaje po Twojej weryfikacji.</p>
+          <p className="font-semibold">Podgląd – zdarzenie <code>zapytanie.przydzielone</code></p>
+          <Kod>{JSON.stringify(podglad, null, 2)}</Kod>
+          <p className="font-semibold">Pełne zapytanie – zdarzenie <code>zapytanie.przyjete</code></p>
           <Kod>{JSON.stringify(przyklad, null, 2)}</Kod>
           <ul className="list-disc space-y-1 pl-5">
+            <li><code>typZapytania</code> – <code>wycena</code>, <code>ogledziny</code> albo <code>sprawdzenie_oferty</code>,</li>
+            <li><code>moc</code>, <code>bom</code>, <code>wycena</code>, <code>dotacja</code> – migawka z chwili wysłania zapytania (to, co widział klient); <code>null</code> = do weryfikacji,</li>
             <li><code>numer</code> – identyfikator zapytania, używany w API,</li>
             <li><code>klient.telefon</code> – format E.164 (<code>+48…</code>),</li>
             <li><code>zgody</code> – zgody klienta z wersją treści; dane klienta wykorzystuj wyłącznie do obsługi tego zapytania,</li>
@@ -108,7 +141,7 @@ export default async function Dokumentacja() {
 Authorization: Bearer pcm_xxxxxxxx_...
 
 200 → format z punktu 3 oraz: "status", "konfiguracja", "terminPrzyjecia", "plikiSprawdzone" (liczba sprawdzonych plików klienta; null przed przyjęciem zapytania).
-Przed przyjęciem zapytania klient.telefon i klient.email mają wartość null.`}</Kod>
+Przed przyjęciem zapytania zwracamy podgląd (zdarzenie "zapytanie.przydzielone", "klient": null, bez kodu pocztowego).`}</Kod>
           <p className="font-semibold">Zmiana statusu</p>
           <Kod>{`PATCH /api/v1/zapytania/{numer}/status
 Authorization: Bearer pcm_xxxxxxxx_...

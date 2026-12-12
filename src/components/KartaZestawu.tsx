@@ -30,7 +30,7 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
         </div>
         <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-ramka pt-4">
           <span className="text-sm font-semibold text-pomocniczy">Razem z montażem</span>
-          <span className="font-naglowek text-3xl leading-none font-extrabold tracking-[-0.03em] whitespace-nowrap">{z.suma != null ? `od ${kwota(z.suma)}*` : kwota(null)}</span>
+          <span className="font-naglowek text-3xl leading-none font-extrabold tracking-[-0.03em] text-right sm:whitespace-nowrap">{z.suma != null ? `od ${kwota(z.suma)}*` : kwota(null)}</span>
         </p>
       </div>
       <div className="divide-y divide-ramka">

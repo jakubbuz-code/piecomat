@@ -8,12 +8,18 @@ const Komunikat = ({ s }: { s: Stan }) =>
   s?.blad ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{s.blad}</p>
   : s?.ok ? <p role="status" className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{s.ok}</p> : null;
 
-export function PrzyjmijOdrzuc({ numer, powody }: { numer: string; powody: string[] }) {
+export function PrzyjmijOdrzuc({ numer, powody, oplata }: { numer: string; powody: string[]; oplata?: string | null }) {
   const [s, akcja, trwa] = useActionState(akcjaStatus.bind(null, numer), undefined);
   return (
     <div className="space-y-4">
-      <FormularzBezResetu action={akcja} stan={s}>
+      <FormularzBezResetu action={akcja} stan={s} className="space-y-3">
         <input type="hidden" name="status" value="PRZYJETE" />
+        {oplata && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="potwierdzOplate" value="tak" required className="mt-1 h-4 w-4" />
+            <span>Potwierdzam pobranie <strong>{oplata}</strong> z portfela za to zapytanie.</span>
+          </label>
+        )}
         <button className="przycisk w-full" disabled={trwa}>Przyjmij zapytanie</button>
       </FormularzBezResetu>
       <FormularzBezResetu action={akcja} stan={s} className="space-y-2 border-t border-popiol pt-4">

@@ -3,11 +3,24 @@ import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, PrzyciskDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { zapytania } from "@/lib/demo/operacje";
 import { dataGodzina } from "@/lib/format";
+import { trybDemo } from "@/lib/demo/tryb";
 
 const dedykowane = ["Pipedrive", "HubSpot", "Bitrix24", "livespace", "finergy-crm"];
 const mapowanie = [["numer", "external_id"], ["klient.imie", "contact_name"], ["klient.telefon", "phone"], ["klient.email", "email"], ["kategoria", "category"], ["wojewodztwo", "region"], ["wycenaBrutto", "estimate_gross"]];
 
 export default function Crm() {
+  // Poza trybem demo nie pokazujemy atrapy konfiguracji ani fikcyjnych wysyłek (AUD-032).
+  if (!trybDemo()) {
+    return (
+      <>
+        <TytulPanelu tytul="Łączniki CRM" opis="Przekazywanie zapytań do systemów instalatorów." />
+        <div className="karta space-y-2 p-5 text-sm">
+          <p>Instalatorzy konfigurują webhook samodzielnie w panelu firmy (Integracje). Log dostarczeń każdego zapytania jest w „Zapytania i dostarczenia”.</p>
+          <p className="text-pomocniczy">Łączniki dedykowane (Pipedrive, HubSpot, Bitrix24 i inne) – planowane, do zbudowania po weryfikacji API danego CRM.</p>
+        </div>
+      </>
+    );
+  }
   const wysylki = zapytania.flatMap((z) => z.dostarczenia.filter((d) => d.kanal.toLowerCase().includes("crm") || d.kanal === "webhook").map((d) => ({ z, d }))).slice(0, 8);
   return (
     <>

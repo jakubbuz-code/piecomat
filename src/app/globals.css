@@ -2,23 +2,81 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/plus-jakarta-sans";
 
-/* Tokeny marki (sekcja 1a). Wartości muszą być zgodne z src/config/marka.ts */
+/*
+ * Tokeny marki – styl „dokumentacja techniczna”.
+ * Wartości muszą być zgodne z src/components/wizualne/tokeny.ts (test: tokeny.test.ts) i src/config/marka.ts.
+ *
+ * Porządek kolorów (nie łamać):
+ * - granat (= atrament)  tekst, nagłówki, ciemne tabliczki, obrysowe przyciski
+ * - biel (= papier)      tło strony
+ * - zar                  WYŁĄCZNIE przyciski prowadzące do zapytania / wyceny montażu (lead) + stan aktywny pola wyboru
+ * - plomien              WYŁĄCZNIE akcent danych „moc / ciepło” (pasmo kW). Nigdy tekst na jasnym tle (kontrast < 3:1)
+ * - dotacja              WYŁĄCZNIE pieniądze z programów dotacyjnych
+ * - weryfikacja          stan „do weryfikacji”
+ * - tech-*               kolory technologii (wykresy, znaczniki, pasmo mocy) – jeden system w całym serwisie
+ * Linki tekstowe: atrament z podkreśleniem (klasa .link), nie pomarańcz. Przyciski sklepów: .przycisk-sklep (obrys).
+ */
 @theme {
-  --color-granat: #172033;
+  /* Nazwy historyczne – wartości nowe. */
+  --color-granat: #141a26;
   --color-plomien: #f97316;
   --color-zar: #c2410c;
   --color-zar-ciemny: #9a3412;
-  --color-biel: #fff8f2;
+  --color-biel: #f6f4ef;
   --color-dotacja: #15803d;
-  --color-popiol: #e2e8f0;
-  --color-pomocniczy: #475569;
-  --color-ramka: #f1e4d8;
+  --color-popiol: #e4e0d7;
+  --color-pomocniczy: #4a5263;
+  --color-ramka: #e2ded5;
+
+  /* Nazwy z rady ekspertów (aliasy). */
+  --color-atrament: #141a26;
+  --color-papier: #f6f4ef;
+  --color-karta: #ffffff;
+  --color-linia: #e2ded5;
+  /* Obrys pól formularza – min. 3:1 do białego (WCAG 1.4.11). */
+  --color-ramka-pola: #857f74;
+  --color-weryfikacja: #b45309;
+  --color-weryfikacja-tekst: #92400e;
+  --color-weryfikacja-tlo: #fef3c7;
+
+  /* Technologie – ten sam kolor na wykresie, w paśmie mocy i przy nazwie. */
+  --color-tech-pompa: #2b6cb0;
+  --color-tech-gaz: #64748b;
+  --color-tech-pellet: #b7791f;
+  --color-tech-drewno: #7b341e;
+  --color-tech-klima: #0f766e;
+  --color-tech-prad: #6b46c1;
+  --color-tech-obecne: #27272a;
 
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   --font-naglowek: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 
-  --radius-karta: 20px;
-  --radius-przycisk: 12px;
+  /* Skala tekstu: bazowy 17 px, pomocniczy min. 15 px, 13 px tylko podpisy i etykiety. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.55;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: calc(28 / 22);
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: calc(32 / 26);
+  --text-3xl: 2.125rem;
+  --text-3xl--line-height: calc(40 / 34);
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: calc(42 / 36);
+  --text-5xl: 3.5rem;
+  --text-5xl--line-height: calc(60 / 56);
+
+  /* Nagłówki 700 zamiast 800 – ciężar 800 zlewał słowa (rada, pkt 9). */
+  --font-weight-extrabold: 700;
+
+  --radius-karta: 16px;
+  --radius-przycisk: 10px;
 }
 
 html {
@@ -30,6 +88,10 @@ html {
 
 body {
   font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.6;
+  /* Cyfry o stałej szerokości w całym serwisie – kwoty i kW wyrównują się w kolumnach. */
+  font-variant-numeric: tabular-nums;
   overflow-x: clip;
   min-height: 100dvh;
 }
@@ -41,36 +103,91 @@ body {
   }
   h1, h2, h3, h4 {
     font-family: var(--font-naglowek);
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    word-spacing: 0.04em;
     color: var(--color-granat);
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-plomien);
+  outline: 3px solid var(--color-granat);
   outline-offset: 2px;
+}
+.bg-granat :focus-visible,
+footer :focus-visible {
+  outline-color: var(--color-biel);
 }
 
 @layer components {
   .karta {
     @apply rounded-karta border border-ramka bg-white;
   }
+  /* CTA prowadzące do zapytania / wyceny montażu – jedyny pełny pomarańcz na stronie. */
   .przycisk {
-    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-przycisk bg-zar px-5 font-semibold text-white transition-colors hover:bg-zar-ciemny;
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-przycisk bg-zar px-5 font-semibold text-white transition-colors hover:bg-zar-ciemny disabled:opacity-60;
   }
+  /* Akcja drugorzędna – obrys atramentem. */
   .przycisk-drugi {
-    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-przycisk border border-granat/20 bg-white px-5 font-semibold text-granat transition-colors hover:border-granat/40;
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-przycisk border-[1.5px] border-granat bg-white px-5 font-semibold text-granat transition-colors hover:bg-biel;
+  }
+  /* Przejście do sklepu (link partnerski) – obrys neutralny, nigdy pomarańcz. */
+  .przycisk-sklep {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-przycisk border-[1.5px] border-granat bg-white px-4 font-semibold text-granat transition-colors hover:bg-biel;
   }
   .pole {
-    @apply min-h-12 w-full rounded-przycisk border border-popiol bg-white px-4 text-granat placeholder:text-pomocniczy/70 focus:border-zar focus:outline-none;
+    @apply min-h-12 w-full rounded-przycisk border border-ramka-pola bg-white px-4 text-granat placeholder:text-pomocniczy focus:border-granat focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-granat;
   }
   .etykieta {
     @apply mb-1.5 block text-sm font-semibold text-granat;
   }
   .link {
-    @apply font-semibold text-zar underline-offset-4 hover:underline;
+    @apply font-semibold text-granat underline decoration-granat/35 decoration-1 underline-offset-[3px] hover:decoration-granat;
   }
+  /* Liczby techniczne: kW, m², zł, lata. */
+  .liczba {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum", "lnum";
+  }
+  .liczba-mono {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    font-variant-numeric: tabular-nums slashed-zero;
+    letter-spacing: 0;
+  }
+  /* Kreskowanie danych pokazowych (zamiast czarnych pigułek). */
+  .demo-kreskowanie {
+    background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgb(20 26 38 / 0.045) 8px 9px);
+  }
+  /* Ciemna tabliczka: kreskowanie w jasnej wersji. */
+  .tabliczka-ciemna.demo-kreskowanie {
+    background-image: repeating-linear-gradient(135deg, transparent 0 8px, rgb(246 244 239 / 0.05) 8px 9px);
+  }
+  /* Wartość do weryfikacji – przerywane podkreślenie bursztynem. */
+  .do-weryfikacji {
+    text-decoration-line: underline;
+    text-decoration-style: dashed;
+    text-decoration-color: var(--color-weryfikacja);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Ciemna tabliczka (Karta domu): tekst pomocniczy jasny. Poza warstwami, żeby wygrać z klasą narzędziową. */
+.tabliczka-ciemna .text-pomocniczy {
+  color: rgb(246 244 239 / 0.72);
 }
 
 /* Miejsce na przyklejony pasek z przyciskiem (wynik doboru, telefon). */

@@ -6,9 +6,19 @@ import { etykietaStatusu, instalator, zapytania } from "@/lib/demo/operacje";
 import { kategoria } from "@/lib/demo/katalog";
 import { dataGodzina, kwota } from "@/lib/format";
 import { ZapytaniaZBazy } from "@/components/panel/nadzor/ZapytaniaZBazy";
+import { trybDemo } from "@/lib/demo/tryb";
 
 export default async function Zapytania({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { status } = await searchParams;
+  // Poza trybem demo: tylko zapytania z bazy, bez sekcji pokazowej (AUD-032).
+  if (!trybDemo()) {
+    return (
+      <>
+        <TytulPanelu tytul="Zapytania i dostarczenia" opis="Zapytania z formularza i log dostarczeń." />
+        <ZapytaniaZBazy />
+      </>
+    );
+  }
   const statusy = Object.keys(etykietaStatusu);
   const lista = status && statusy.includes(status) ? zapytania.filter((z) => z.status === status) : zapytania;
   const uzyte = statusy.filter((s) => zapytania.some((z) => z.status === s));

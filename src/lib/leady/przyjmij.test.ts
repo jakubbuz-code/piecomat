@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { createServer, type Server } from "node:http";
-import { dostarczZapytanie, przyjmijZapytanie, przetworzKolejke, type Zaleznosci } from "@/lib/leady/przyjmij";
+import { dostarczKontakt, dostarczZapytanie, przyjmijZapytanie, przetworzKolejke, zbudujLead, zbudujPodglad, type Zaleznosci } from "@/lib/leady/przyjmij";
 import { magazynWPamieci } from "@/lib/leady/magazynPamiec";
 import { kanalCrmMock, kanalEmailMock, kanalWebhook, odebraneCrmMock, wyslaneEmaileMock } from "@/lib/leady/kanaly";
 import { sprawdzPodpis } from "@/lib/leady/podpis";
@@ -15,14 +15,15 @@ const dane = (nadpisz: Partial<NoweZapytanie> = {}): NoweZapytanie => ({
   zgody: [{ rodzaj: "kontakt_telefoniczny", udzielona: true, wersjaTresci: 1 }], ip: "127.0.0.1", ...nadpisz,
 });
 
-function serwer(odpowiedz: (n: number) => number): Promise<{ url: string; odebrane: { body: string; podpis: string; klucz: string }[]; zamknij: () => void }> {
-  const odebrane: { body: string; podpis: string; klucz: string }[] = [];
+type Odebrane = { body: string; podpis: string; klucz: string; zdarzenie: string };
+function serwer(odpowiedz: (n: number) => number): Promise<{ url: string; odebrane: Odebrane[]; zamknij: () => void }> {
+  const odebrane: Odebrane[] = [];
   return new Promise((ok) => {
     const s: Server = createServer((req, res) => {
       let body = "";
       req.on("data", (c) => (body += c));
       req.on("end", () => {
-        odebrane.push({ body, podpis: String(req.headers["x-piecomat-signature"]), klucz: String(req.headers["x-piecomat-idempotency-key"]) });
+        odebrane.push({ body, podpis: String(req.headers["x-piecomat-signature"]), klucz: String(req.headers["x-piecomat-idempotency-key"]), zdarzenie: String(req.headers["x-piecomat-event"]) });
         res.statusCode = odpowiedz(odebrane.length);
         res.end();
       });
@@ -65,7 +66,10 @@ describe("przyjmowanie i dostarczanie zapytań", () => {
     expect(s.odebrane).toHaveLength(1);
     expect(sprawdzPodpis(SEKRET, s.odebrane[0].body, s.odebrane[0].podpis)).toBe(true);
     expect(sprawdzPodpis("zly-sekret", s.odebrane[0].body, s.odebrane[0].podpis)).toBe(false);
-    expect(JSON.parse(s.odebrane[0].body)).toMatchObject({ wersja: 1, numer: w.zapytanie.numer, klient: { telefon: "+48600100200" } });
+    // Faza 1 (AUD-006): instalator dostaje podgląd bez kontaktu; pełny lead ma tylko CRM Piecomatu.
+    expect(JSON.parse(s.odebrane[0].body)).toMatchObject({ wersja: 1, zdarzenie: "zapytanie.przydzielone", numer: w.zapytanie.numer, klient: null });
+    expect(s.odebrane[0].zdarzenie).toBe("zapytanie.przydzielone");
+    expect(odebraneCrmMock[0].lead).toMatchObject({ klient: { telefon: "+48600100200" } });
   });
 
   it("powiat nadpisuje województwo, a brak przypisania trafia do kolejki ręcznej z powiadomieniem nadzoru", async () => {
@@ -153,5 +157,105 @@ describe("przekazanie do kolejnego instalatora (15a)", () => {
       expect(d.map((x) => x.cel)).toEqual(["i3"]);
       expect(starty).toEqual(["i1", "i3"]);
     } finally { s.zamknij(); }
+  });
+});
+
+/** Wszystkie wartości kontaktowe i adresowe klienta z danych testowych – żadna nie może być w podglądzie. */
+const KONTAKT = ["Anna", "600100200", "anna@example.com", "32-020", "ul. Polna 5", "zadzwońcie po 17"];
+const bezKontaktu = (body: string) => KONTAKT.filter((k) => body.includes(k));
+
+describe("dwufazowe dostarczanie leada (AUD-006)", () => {
+  beforeEach(() => { odebraneCrmMock.length = 0; wyslaneEmaileMock.length = 0; });
+  const pelne = () => dane({
+    email: "anna@example.com", daneDomu: { metraz: 140, kodPocztowy: "32-020", ulica: "ul. Polna 5" }, wiadomosc: "zadzwońcie po 17",
+    kwotaOfertyBrutto: 42000, typZapytania: "sprawdzenie_oferty", mocKw: 9.5, bom: [{ nazwa: "Pompa X", ilosc: 1 }],
+    wycena: { sumaBrutto: 38000, cennik: "regionalny", kompletny: true, doWeryfikacji: [] },
+    dotacja: { program: "Czyste Powietrze", status: "do_weryfikacji", kwota: null, powod: "do weryfikacji: poziom", poziom: null, wersjaReguly: 1, demo: false },
+  });
+
+  it("przed przyjęciem webhook nie dostaje imienia, telefonu, e-maila, kodu, adresu ani opisu – dostaje wartość leada", async () => {
+    const s = await serwer(() => 200);
+    try {
+      const w = await przyjmijZapytanie(pelne(), zaleznosci(s.url));
+      if (w.rodzaj !== "przyjete") throw new Error(w.rodzaj);
+      expect(s.odebrane).toHaveLength(1);
+      expect(bezKontaktu(s.odebrane[0].body)).toEqual([]);
+      const p = JSON.parse(s.odebrane[0].body);
+      expect(p).toMatchObject({
+        zdarzenie: "zapytanie.przydzielone", typZapytania: "sprawdzenie_oferty", klient: null,
+        lokalizacja: { wojewodztwo: "małopolskie", powiat: "wielicki", gmina: "Wieliczka" },
+        moc: { kw: 9.5 }, bom: [{ nazwa: "Pompa X" }], wycena: { sumaBrutto: 38000 }, termin: "do_3_miesiecy", maOferteDoSprawdzenia: true,
+      });
+      expect(p).not.toHaveProperty("zgody");
+      expect(p).not.toHaveProperty("zrodlo");
+      expect(p.lokalizacja).not.toHaveProperty("kodPocztowy");
+    } finally { s.zamknij(); }
+  });
+
+  it("kontakt nie wycieka bez przyjęcia: dostarczKontakt przy statusie PRZYDZIELONE nic nie wysyła", async () => {
+    const s = await serwer(() => 200);
+    try {
+      const zal = zaleznosci(s.url);
+      const w = await przyjmijZapytanie(pelne(), zal);
+      if (w.rodzaj !== "przyjete") throw new Error(w.rodzaj);
+      expect(await dostarczKontakt(w.zapytanie, zal)).toEqual([]);
+      // Cudza firma po przyjęciu też nic nie dostaje.
+      expect(await dostarczKontakt({ ...w.zapytanie, status: "PRZYJETE", instalatorId: null }, zal)).toEqual([]);
+      expect(s.odebrane).toHaveLength(1);
+      expect(bezKontaktu(s.odebrane[0].body)).toEqual([]);
+    } finally { s.zamknij(); }
+  });
+
+  it("po przyjęciu webhook dostaje pełny lead „zapytanie.przyjete” z kontaktem, osobnym kluczem idempotencji", async () => {
+    const s = await serwer(() => 200);
+    try {
+      const zal = zaleznosci(s.url);
+      const w = await przyjmijZapytanie(pelne(), zal);
+      if (w.rodzaj !== "przyjete") throw new Error(w.rodzaj);
+      const d = await dostarczKontakt({ ...w.zapytanie, status: "PRZYJETE" }, zal);
+      expect(d.map((x) => x.status)).toEqual(["DOSTARCZONE"]);
+      expect(s.odebrane).toHaveLength(2);
+      expect(s.odebrane[1].zdarzenie).toBe("zapytanie.przyjete");
+      expect(s.odebrane[1].klucz).toMatch(/:kontakt$/);
+      expect(JSON.parse(s.odebrane[1].body)).toMatchObject({ klient: { imie: "Anna", telefon: "+48600100200", email: "anna@example.com" }, wiadomosc: "zadzwońcie po 17", kwotaOfertyBrutto: 42000 });
+      expect(sprawdzPodpis(SEKRET, s.odebrane[1].body, s.odebrane[1].podpis)).toBe(true);
+    } finally { s.zamknij(); }
+  });
+
+  it("e-mail instalatora nigdy nie przenosi kontaktu (także po przyjęciu nie jest wysyłany)", async () => {
+    const zal = zaleznosci("http://127.0.0.1:9/nieuzywany");
+    const email = kanalEmailMock("firma@example.com");
+    zal.kanalyDla = (inst) => [{ kanal: kanalCrmMock(), cel: "piecomat" }, ...(inst ? [{ kanal: email, cel: inst }] : [])];
+    const w = await przyjmijZapytanie(pelne(), zal);
+    if (w.rodzaj !== "przyjete") throw new Error(w.rodzaj);
+    expect(await dostarczKontakt({ ...w.zapytanie, status: "PRZYJETE" }, zal)).toEqual([]);
+    expect(wyslaneEmaileMock.filter((m) => m.do === "firma@example.com")).toHaveLength(1);
+  });
+
+  it("ponowienie kontaktu po przekazaniu zapytania innej firmie jest anulowane, a nie wysłane", async () => {
+    const s = await serwer((n) => (n === 1 ? 200 : 500));
+    let teraz = new Date("2026-12-05T10:00:00Z");
+    try {
+      const zal = { ...zaleznosci(s.url), teraz: () => teraz };
+      const w = await przyjmijZapytanie(pelne(), zal);
+      if (w.rodzaj !== "przyjete") throw new Error(w.rodzaj);
+      const zap = zal.magazyn.zapytania[0];
+      zap.status = "PRZYJETE";
+      const [d] = await dostarczKontakt(zap, zal);
+      expect(d.status).toBe("PONAWIANE");
+      // Zapytanie wraca do puli i trafia do innej firmy, zanim nadejdzie ponowienie.
+      zap.status = "PRZYDZIELONE";
+      zap.instalatorId = "i9";
+      teraz = new Date(teraz.getTime() + 61_000);
+      await przetworzKolejke(zal);
+      expect(d.status).toBe("BLAD");
+      expect(s.odebrane.filter((o) => o.zdarzenie === "zapytanie.przyjete").length).toBe(1); // tylko pierwsza (nieudana) próba
+    } finally { s.zamknij(); }
+  });
+
+  it("podgląd i pełny lead: jedna reguła (zbudujPodglad bez danych osobowych, zbudujLead z nimi)", () => {
+    const z = { ...pelne(), id: "z1", numer: "PCM-2026-00001", status: "PRZYDZIELONE", instalatorId: "i1", utworzono: new Date("2026-12-05T10:00:00Z"), telefon: "600100200" };
+    expect(bezKontaktu(JSON.stringify(zbudujPodglad(z)))).toEqual([]);
+    expect(bezKontaktu(JSON.stringify(zbudujLead(z))).length).toBeGreaterThan(3);
   });
 });

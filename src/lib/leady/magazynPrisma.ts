@@ -1,9 +1,13 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
-import type { Dostarczenie, Magazyn, ZapisaneZapytanie } from "@/lib/leady/typy";
+import type { TypZapytania } from "@/generated/prisma/enums";
+import type { Dostarczenie, Magazyn, TypZapytaniaLeada, ZapisaneZapytanie } from "@/lib/leady/typy";
 
 type Rekord = Prisma.ZapytanieGetPayload<{ include: { zgody: true } }>;
+
+const TYP_Z_BAZY: Record<TypZapytania, TypZapytaniaLeada> = { WYCENA: "wycena", OGLEDZINY: "ogledziny", SPRAWDZENIE_OFERTY: "sprawdzenie_oferty" };
+export const TYP_DO_BAZY: Record<TypZapytaniaLeada, TypZapytania> = { wycena: "WYCENA", ogledziny: "OGLEDZINY", sprawdzenie_oferty: "SPRAWDZENIE_OFERTY" };
 
 const naZapisane = (r: Rekord): ZapisaneZapytanie => ({
   id: r.id, numer: r.numer, status: r.status, instalatorId: r.instalatorId, utworzono: r.utworzono,
@@ -12,6 +16,9 @@ const naZapisane = (r: Rekord): ZapisaneZapytanie => ({
   daneDomu: (r.daneDomu ?? {}) as Record<string, unknown>, wynikDoboru: (r.wynikDoboru ?? null) as Record<string, unknown> | null,
   bom: (r.bom ?? null) as unknown[] | null, wycena: (r.wycena ?? null) as ZapisaneZapytanie["wycena"],
   zrodlo: (r.zrodlo ?? {}) as Record<string, string>, ip: null,
+  typZapytania: TYP_Z_BAZY[r.typZapytania], mocKw: r.mocKw, dotacja: (r.dotacja ?? null) as ZapisaneZapytanie["dotacja"],
+  wiadomosc: r.wiadomosc, kwotaOfertyBrutto: r.kwotaOfertyBrutto, przebiegLejka: r.przebiegLejka,
+  atrybucja: (r.atrybucja ?? null) as Record<string, string> | null,
   zgody: r.zgody.map((g) => ({ rodzaj: g.rodzaj, udzielona: g.udzielona, wersjaTresci: g.wersjaTresci })),
 });
 
@@ -40,6 +47,10 @@ export function magazynPrisma(): Magazyn {
           bom: (z.bom ?? undefined) as Prisma.InputJsonValue | undefined, wycena: (z.wycena ?? undefined) as Prisma.InputJsonValue | undefined,
           zrodlo: z.zrodlo as Prisma.InputJsonValue, instalatorId: z.instalatorId, ip: z.ip,
           ryzyko: (z.ryzyko ?? undefined) as Prisma.InputJsonValue | undefined,
+          typZapytania: TYP_DO_BAZY[z.typZapytania ?? "wycena"], mocKw: z.mocKw ?? null,
+          dotacja: (z.dotacja ?? undefined) as Prisma.InputJsonValue | undefined, wiadomosc: z.wiadomosc ?? null,
+          kwotaOfertyBrutto: z.kwotaOfertyBrutto ?? null, przebiegLejka: z.przebiegLejka ?? null,
+          atrybucja: (z.atrybucja ?? undefined) as Prisma.InputJsonValue | undefined,
           zgody: { create: z.zgody.map((g) => ({ ...g, ip: z.ip, formularz: "zapytanie" })) },
         },
         include: { zgody: true },

@@ -4,6 +4,7 @@ import { Odznaka, Demo } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { pobierzSesje } from "@/lib/sesja";
 import { bazaDostepna } from "@/lib/db";
+import { trybDemo } from "@/lib/demo/tryb";
 import { ListaZBazy } from "@/components/panel/instalator/ZBazy";
 import { zapytania, etykietaStatusu } from "@/lib/demo/operacje";
 import { kategoria } from "@/lib/demo/katalog";
@@ -18,6 +19,17 @@ export default async function SkrzynkaZapytan({ searchParams }: { searchParams: 
   const aktywna = zakladki.find((z) => z.klucz === status) ?? zakladki[0];
   const lista = moje.filter((z) => !aktywna.statusy || aktywna.statusy.includes(z.status));
   const licz = (st: typeof aktywna.statusy) => (st ? moje.filter((z) => st.includes(z.status)).length : moje.length);
+
+  // Poza trybem demo: tylko prawdziwe zapytania z bazy – bez przykładowych zapytań i odznaki demo (AUD-032).
+  if (!trybDemo()) {
+    return (
+      <>
+        <TytulPanelu tytul="Skrzynka zapytań" opis="Zapytania przydzielone do Twojej firmy." />
+        {odrzucono && <p role="status" className="mb-6 rounded-xl bg-popiol px-4 py-3 text-sm text-granat">Zapytanie {odrzucono.slice(0, 20)} odrzucone. Nadzór przekaże je dalej.</p>}
+        {bazaDostepna() && sesja?.instalatorId ? <ListaZBazy instalatorId={sesja.instalatorId} /> : <p className="karta p-5 text-sm text-pomocniczy">Skrzynka jest dostępna dla kont firm instalatorskich.</p>}
+      </>
+    );
+  }
 
   return (
     <>

@@ -30,7 +30,7 @@ export default async function StronaPoradnika({ params }: { params: Promise<{ sl
       <JsonLd dane={artykulJsonLd({ tytul: p.tytul, opis: p.opis, sciezka })} />
       <JsonLd dane={breadcrumbJsonLd([{ nazwa: "Strona główna", url: "/" }, { nazwa: "Poradniki", url: "/poradniki" }, { nazwa: p.tytul }])} />
       <p className="mb-4 text-sm"><Link href="/poradniki" className="link">Wszystkie poradniki</Link></p>
-      <div className="flex flex-wrap items-center gap-2"><Odznaka rodzaj="weryfikacja">{p.status}</Odznaka><span className="text-xs text-pomocniczy">Data aktualizacji: {p.aktualizacja}</span></div>
+      <div className="flex flex-wrap items-center gap-2">{p.status !== "zaakceptowany" && <Odznaka rodzaj="weryfikacja">{p.status}</Odznaka>}<span className="text-xs text-pomocniczy">Data aktualizacji: {p.aktualizacja}</span></div>
       <h1 className="mt-3 text-3xl leading-tight md:text-5xl">{p.tytul}</h1>
       <p className="mt-3 text-lg text-pomocniczy">{p.opis}</p>
 
@@ -45,7 +45,7 @@ export default async function StronaPoradnika({ params }: { params: Promise<{ sl
         <p className="mt-2 text-pomocniczy">Odpowiedz na kilka prostych pytań, a pokażemy zestaw i koszt z montażem.</p>
         <Link href={p.cta.href} className="przycisk mt-4">{p.cta.tekst}</Link>
       </div>
-      <div className="mt-6"><Uwaga>Szkic do akceptacji. Treść ogólna, bez konkretnych liczb i cen. Wiążące dane podaje producent i instalator.</Uwaga></div>
+      <div className="mt-6"><Uwaga>Szkic do akceptacji. Każda liczba w poradniku ma link do oficjalnego źródła w tym samym akapicie, a data sprawdzenia źródeł to data aktualizacji. Wiążące dane podaje producent, instalator i dokumenty programu.</Uwaga></div>
     </Kontener>
   );
 }

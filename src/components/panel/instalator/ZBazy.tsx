@@ -4,7 +4,12 @@ import { db } from "@/lib/db";
 import { TytulPanelu, Tabela } from "@/components/panel/Powloka";
 import { Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
-import { dataGodzina } from "@/lib/format";
+import { dataGodzina, kw, kwota } from "@/lib/format";
+import { mocZZapytania } from "@/lib/leady/przyjmij";
+import type { DotacjaLeada, WycenaLeada } from "@/lib/leady/typy";
+import type { TypZapytania } from "@/generated/prisma/enums";
+import { warunkiPrzyjecia } from "@/lib/zapytania/obsluga";
+import { zlote } from "@/lib/portfel/ustawienia";
 import type { StatusZapytania } from "@/generated/prisma/enums";
 import { ETYKIETY_KONFIGURACJI, ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeOplacic, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
 import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic, plikiKlientaWidoczne } from "@/lib/pliki/dostep";
@@ -22,6 +27,15 @@ const odznaka = (s: StatusZapytania) =>
 /** Pozycje BOM do formularza poprawki (niepoprawne wpisy pomijane w podglądzie). */
 const pozycjeBom = (bom: unknown) => (Array.isArray(bom) ? bom : []).map((b) => schematPozycjiBom.safeParse(b)).map((r) => (r.success ? { nazwa: r.data.nazwa, ilosc: r.data.ilosc, jednostka: r.data.jednostka, rodzaj: r.data.rodzaj } : null));
 
+export const ETYKIETY_TYPU: Record<TypZapytania, string> = { WYCENA: "Wycena montażu", OGLEDZINY: "Prośba o oględziny", SPRAWDZENIE_OFERTY: "Sprawdzenie oferty" };
+
+/** Moc i wycena z migawki zapytania (AUD-025) – widoczne przed przyjęciem, bez danych kontaktowych. */
+const mocTekst = (z: { mocKw: number | null; wynikDoboru: unknown }) => {
+  const m = mocZZapytania({ mocKw: z.mocKw, wynikDoboru: (z.wynikDoboru ?? null) as Record<string, unknown> | null });
+  return m.kw != null ? kw(m.kw) : m.zakresKw ? `do weryfikacji (${kw(m.zakresKw[0])} – ${kw(m.zakresKw[1])})` : "do weryfikacji";
+};
+const sumaWyceny = (w: unknown) => kwota((w as WycenaLeada | null)?.sumaBrutto ?? null);
+
 const czytelnie = (v: unknown) => (v == null || v === "" ? "brak danych" : v === "nie_wiem" ? "nie wiem" : String(v).replaceAll("_", " "));
 
 /** Zapytania firmy zapisane w bazie (prawdziwe zgłoszenia z formularza). */
@@ -34,14 +48,18 @@ export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
   return (
     <section className="mb-8">
       <h2 className="mb-3 text-lg">Zapytania z formularza ({lista.length})</h2>
-      <Tabela naglowki={["Numer", "Data", "Kategoria", "Lokalizacja", "Status"]}>
-        {lista.length === 0 && <tr><td colSpan={5} className="px-4 py-6 text-pomocniczy">Brak zapytań przydzielonych do Twojej firmy.</td></tr>}
+      <Tabela naglowki={["Numer", "Data", "Rodzaj", "Kategoria", "Moc", "Wycena", "Lokalizacja", "Termin", "Status"]}>
+        {lista.length === 0 && <tr><td colSpan={9} className="px-4 py-6 text-pomocniczy">Brak zapytań przydzielonych do Twojej firmy.</td></tr>}
         {lista.map((z) => (
           <tr key={z.id}>
             <td className="px-4 py-3 font-semibold"><Link className="link" href={`/instalator/zapytania/${z.numer}`}>{z.numer}</Link></td>
             <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(z.utworzono)}</td>
+            <td className="px-4 py-3">{ETYKIETY_TYPU[z.typZapytania]}</td>
             <td className="px-4 py-3">{czytelnie(z.kategoria)}</td>
-            <td className="px-4 py-3">{z.kodPocztowy}{z.powiat ? `, pow. ${z.powiat}` : ""}</td>
+            <td className="px-4 py-3 whitespace-nowrap">{mocTekst(z)}</td>
+            <td className="px-4 py-3 whitespace-nowrap">{sumaWyceny(z.wycena)}</td>
+            <td className="px-4 py-3">{widocznyKontakt(z.status) && z.instalatorId === instalatorId ? `${z.kodPocztowy}, ` : ""}{z.gminaId ? `${z.gminaId}, ` : ""}{z.powiat ? `pow. ${z.powiat}` : "—"}</td>
+            <td className="px-4 py-3">{czytelnie(z.termin)}</td>
             <td className="px-4 py-3"><div className="flex flex-wrap gap-1">
               {z.instalatorId !== instalatorId ? <Odznaka rodzaj="blad">Wygasło</Odznaka> : <Odznaka rodzaj={odznaka(z.status)}>{ETYKIETY_STATUSU[z.status]}</Odznaka>}
               {z.instalatorId === instalatorId && z.status === "PRZYDZIELONE" && z.terminPrzyjecia && <Odznaka rodzaj="weryfikacja">przyjmij do {dataGodzina(z.terminPrzyjecia)}</Odznaka>}
@@ -71,6 +89,8 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
     );
   }
   const kontakt = widocznyKontakt(z.status);
+  const warunki = z.status === "PRZYDZIELONE" ? await warunkiPrzyjecia(instalatorId) : null;
+  const oplata = warunki?.cenaGrosze != null ? `${zlote(warunki.cenaGrosze)} zł` : null;
   // Pliki klienta (nawet nazwy i liczba) dopiero po przyjęciu – ta sama reguła co dane kontaktowe.
   const pliki = plikiKlientaWidoczne(z.status) ? z.pliki : null;
   const dom = (z.daneDomu ?? {}) as Record<string, unknown>;
@@ -89,14 +109,15 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
           <section className="karta p-5">
             <h2 className="mb-3 text-lg">Dane klienta</h2>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div><dt className="text-pomocniczy">Imię</dt><dd className="font-semibold">{z.imie}</dd></div>
+              <div><dt className="text-pomocniczy">Imię</dt><dd className="font-semibold">{kontakt ? z.imie : "widoczne po przyjęciu"}</dd></div>
               <div><dt className="text-pomocniczy">Telefon</dt><dd className="font-semibold">{kontakt ? z.telefon.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3") : <>••• ••• ••• <span className="font-normal text-pomocniczy">(widoczny po przyjęciu)</span></>}</dd></div>
               <div><dt className="text-pomocniczy">E-mail</dt><dd className="font-semibold">{kontakt ? (z.email ?? "nie podano") : "widoczny po przyjęciu"}</dd></div>
-              <div><dt className="text-pomocniczy">Lokalizacja</dt><dd className="font-semibold">{z.kodPocztowy}{z.powiat ? `, pow. ${z.powiat}` : ""}{z.wojewodztwo ? `, woj. ${z.wojewodztwo}` : ""}</dd></div>
+              <div><dt className="text-pomocniczy">Lokalizacja</dt><dd className="font-semibold">{kontakt ? `${z.kodPocztowy}, ` : ""}{z.gminaId ? `gm. ${z.gminaId}, ` : ""}{z.powiat ? `pow. ${z.powiat}` : ""}{z.wojewodztwo ? `, woj. ${z.wojewodztwo}` : ""}{!kontakt && <span className="block font-normal text-pomocniczy">kod pocztowy po przyjęciu</span>}</dd></div>
               <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{czytelnie(z.termin)}</dd></div>
               <div><dt className="text-pomocniczy">Urządzenie</dt><dd className="font-semibold">{czytelnie(z.produktSlug ?? z.kategoria)}{z.wersja ? ` (wersja: ${z.wersja})` : ""}</dd></div>
             </dl>
           </section>
+          <WartoscZapytania z={z} kontakt={kontakt} />
           <section className="karta p-5">
             <h2 className="mb-3 text-lg">Dane domu</h2>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
@@ -167,8 +188,10 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
             <section className="karta p-5">
               <h2 className="mb-3 text-lg">Przyjęcie</h2>
               {z.terminPrzyjecia && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">Przyjmij do {dataGodzina(z.terminPrzyjecia)}. Potem zapytanie przejdzie do kolejnej firmy.</p>}
-              <p className="mb-4 text-sm text-pomocniczy">Po przyjęciu zobaczysz numer telefonu i e-mail klienta.</p>
-              <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} />
+              <p className="mb-2 text-sm text-pomocniczy">Po przyjęciu zobaczysz imię, numer telefonu, e-mail i kod pocztowy klienta.</p>
+              <p className="mb-4 text-sm">{oplata ? <>Opłata za zapytanie: <strong>{oplata}</strong> · saldo portfela: <strong>{zlote(warunki!.saldoGrosze)} zł</strong></> : "Rozliczenia wyłączone – przyjęcie bez opłaty."}</p>
+              {oplata && !warunki!.umowaZaakceptowana && <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">Zaakceptuj aktualną <Link className="link" href="/instalator/umowa">umowę z Piecomatem</Link>, aby przyjmować płatne zapytania.</p>}
+              <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} oplata={oplata} />
             </section>
           )}
           {kontakt && !z.zanonimizowano && <KontaktCentralka zapytanieId={z.id} instalatorId={instalatorId} numer={z.numer} zamkniete={z.status === "WYGRANA" || z.status === "PRZEGRANA"} />}
@@ -217,5 +240,37 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
         </aside>
       </div>
     </>
+  );
+}
+
+/**
+ * Wartość zapytania (AUD-025/034): rodzaj, moc, zestaw (BOM), wycena, szacunek dotacji – migawka z chwili wysłania.
+ * Widoczna przed przyjęciem (decyzja „przyjmuję / odrzucam”); opis klienta i kwota jego oferty – dopiero po przyjęciu.
+ */
+function WartoscZapytania({ z, kontakt }: { z: { typZapytania: TypZapytania; mocKw: number | null; wynikDoboru: unknown; bom: unknown; wycena: unknown; dotacja: unknown; wiadomosc: string | null; kwotaOfertyBrutto: number | null }; kontakt: boolean }) {
+  const bom = (Array.isArray(z.bom) ? z.bom : []) as { nazwa?: string; ilosc?: number; jednostka?: string; cena?: number | null; demo?: boolean }[];
+  const w = (z.wycena ?? null) as WycenaLeada | null;
+  const d = (z.dotacja ?? null) as DotacjaLeada | null;
+  return (
+    <section className="karta p-5">
+      <h2 className="mb-3 text-lg">Wartość zapytania</h2>
+      <dl className="grid gap-3 text-sm sm:grid-cols-3">
+        <div><dt className="text-pomocniczy">Rodzaj</dt><dd className="font-semibold">{ETYKIETY_TYPU[z.typZapytania]}</dd></div>
+        <div><dt className="text-pomocniczy">Moc z doboru</dt><dd className="font-semibold">{mocTekst(z)}</dd></div>
+        <div><dt className="text-pomocniczy">Wycena zestawu z montażem</dt><dd className="font-semibold">{kwota(w?.sumaBrutto ?? null)}{w?.cennik ? <span className="block font-normal text-pomocniczy">{w.cennik}</span> : null}</dd></div>
+        <div className="sm:col-span-3"><dt className="text-pomocniczy">Szacunek dotacji</dt><dd className="font-semibold">{d ? (d.kwota != null ? `do ${kwota(d.kwota)} (${d.program})` : d.powod) : "do weryfikacji"}{d?.demo ? " · demo" : ""}</dd></div>
+      </dl>
+      {bom.length > 0 ? (
+        <ul className="mt-4 divide-y divide-ramka rounded-xl border border-ramka text-sm">
+          {bom.map((b, i) => <li key={i} className="flex justify-between gap-3 px-3 py-2"><span>{b.nazwa ?? "pozycja"}{b.demo && !/demo/i.test(b.nazwa ?? "") ? " (demo)" : ""}</span><span className="whitespace-nowrap text-pomocniczy">{b.ilosc ?? 1} {b.jednostka ?? "szt."}{b.cena != null ? ` · ${kwota(b.cena * (b.ilosc ?? 1))}` : ""}</span></li>)}
+        </ul>
+      ) : <p className="mt-4 text-sm text-pomocniczy">Zestaw: do weryfikacji – klient nie ma jeszcze konfiguracji.</p>}
+      {w?.doWeryfikacji && w.doWeryfikacji.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-pomocniczy">{w.doWeryfikacji.map((t) => <li key={t}>{t}</li>)}</ul>}
+      {w?.kominDoSprawdzenia && w.kominDoSprawdzenia.length > 0 && <p className="mt-2 text-xs text-pomocniczy">Komin do sprawdzenia: {w.kominDoSprawdzenia.join("; ")}</p>}
+      {z.typZapytania === "SPRAWDZENIE_OFERTY" && (
+        <p className="mt-3 text-sm">Kwota oferty klienta: <strong>{kontakt ? kwota(z.kwotaOfertyBrutto, "nie podano") : z.kwotaOfertyBrutto != null ? "podana – widoczna po przyjęciu" : "nie podano"}</strong></p>
+      )}
+      {z.wiadomosc && <p className="mt-3 text-sm">{kontakt ? <>Wiadomość od klienta: <span className="whitespace-pre-line">{z.wiadomosc}</span></> : <span className="text-pomocniczy">Klient dołączył wiadomość – widoczna po przyjęciu.</span>}</p>}
+    </section>
   );
 }

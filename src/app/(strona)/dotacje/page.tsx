@@ -5,6 +5,7 @@ import { Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { marka } from "@/config/marka";
 import { KalkulatorDotacji } from "./KalkulatorDotacji";
+import { trybDemo } from "@/lib/demo/tryb";
 import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 
 export const metadata: Metadata = {
@@ -35,7 +36,7 @@ export default async function Dotacje() {
           <section className="karta p-5">
             <div className="flex items-center gap-2"><h2 className="text-lg">Pomoc we wniosku</h2><Odznaka rodzaj="dotacja">wkrótce</Odznaka></div>
             <p className="mt-2 text-sm text-pomocniczy">Planujemy listę wymaganych dokumentów dopasowaną do Twojego scenariusza, przesyłanie plików, status wniosku (przygotowanie, złożony, uzupełnienie, umowa, rozliczenie) i przypomnienia o terminach. Porządkujemy i pomagamy, ale nie składamy wniosku za Ciebie.</p>
-            <p className="mt-3 text-sm">Zobacz, jak to będzie wyglądać w <Link href="/strefa-klienta/demo" className="link">strefie klienta</Link>.</p>
+            {trybDemo() && <p className="mt-3 text-sm">Zobacz, jak to będzie wyglądać w <Link href="/strefa-klienta/demo" className="link">strefie klienta</Link>.</p>}
           </section>
         </div>
       </Kontener>

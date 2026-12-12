@@ -4,6 +4,7 @@ import { useState } from "react";
 import { WykresKosztu, type SeriaWykresu } from "@/components/porownaj/WykresKosztu";
 import { kwota } from "@/lib/format";
 import { Demo } from "@/components/ui/Odznaka";
+import { Ikona } from "@/components/ui/Ikona";
 
 export interface TechnologiaKosztu {
   klucz: string;
@@ -40,7 +41,7 @@ export function KosztyWLatach({ technologie, horyzont, demo }: { technologie: Te
           <label htmlFor="pcm-lata" className="font-semibold">Horyzont: <span className="font-naglowek text-2xl font-extrabold">{lata} lat</span></label>
           {demo && <Demo />}
         </div>
-        <input id="pcm-lata" type="range" min={5} max={25} step={1} value={lata} onChange={(e) => setLata(Number(e.target.value))} className="mt-2 h-10 w-full accent-[#f97316]" />
+        <input id="pcm-lata" type="range" min={5} max={25} step={1} value={lata} onChange={(e) => setLata(Number(e.target.value))} className="mt-2 h-10 w-full accent-granat" />
         {pelne.length > 0 ? <WykresKosztu dane={dane} serie={serie} /> : <p className="py-10 text-center text-pomocniczy">Brak pełnych danych do wykresu – ceny i sprawności do weryfikacji.</p>}
       </div>
       <div>
@@ -60,7 +61,7 @@ export function KosztyWLatach({ technologie, horyzont, demo }: { technologie: Te
             </li>
           ))}
         </ol>
-        {tylkoEnergia && <p className="mt-3 text-sm font-semibold text-zar">Koszt zakupu z montażem do weryfikacji, więc wykres pokazuje tylko energię. Pełny koszt zobaczysz w wycenie zestawu.</p>}
+        {tylkoEnergia && <p className="mt-3 flex gap-2 rounded-xl border border-ramka bg-biel px-3 py-2.5 text-sm text-pomocniczy"><Ikona nazwa="info" className="mt-0.5 h-4 w-4 shrink-0 text-granat" /><span>Koszt zakupu z montażem do weryfikacji, więc wykres pokazuje tylko energię. Pełny koszt zobaczysz w wycenie zestawu.</span></p>}
         <p className="mt-3 text-sm text-pomocniczy">{tylkoEnergia ? "Energia na rok razy liczba lat" : "Zakup z montażem plus energia na rok razy liczba lat"}, dla domu o uśrednionych parametrach. Bez serwisu, inflacji i zmian cen energii. Dla Twojego domu policzysz to po doborze.</p>
       </div>
     </div>

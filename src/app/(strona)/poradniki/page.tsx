@@ -16,8 +16,8 @@ export default function Poradniki() {
       <Kontener className="pb-10">
         <div className="grid gap-4 md:grid-cols-3">
           {poradniki.map((p) => (
-            <Link key={p.slug} href={`/poradniki/${p.slug}`} className="karta flex flex-col gap-3 p-5 transition hover:-translate-y-0.5 hover:border-plomien">
-              <Odznaka rodzaj="weryfikacja">{p.status}</Odznaka>
+            <Link key={p.slug} href={`/poradniki/${p.slug}`} className="karta flex flex-col gap-3 p-5 transition hover:-translate-y-0.5 hover:border-granat">
+              {p.status !== "zaakceptowany" && <Odznaka rodzaj="weryfikacja">{p.status}</Odznaka>}
               <h2 className="text-xl">{p.tytul}</h2>
               <p className="text-sm text-pomocniczy">{p.opis}</p>
               <span className="link mt-auto text-sm">Czytaj</span>

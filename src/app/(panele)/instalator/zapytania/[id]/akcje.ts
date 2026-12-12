@@ -8,7 +8,7 @@ import { bazaDostepna, db } from "@/lib/db";
 import { numerPosredniczacy, obsluzZdarzenie, zadzwon } from "@/lib/centralka/baza";
 import { operatorVoip } from "@/lib/centralka/operator";
 import { STATUSY_PRACY } from "@/lib/zapytania/przejscia";
-import { weryfikujKonfiguracje, zglosNiepoprawne, zmienStatus, type ZmianyBomFormularza } from "@/lib/zapytania/obsluga";
+import { cenaPrzyjecia, weryfikujKonfiguracje, zglosNiepoprawne, zmienStatus, type ZmianyBomFormularza } from "@/lib/zapytania/obsluga";
 import { ocenPlik } from "@/lib/pliki/serwer";
 
 export type Stan = { ok?: string; blad?: string } | undefined;
@@ -26,6 +26,10 @@ export async function akcjaStatus(numer: string, _: Stan, f: FormData): Promise<
   const status = String(f.get("status") ?? "");
   if (!(DOZWOLONE as readonly string[]).includes(status)) return { blad: "Wybierz status." };
   const powod = String(f.get("powod") ?? "").trim() || undefined;
+  // AUD-034: płatne przyjęcie wymaga świadomego potwierdzenia kwoty pobieranej z portfela.
+  if (status === "PRZYJETE" && (await cenaPrzyjecia(s.instalatorId)) != null && f.get("potwierdzOplate") !== "tak") {
+    return { blad: "Potwierdź pobranie opłaty z portfela, aby przyjąć zapytanie." };
+  }
   const w = await zmienStatus(s.instalatorId, numer, status as (typeof DOZWOLONE)[number], s.email, powod);
   if (!w.ok) return { blad: w.blad };
   revalidatePath("/instalator");

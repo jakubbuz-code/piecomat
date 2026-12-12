@@ -18,6 +18,7 @@ import { ZASTRZEZENIE_WNIOSKU, braki, indeksEtapu, nazwaEtapu } from "@/lib/wnio
 import { zlote } from "@/lib/portfel/ustawienia";
 import { rataZPrzykladu } from "@/lib/finansowanie/reguly";
 import { StrefaDemo } from "./StrefaDemo";
+import { trybDemo } from "@/lib/demo/tryb";
 import { DodajDokument, Finansowanie, NowyLink, Odhacz, Opinia, PotwierdzPrzeglad, Przypomnienia, RozpocznijWniosek, UsunDane } from "./Formularze";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +41,8 @@ const czytelnie = (v: string | null) => (v ? v.replaceAll("-", " ").replaceAll("
 
 export default async function StrefaKlienta({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  if (token === "demo") return <StrefaDemo />;
+  // Strefa pokazowa tylko w trybie demo (AUD-031); na produkcji „demo” to po prostu nieważny link.
+  if (token === "demo" && trybDemo()) return <StrefaDemo />;
   const id = bazaDostepna() ? await zapytanieStrefy(token) : null;
   const d = id ? await daneStrefy(id) : null;
   const tresciZgod = await aktualneTresci(["przekazanie_partnerowi_finansowemu", "przypomnienia_przeglady"]);

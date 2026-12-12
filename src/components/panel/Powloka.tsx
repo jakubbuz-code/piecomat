@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { Ikona } from "@/components/ui/Ikona";
 import { akcjaWylogowania } from "@/app/logowanie/akcje";
+import { trybDemo } from "@/lib/demo/tryb";
 import type { Sesja } from "@/lib/sesja";
 
 export interface PozycjaMenu { href: string; etykieta: string; licznik?: number }
@@ -34,7 +35,7 @@ export function Powloka({ tytul, menu, sesja, children }: { tytul: string; menu:
             <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-xl border border-ramka" aria-label="Menu panelu"><Ikona nazwa="menu" /></summary>
             <nav className="absolute left-0 z-50 mt-2 w-72 rounded-2xl bg-granat p-3 shadow-xl" aria-label={tytul}>{lista}</nav>
           </details>
-          <p className="truncate text-sm text-pomocniczy"><span className="rounded bg-granat px-1.5 py-0.5 text-xs font-bold text-biel">DEMO</span> {tytul}</p>
+          <p className="truncate text-sm text-pomocniczy">{trybDemo() && <span className="rounded bg-granat px-1.5 py-0.5 text-xs font-bold text-biel">DEMO</span>} {tytul}</p>
           <div className="flex items-center gap-3 text-sm">
             <span className="hidden font-semibold sm:inline">{sesja.imie}</span>
             <form action={akcjaWylogowania}><button className="flex items-center gap-1 rounded-xl border border-ramka px-3 py-2 font-medium" title="Wyloguj"><Ikona nazwa="wyloguj" className="h-4 w-4" /> Wyloguj</button></form>

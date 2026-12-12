@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bezpiecznyHref, parsujInline, parsujMdx } from "./mdx";
+import { bezpiecznyHref, parsujInline, parsujMdx, type Inline } from "./mdx";
 import { poradnikZPliku, wczytajPoradniki } from "./poradniki";
 
 describe("podzbiór MDX poradników", () => {
@@ -34,15 +34,33 @@ describe("podzbiór MDX poradników", () => {
     expect(() => poradnikZPliku("x", "---\ntytul: A\n---\n")).toThrow(/brak pola/);
   });
 
-  it("wszystkie pliki z content/poradniki są poprawne, mają wejście do doboru i nie zawierają liczb", () => {
+  it("wszystkie pliki z content/poradniki są poprawne i mają wejście do doboru", () => {
     const lista = wczytajPoradniki();
-    expect(lista.length).toBeGreaterThanOrEqual(4);
+    expect(lista.length).toBeGreaterThanOrEqual(8);
     expect(lista.filter((p) => p.pdf)).toHaveLength(1);
     for (const p of lista) {
       expect(p.bloki.some((b) => b.typ === "wejscie") || p.cta.href.startsWith("/dobor")).toBe(true);
-      // Zasada nadrzędna: treść poradników bez liczb (kwot, progów, parametrów) – tylko szkic.
-      const bezNaglowka = p.zrodlo.replace(/^---[\s\S]*?---/, "");
-      expect(bezNaglowka, p.slug).not.toMatch(/\d/);
+    }
+  });
+
+  it("zasada „Nie zgadujemy”: liczba w poradniku tylko w akapicie lub punkcie z linkiem https do źródła", () => {
+    for (const p of wczytajPoradniki()) {
+      const tekst = (t: Inline[]) => t.map((e) => e.t).join("");
+      const maZrodlo = (t: Inline[]) => t.some((e) => e.typ === "link" && e.href.startsWith("https://"));
+      const zLiczbami: Inline[][] = [];
+      for (const b of p.bloki) {
+        if (b.typ === "naglowek" || b.typ === "uwaga" || b.typ === "wejscie") expect(("tekst" in b ? b.tekst : ""), p.slug).not.toMatch(/\d/);
+        if (b.typ === "akapit") zLiczbami.push(b.tresc);
+        if (b.typ === "lista") zLiczbami.push(...b.elementy);
+      }
+      for (const t of zLiczbami.filter((t) => /\d/.test(tekst(t)))) {
+        expect(maZrodlo(t), `${p.slug}: „${tekst(t).slice(0, 80)}” – liczba bez źródła`).toBe(true);
+      }
+      // Poradnik z liczbami ma sekcję „Źródła” i datę sprawdzenia w polu aktualizacja.
+      if (zLiczbami.some((t) => /\d/.test(tekst(t)))) {
+        expect(p.bloki.some((b) => b.typ === "naglowek" && b.tekst === "Źródła"), p.slug).toBe(true);
+        expect(p.aktualizacja, p.slug).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      }
     }
   });
 });

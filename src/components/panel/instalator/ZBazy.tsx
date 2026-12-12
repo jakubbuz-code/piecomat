@@ -8,6 +8,8 @@ import { dataGodzina, kw, kwota } from "@/lib/format";
 import { mocZZapytania } from "@/lib/leady/przyjmij";
 import type { DotacjaLeada, WycenaLeada } from "@/lib/leady/typy";
 import type { TypZapytania } from "@/generated/prisma/enums";
+import { warunkiPrzyjecia } from "@/lib/zapytania/obsluga";
+import { zlote } from "@/lib/portfel/ustawienia";
 import type { StatusZapytania } from "@/generated/prisma/enums";
 import { ETYKIETY_KONFIGURACJI, ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeOplacic, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
 import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic, plikiKlientaWidoczne } from "@/lib/pliki/dostep";
@@ -87,6 +89,8 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
     );
   }
   const kontakt = widocznyKontakt(z.status);
+  const warunki = z.status === "PRZYDZIELONE" ? await warunkiPrzyjecia(instalatorId) : null;
+  const oplata = warunki?.cenaGrosze != null ? `${zlote(warunki.cenaGrosze)} zł` : null;
   // Pliki klienta (nawet nazwy i liczba) dopiero po przyjęciu – ta sama reguła co dane kontaktowe.
   const pliki = plikiKlientaWidoczne(z.status) ? z.pliki : null;
   const dom = (z.daneDomu ?? {}) as Record<string, unknown>;
@@ -184,8 +188,10 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
             <section className="karta p-5">
               <h2 className="mb-3 text-lg">Przyjęcie</h2>
               {z.terminPrzyjecia && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">Przyjmij do {dataGodzina(z.terminPrzyjecia)}. Potem zapytanie przejdzie do kolejnej firmy.</p>}
-              <p className="mb-4 text-sm text-pomocniczy">Po przyjęciu zobaczysz numer telefonu i e-mail klienta.</p>
-              <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} />
+              <p className="mb-2 text-sm text-pomocniczy">Po przyjęciu zobaczysz imię, numer telefonu, e-mail i kod pocztowy klienta.</p>
+              <p className="mb-4 text-sm">{oplata ? <>Opłata za zapytanie: <strong>{oplata}</strong> · saldo portfela: <strong>{zlote(warunki!.saldoGrosze)} zł</strong></> : "Rozliczenia wyłączone – przyjęcie bez opłaty."}</p>
+              {oplata && !warunki!.umowaZaakceptowana && <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">Zaakceptuj aktualną <Link className="link" href="/instalator/umowa">umowę z Piecomatem</Link>, aby przyjmować płatne zapytania.</p>}
+              <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} oplata={oplata} />
             </section>
           )}
           {kontakt && !z.zanonimizowano && <KontaktCentralka zapytanieId={z.id} instalatorId={instalatorId} numer={z.numer} zamkniete={z.status === "WYGRANA" || z.status === "PRZEGRANA"} />}

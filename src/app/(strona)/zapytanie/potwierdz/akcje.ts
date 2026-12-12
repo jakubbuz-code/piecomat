@@ -25,7 +25,7 @@ export async function potwierdzKod(numer: string, _: StanPotwierdzenia | undefin
   const zal = zaleznosciProdukcyjne();
   const zap = await zal.magazyn.pobierzZapytanie(z.id);
   if (zap) await dostarczZapytanie(zap, zal);
-  await zapiszZdarzenie("ZAPYTANIE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo });
+  await zapiszZdarzenie("ZAPYTANIE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo, przebieg: zap?.przebiegLejka, kanal: zap?.atrybucja?.kanal });
   const t = await potwierdzKlientowi(z);
   redirect(`/zapytanie/dziekujemy?numer=${numer}&t=${t}`);
 }

@@ -15,7 +15,7 @@ vi.mock("@/lib/db", () => ({ db: () => p, bazaDostepna: () => true }));
 const p = await polaczTestowo();
 const { przyjmijZapytanie } = await import("./przyjmij");
 const { zaleznosciProdukcyjne } = await import("./serwer");
-const { zmienStatus } = await import("@/lib/zapytania/obsluga");
+const { zmienStatus, BRAK_UMOWY } = await import("@/lib/zapytania/obsluga");
 
 const odebrane: { body: string; zdarzenie: string }[] = [];
 let serwer: Server;
@@ -90,5 +90,30 @@ describe.skipIf(!p)("dwufazowe dostarczanie leada – baza", () => {
     expect(JSON.parse(doFirmy()[1].body)).toMatchObject({ klient: { imie: "Bożena", telefon: `+48${telefon}`, email: "bozena@example.com" }, wiadomosc: "brama od podwórka" });
     const d = await p!.dostarczenie.findMany({ where: { zapytanieId: w.zapytanie.id, cel: f }, orderBy: { kiedy: "asc" } });
     expect(d.map((x) => [x.kluczIdempotencji.endsWith(":kontakt"), x.status])).toEqual([[false, "DOSTARCZONE"], [true, "DOSTARCZONE"]]);
+  });
+
+  it("płatne przyjęcie bez zaakceptowanej umowy jest blokowane, a kontakt nie wychodzi (AUD-036)", async () => {
+    await p!.konfiguracja.update({ where: { klucz: KLUCZ_PORTFELA }, data: { wartosc: { wlaczony: true, cenaZapytaniaGrosze: 100, blokadaUjemnegoSalda: false } } });
+    try {
+      const f = `test-lead-${randomUUID()}`;
+      await p!.instalator.create({ data: { id: f, nazwa: "Firma bez umowy", nip: `L${randomUUID().slice(0, 12)}`, aktywny: true } });
+      firmy.push(f);
+      await p!.polaczenieCrm.create({ data: { instalatorId: f, rodzaj: "webhook", konfiguracja: { url }, sekret: zaszyfruj("sekret-testowy-leadow-1234567890") } });
+      const telefon = `5${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+      const w = await przyjmijZapytanie({
+        imie: "Czesław", telefon, email: null, kodPocztowy: "32-020", wojewodztwo: "małopolskie", powiat: "wielicki", gmina: "Wieliczka",
+        kategoria: null, produktSlug: null, wersja: null, termin: "nie_wiem", daneDomu: {}, wynikDoboru: null, bom: null, wycena: null, zrodlo: {}, ip: null,
+        zgody: [{ rodzaj: "kontakt_telefoniczny", udzielona: true, wersjaTresci: 1 }],
+      }, { ...zaleznosciProdukcyjne(), przydziel: () => f });
+      if (w.rodzaj !== "przyjete") throw new Error(w.rodzaj);
+      zapytania.push(w.zapytanie.id);
+      expect(await zmienStatus(f, w.zapytanie.numer, "PRZYJETE", "test@piecomat")).toEqual({ ok: false, blad: BRAK_UMOWY });
+      expect((await p!.zapytanie.findUniqueOrThrow({ where: { id: w.zapytanie.id } })).status).toBe("PRZYDZIELONE");
+      const doFirmy = odebrane.filter((o) => o.body.includes(w.zapytanie.numer));
+      expect(doFirmy.map((o) => o.zdarzenie)).toEqual(["zapytanie.przydzielone"]);
+      expect(doFirmy[0].body).not.toContain(telefon);
+    } finally {
+      await p!.konfiguracja.update({ where: { klucz: KLUCZ_PORTFELA }, data: { wartosc: { wlaczony: false } } });
+    }
   });
 });

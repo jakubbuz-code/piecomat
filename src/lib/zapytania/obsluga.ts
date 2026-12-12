@@ -15,6 +15,8 @@ import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 import { BladSprzedazy, zablokujZamowienie } from "@/lib/sprzedaz/ksiega";
 import { zmienStatusKlientaTx } from "@/lib/sprzedaz/zmiany";
 import { poprawBom } from "./konfiguracja";
+import { stanUmowy } from "@/lib/zgody/umowa";
+import { saldo } from "@/lib/portfel/ksiega";
 import { decyzjaKonfiguracji, mozeZglosic, przejscie, sprawdzPowod, type DecyzjaKonfiguracji, type Wynik } from "./przejscia";
 
 /**
@@ -32,6 +34,20 @@ async function mojeZapytanie(instalatorId: string, numer: string) {
   return z && z.instalatorId === instalatorId ? z : null;
 }
 
+/** Cena przyjęcia zapytania dla firmy [grosze] albo null (rozliczenia wyłączone – przyjęcie bezpłatne). */
+export async function cenaPrzyjecia(instalatorId: string): Promise<number | null> {
+  const [u, inst] = await Promise.all([wczytajPortfel(), db().instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } })]);
+  return cenaZapytania(u, inst?.cenaZapytaniaGrosze);
+}
+
+/** Informacje do przycisku „Przyjmij” (AUD-034): cena, saldo, czy umowa zaakceptowana (AUD-036). */
+export async function warunkiPrzyjecia(instalatorId: string): Promise<{ cenaGrosze: number | null; saldoGrosze: number; umowaZaakceptowana: boolean }> {
+  const [cenaGrosze, s, umowa] = await Promise.all([cenaPrzyjecia(instalatorId), saldo(db(), instalatorId), stanUmowy(instalatorId)]);
+  return { cenaGrosze, saldoGrosze: Number(s), umowaZaakceptowana: umowa.zaakceptowana };
+}
+
+export const BRAK_UMOWY = "Aby przyjmować płatne zapytania, zaakceptuj aktualną umowę z Piecomatem (menu „Umowa z Piecomatem”).";
+
 export async function zmienStatus(instalatorId: string, numer: string, nowy: StatusZapytania, kto: string, powod?: string): Promise<Wynik & { poprzedni?: StatusZapytania }> {
   const z = await mojeZapytanie(instalatorId, numer);
   if (!z) return { ok: false, blad: "Nie znaleziono zapytania." };
@@ -47,6 +63,10 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   }
   // Przyjęcie zapytania (wyjście ze statusu PRZYDZIELONE) pobiera opłatę z portfela (15i), gdy rozliczenia są włączone.
   const przyjecie = z.status === "PRZYDZIELONE";
+  // AUD-036: płatnego zapytania nie przyjmie firma bez zaakceptowanej, obowiązującej umowy (panel i API).
+  if (przyjecie && nowy === "PRZYJETE" && (await cenaPrzyjecia(instalatorId)) != null && !(await stanUmowy(instalatorId)).zaakceptowana) {
+    return { ok: false, blad: BRAK_UMOWY };
+  }
   const zamkniecie = nowy === "WYGRANA" || nowy === "PRZEGRANA";
   let doZwolnienia = null as string | null; // ustawiane w transakcji
   try {

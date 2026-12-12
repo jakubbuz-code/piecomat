@@ -41,7 +41,7 @@ export default function DlaInstalatorow() {
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           {korzysci.map((k) => (
             <div key={k.t} className="karta p-5">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-biel text-plomien"><Ikona nazwa={k.ikona} className="h-6 w-6" /></span>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-biel text-granat"><Ikona nazwa={k.ikona} className="h-6 w-6" /></span>
               <p className="mt-3 font-naglowek text-lg font-bold">{k.t}</p>
               <p className="mt-1 text-pomocniczy">{k.o}</p>
             </div>

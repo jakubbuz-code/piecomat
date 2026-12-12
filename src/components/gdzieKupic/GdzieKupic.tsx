@@ -24,14 +24,14 @@ function Wiersz({ o, miejsce, najtansza }: { o: OfertaPubliczna; miejsce: Miejsc
       </div>
       <div className="text-right sm:text-left">
         <p className="font-naglowek text-xl font-extrabold whitespace-nowrap">{kwota(o.cenaBrutto)}</p>
-        {najtansza && <Odznaka rodzaj="ok">najtaniej</Odznaka>}
+        {najtansza && <Odznaka rodzaj="neutralna">najniższa cena</Odznaka>}
       </div>
       <div className="hidden text-sm sm:block">
         <p>Dostawa: {dostawa(o)}</p>
         <p className="text-xs"><Dostepnosc o={o} /></p>
       </div>
-      <a href={linkPrzejscia(o.id, miejsce)} {...LINK_PARTNERSKI} className="przycisk col-span-2 mt-2 min-h-11 sm:col-span-1 sm:mt-0">
-        Przejdź do sklepu <Ikona nazwa="strzalka" />
+      <a href={linkPrzejscia(o.id, miejsce)} {...LINK_PARTNERSKI} className="przycisk-sklep col-span-2 mt-2 min-h-11 sm:col-span-1 sm:mt-0">
+        Przejdź do sklepu <Ikona nazwa="zewnetrzny" className="h-4 w-4" />
         <span className="sr-only"> {o.sklep} (otwiera się w nowej karcie, link partnerski)</span>
       </a>
     </li>
@@ -112,7 +112,7 @@ export function PasekOfert({ p }: { p: PodsumowanieOfert | null }) {
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ramka bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur print:hidden lg:hidden">
       <a href="#gdzie-kupic" className="flex items-center justify-between gap-3">
         <span className="text-sm">od <strong className="font-naglowek text-lg">{kwota(p.od)}</strong>{p.demo && <span className="ml-1"><Demo /></span>}</span>
-        <span className="przycisk min-h-11 px-4 text-sm">{p.liczba > 1 ? `porównaj ${ofert(p.liczba).replace("ofertę", "oferty")}` : "zobacz ofertę"}</span>
+        <span className="przycisk-sklep min-h-11 px-4 text-sm">{p.liczba > 1 ? `porównaj ${ofert(p.liczba).replace("ofertę", "oferty")}` : "zobacz ofertę"}</span>
       </a>
     </div>
   );

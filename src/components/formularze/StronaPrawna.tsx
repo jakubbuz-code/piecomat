@@ -14,7 +14,7 @@ export function StronaPrawna({ tytul, sekcje }: { tytul: string; sekcje: SekcjaP
             <li key={s.naglowek} className="karta p-6">
               <h2 className="text-lg">{i + 1}. {s.naglowek}</h2>
               <p className="mt-2 text-pomocniczy">{s.opis}</p>
-              <p className="mt-3 text-sm font-semibold text-zar">Treść do uzupełnienia przez prawnika.</p>
+              <p className="mt-3 text-sm font-semibold text-weryfikacja-tekst">Treść do uzupełnienia przez prawnika.</p>
             </li>
           ))}
         </ol>

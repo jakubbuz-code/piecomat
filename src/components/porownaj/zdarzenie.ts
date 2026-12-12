@@ -2,7 +2,7 @@
 
 /**
  * Cienki wrapper zdarzeń lejka porównywarki i „Gdzie kupić”.
- * TODO (architekt): podłączyć do wspólnej funkcji klienta analityki (src/lib/analityka).
+ * Odbiorca: komponent Analityka w układzie strony przekazuje „klik_gdzie_kupic” do lejka (src/lib/analityka/zdarzenia).
  *
  * Wrapper tylko ogłasza zdarzenie w obrębie strony (CustomEvent „pcm:zdarzenie”) – niczego nie zapisuje ani nie wysyła.
  * Sprawdzenie zgody na cookies statystyczne należy do odbiorcy (analityki). Celowo bez importu zgodyCookies:

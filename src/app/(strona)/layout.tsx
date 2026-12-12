@@ -1,5 +1,6 @@
 import { Naglowek, PasekDemo } from "@/components/Naglowek";
 import { Stopka } from "@/components/Stopka";
+import { Widzet } from "@/components/asystent/Widzet";
 import { BannerCookies } from "@/components/BannerCookies";
 import { Analityka } from "@/components/Analityka";
 
@@ -11,6 +12,7 @@ export default function UkladStrony({ children }: { children: React.ReactNode })
       <Naglowek />
       <main id="tresc" tabIndex={-1}>{children}</main>
       <Stopka />
+      <Widzet />
       <BannerCookies />
       <Analityka />
     </>

@@ -14,6 +14,8 @@ import {
 } from "./przewodnikLogika";
 import { sprawdzKod, type MiejsceDomu } from "./akcjePrzewodnika";
 import { zdarzenieLejka } from "./zdarzenie";
+import { PasmoMocy } from "@/components/wizualne/PasmoMocy";
+import { technologiaZKategorii } from "@/components/wizualne/tokeny";
 
 export type { ProduktPrzewodnika } from "./przewodnikLogika";
 
@@ -116,6 +118,11 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
   const koniec = krok >= KROKI.length;
   const parametry = parametryZOdpowiedzi(odp).toString();
   const demo = Boolean(wynik?.demo || miejsce?.demo);
+  const zgloszonyWynik = useRef(false);
+  // Lejek: wynik przewodnika (3 propozycje) – raz na wizytę, tylko gdy klient przeszedł pytania w tej karcie.
+  useEffect(() => {
+    if (koniec && wystartowal.current && !zgloszonyWynik.current) { zgloszonyWynik.current = true; zdarzenieLejka("PRZEWODNIK_WYNIK"); }
+  }, [koniec]);
 
   const start = () => {
     if (wystartowal.current) return;
@@ -149,7 +156,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
     if (k?.opcje && Number.isInteger(n) && n >= 1 && n <= k.opcje.length) { e.preventDefault(); wybierz(k.pole, k.opcje[n - 1].w); }
   };
 
-  const mocDuza = zakres ? <>{zakres.od}–{zakres.do}<span className="ml-1.5 text-[0.5em] text-plomien">kW</span></> : <>—<span className="ml-1.5 text-[0.5em] text-plomien">kW</span></>;
+  const mocDuza = zakres ? <>{zakres.od}–{zakres.do}<span className="ml-1.5 text-[0.5em] opacity-70">kW</span></> : <>—<span className="ml-1.5 text-[0.5em] opacity-70">kW</span></>;
   const podpisMocy = !zakres
     ? (odp.rok ? "Zakres mocy: do weryfikacji (brak zatwierdzonych wskaźników)" : "Zakres policzymy po pytaniu o rok budowy")
     : moc != null ? `szacunek środkowy ok. ${kw(moc)} · wiążącą moc ustala instalator` : "zakres zawęzimy po pytaniu o ocieplenie";
@@ -224,7 +231,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
       <div id="przewodnik" className="scroll-mt-32 rounded-[24px] bg-white p-5 text-granat shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)] md:p-7" onKeyDown={klawisz}>
         {suwaki ? (
           <>
-            <p className="text-sm font-bold text-zar">Dopracuj suwakami</p>
+            <p className="text-sm font-bold text-pomocniczy">Dopracuj suwakami</p>
             <h2 ref={pytanieRef} tabIndex={-1} className={naglowekPytania}>Zmieniaj dane – moc liczy się na żywo</h2>
             <div className="mt-5 space-y-5">
               <div>
@@ -247,7 +254,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
         ) : !koniec ? (
           <>
             {pasekPostepu}
-            <p className="mt-4 text-sm font-bold text-zar" aria-live="polite">Pytanie {krok + 1} z {KROKI.length}</p>
+            <p className="mt-4 text-sm font-bold text-pomocniczy" aria-live="polite">Pytanie {krok + 1} z {KROKI.length}</p>
             <h2 ref={pytanieRef} tabIndex={-1} className={naglowekPytania}>{k.pytanie}</h2>
             {k.pole === "metraz" ? (
               <div className="mt-5">
@@ -284,7 +291,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
                     <button key={o.w} type="button" onClick={() => wybierz(k.pole, o.w)} aria-pressed={zaznaczona} aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
                       className={`relative flex min-h-24 flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition hover:-translate-y-0.5 hover:border-plomien ${zaznaczona ? "border-granat bg-biel" : "border-popiol bg-white"}`}>
                       <span className="absolute top-2 right-2.5 hidden text-xs font-semibold text-pomocniczy/70 md:block" aria-hidden="true">{i + 1}</span>
-                      {o.ikona && <Ikona nazwa={o.ikona} className="mb-1 h-6 w-6 text-zar" />}
+                      {o.ikona && <Ikona nazwa={o.ikona} className="mb-1 h-6 w-6 text-granat" />}
                       <span className="font-semibold leading-tight">{o.e}</span>
                       {o.o && <span className="text-sm leading-snug text-pomocniczy">{o.o}</span>}
                     </button>
@@ -302,7 +309,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
         ) : (
           <>
             {pasekPostepu}
-            <p className="mt-4 text-sm font-bold text-zar">Gotowe</p>
+            <p className="mt-4 text-sm font-bold text-pomocniczy">Gotowe</p>
             <h2 ref={pytanieRef} tabIndex={-1} className={naglowekPytania}>
               {zakres ? <>Twój dom potrzebuje ok. {tekstZakresu(zakres)}</> : <>Moc do weryfikacji</>}
             </h2>
@@ -311,7 +318,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
               {wynik && moc == null && wynik.powodyWeryfikacji.join(" ")}
             </p>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm">
-              <Ikona nazwa="dom" className="h-4 w-4 text-zar" />
+              <Ikona nazwa="dom" className="h-4 w-4 text-granat" />
               {miejsce ? <span><b>{miejsce.gmina}</b>, pow. {miejsce.powiat}{miejsce.demo && <> <Demo /></>}</span>
                 : odp.kod ? <span>Kod {odp.kod} – nie rozpoznaliśmy go. Wynik bez cen montażu i instalatora.</span>
                 : <span>Bez lokalizacji – wynik bez cen montażu i instalatora. <button type="button" className="link" onClick={() => setKrok(KROKI.length - 1)}>Dodaj kod pocztowy</button></span>}
@@ -343,33 +350,42 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
 
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
               {przyciskWstecz(() => setKrok(0), "Zmień odpowiedzi")}
-              <button type="button" onClick={() => setSuwaki(true)} className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-granat hover:text-zar"><Ikona nazwa="porownaj" className="h-4 w-4" /> Dopracuj suwakami</button>
-              <Link href={`/dobor/wynik?${parametry}`} className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-zar hover:text-zar-ciemny">Pełny wynik z wyceną zestawu <Ikona nazwa="strzalka" className="h-4 w-4" /></Link>
+              <button type="button" onClick={() => setSuwaki(true)} className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-granat hover:underline"><Ikona nazwa="porownaj" className="h-4 w-4" /> Dopracuj suwakami</button>
+              <Link href={`/dobor/wynik?${parametry}`} className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-granat underline-offset-4 hover:underline">Pełny wynik z wyceną zestawu <Ikona nazwa="strzalka" className="h-4 w-4" /></Link>
             </div>
 
             <details className="group mt-4 border-t border-popiol pt-3">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold">
                 {lista.length > 0 ? "3 propozycje urządzeń dla Twojego domu" : "Propozycje urządzeń"}
-                <span className="text-xl text-zar transition group-open:rotate-45" aria-hidden="true">+</span>
+                <span className="text-xl text-granat transition group-open:rotate-45" aria-hidden="true">+</span>
               </summary>
               {lista.length > 0 ? (
                 <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
                   {lista.map((p, i) => (
                     <Link key={p.slug} href={`/produkty/${p.slug}`} className={`flex flex-col gap-1 rounded-2xl border-2 p-3.5 transition hover:-translate-y-0.5 ${i === 0 ? "border-dotacja bg-dotacja/5" : "border-popiol hover:border-plomien"}`}>
-                      <span className={`text-xs font-bold ${i === 0 ? "text-dotacja" : "text-zar"}`}>{i === 0 ? "Pierwsza propozycja" : p.kategoriaNazwa}</span>
+                      <span className={`text-xs font-bold ${i === 0 ? "text-dotacja" : "text-pomocniczy"}`}>{i === 0 ? "Pierwsza propozycja" : p.kategoriaNazwa}</span>
                       <span className="font-semibold leading-tight">{p.nazwa}</span>
                       <span className="font-naglowek text-xl font-extrabold">{p.cenaOd != null ? <><span className="text-sm font-medium text-pomocniczy">od </span>{kwota(p.cenaOd)}</> : <span className="text-base">wycena po kontakcie</span>}</span>
                       <span className="text-sm text-pomocniczy">{p.mocKw != null ? `${kw(p.mocKw)} · ` : ""}{p.listaZum === "tak" ? "lista ZUM" : p.kategoriaNazwa}{p.demo && <> <Demo /></>}</span>
                     </Link>
                   ))}
                 </div>
-              ) : <p className="mt-2 text-sm text-pomocniczy">{moc == null ? "Propozycje pokażemy, gdy moc będzie policzona." : "W katalogu nie ma jeszcze modelu z zakresem mocy dla Twojego domu. Instalator dobierze urządzenie po oględzinach."}</p>}
+              ) : null}
+              {lista.length > 0 && (
+                <PasmoMocy
+                  className="mt-4"
+                  tytul="Pasmo mocy: Twój dom a propozycje"
+                  zapotrzebowanie={zakres ? { min: zakres.od, max: zakres.do, wartosc: moc } : null}
+                  modele={lista.map((p) => ({ id: p.slug, nazwa: p.nazwa, technologia: technologiaZKategorii(p.kategoria), mocMin: p.zakresMocy?.[0] ?? null, mocMax: p.zakresMocy?.[1] ?? p.mocKw ?? null, href: `/produkty/${p.slug}`, demo: p.demo }))}
+                />
+              )}
+              {lista.length > 0 ? null : <p className="mt-2 text-sm text-pomocniczy">{moc == null ? "Propozycje pokażemy, gdy moc będzie policzona." : "W katalogu nie ma jeszcze modelu z zakresem mocy dla Twojego domu. Instalator dobierze urządzenie po oględzinach."}</p>}
               <p className="mt-2 text-xs text-pomocniczy">Kolejność wg Twojego priorytetu i danych z kart producentów – płatne wyróżnienia na nią nie wpływają. Ceny to najniższe oferty sklepów, bez montażu.</p>
             </details>
             <details className="group border-t border-popiol pt-3">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold">
                 Gdzie kupić samo urządzenie
-                <span className="text-xl text-zar transition group-open:rotate-45" aria-hidden="true">+</span>
+                <span className="text-xl text-granat transition group-open:rotate-45" aria-hidden="true">+</span>
               </summary>
               <p className="mt-2 text-sm text-pomocniczy">Urządzenie bez montażu kupisz w sklepie – oferty pokazujemy na stronie modelu z oznaczeniem „link partnerski” (sklep może zapłacić nam prowizję). To osobna ścieżka: nie wysyła zapytania do instalatora i nie zmienia kolejności propozycji.</p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -393,7 +409,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
               {pasujace.slice(0, 8).map((p) => (
                 <li key={p.slug}>
                   <Link href={`/produkty/${p.slug}`} className="flex h-full flex-col gap-1 rounded-2xl border-2 border-popiol p-4 transition hover:border-plomien">
-                    <span className="text-xs font-bold text-zar">{p.kategoriaNazwa}</span>
+                    <span className="text-xs font-bold text-pomocniczy">{p.kategoriaNazwa}</span>
                     <span className="font-semibold leading-tight">{p.nazwa}</span>
                     <span className="mt-auto pt-2 font-naglowek text-lg font-extrabold">{p.cenaOd != null ? <><span className="text-sm font-medium text-pomocniczy">od </span>{kwota(p.cenaOd)}</> : <span className="text-base">wycena po kontakcie</span>}</span>
                     <span className="text-sm text-pomocniczy">{p.zakresMocy ? `${kw(p.zakresMocy[0])} – ${kw(p.zakresMocy[1])}` : p.mocKw != null ? kw(p.mocKw) : ""}{p.listaZum === "tak" ? " · lista ZUM" : ""}{p.demo && <> <Demo /></>}</span>

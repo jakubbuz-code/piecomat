@@ -1,28 +1,36 @@
 "use client";
 
 import { zglosZdarzenieAnalityki } from "@/lib/analityka/przegladarka";
-import { ETAPY_Z_PRZEGLADARKI } from "@/lib/sciezka/lejek";
+import { zdarzenie } from "@/lib/analityka/zdarzenia";
+import type { NazwaZdarzenia } from "@/lib/sciezka/lejek";
 import { ETAPY_ANALITYKI, type EtapAnalityki } from "@/lib/analityka/analityka";
 
 /**
- * Cienki wrapper zdarzeń lejka (strefa UX). Dziś: etapy znane serwerowi (START_DOBORU, WYNIK) trafiają do /api/sciezka
- * (raport konwersji 15h), a każdy etap znany analityce – do analityki (tylko po zgodzie statystycznej).
- * Pozostałe nazwy to miejsca wywołań czekające na funkcję klienta lejka od architekta – dziś nic nie wysyłają.
+ * Wrapper zdarzeń lejka (strefa UX): nazwy UX → wspólna funkcja klienta lejka `zdarzenie()` (bez ciasteczek, /api/sciezka)
+ * oraz – dla etapów znanych analityce – zewnętrzna analityka (tylko po zgodzie statystycznej).
+ * FORMULARZ_OTWARTY nie jest mapowany: „zapytanie_start” zgłasza <PolaAtrybucji /> w formularzu (bez podwójnego liczenia).
  * Bez danych osobowych: nazwa etapu, kategoria i województwo.
  */
 export type ZdarzenieLejka =
   | "START_DOBORU" | "START_PRZEWODNIKA" | "PYTANIE" | "KOD_PODANY" | "KOD_POMINIETY" | "WYNIK"
-  | "KARTA_DOMU_PDF" | "KARTA_DOMU_EMAIL" | "FORMULARZ_OTWARTY" | "KALKULATOR_MOCY";
+  | "PRZEWODNIK_WYNIK" | "KARTA_DOMU_PDF" | "KARTA_DOMU_EMAIL" | "FORMULARZ_OTWARTY" | "KALKULATOR_MOCY";
+
+function nazwaLejka(nazwa: ZdarzenieLejka, krok?: number): NazwaZdarzenia | null {
+  switch (nazwa) {
+    case "START_DOBORU": return "dobor_start";
+    case "WYNIK": return "dobor_wynik";
+    case "START_PRZEWODNIKA": return "przewodnik_start";
+    case "PYTANIE": return krok ? `przewodnik_krok_${krok}` : null;
+    case "PRZEWODNIK_WYNIK": return "przewodnik_wynik";
+    case "KARTA_DOMU_PDF": case "KARTA_DOMU_EMAIL": return "karta_domu_pdf";
+    default: return null;
+  }
+}
 
 export function zdarzenieLejka(nazwa: ZdarzenieLejka, dane: { kategoria?: string | null; wojewodztwo?: string | null; krok?: number } = {}) {
   if (typeof window === "undefined") return;
-  if ((ETAPY_Z_PRZEGLADARKI as readonly string[]).includes(nazwa)) {
-    const tresc = JSON.stringify({ etap: nazwa, kategoria: dane.kategoria ?? null, wojewodztwo: dane.wojewodztwo ?? null });
-    try {
-      if (navigator.sendBeacon) navigator.sendBeacon("/api/sciezka", new Blob([tresc], { type: "application/json" }));
-      else void fetch("/api/sciezka", { method: "POST", body: tresc, keepalive: true }).catch(() => {});
-    } catch {}
-  }
+  const lejek = nazwaLejka(nazwa, dane.krok);
+  if (lejek) zdarzenie(lejek, { kategoria: dane.kategoria ?? null, wojewodztwo: dane.wojewodztwo ?? null });
   if ((ETAPY_ANALITYKI as readonly string[]).includes(nazwa)) {
     zglosZdarzenieAnalityki({ nazwa: nazwa as EtapAnalityki, kategoria: dane.kategoria, wojewodztwo: dane.wojewodztwo });
   }

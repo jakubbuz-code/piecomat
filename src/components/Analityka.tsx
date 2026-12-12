@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { zglosZdarzenieAnalityki } from "@/lib/analityka/przegladarka";
 import type { EtapAnalityki } from "@/lib/analityka/analityka";
 import { ZDARZENIE_ZGOD } from "@/lib/zgodyCookies";
-import { utrwalPoZgodzie, zapamietajPierwszyDotyk } from "@/lib/analityka/zdarzenia";
+import { utrwalPoZgodzie, zapamietajPierwszyDotyk, zdarzenie } from "@/lib/analityka/zdarzenia";
+import { NAZWA_ZDARZENIA_DOM } from "@/components/porownaj/zdarzenie";
 
 /**
  * Odsłony stron dla analityki – tylko po zgodzie statystycznej (sprawdza zglosZdarzenieAnalityki).
@@ -23,8 +24,14 @@ export function Analityka() {
       utrwalPoZgodzie();
       zglosZdarzenieAnalityki({ nazwa: "odslona", sciezka: location.pathname });
     };
+    // Zdarzenia porównywarki i „Gdzie kupić” (CustomEvent bez zależności od zgód) → lejek bez ciasteczek.
+    const zPorownywarki = (e: Event) => {
+      const d = (e as CustomEvent<{ nazwa?: string; kategoria?: string }>).detail;
+      if (d?.nazwa === "klik_gdzie_kupic") zdarzenie("klik_gdzie_kupic", { kategoria: d.kategoria ?? null });
+    };
     window.addEventListener(ZDARZENIE_ZGOD, poZgodzie);
-    return () => window.removeEventListener(ZDARZENIE_ZGOD, poZgodzie);
+    window.addEventListener(NAZWA_ZDARZENIA_DOM, zPorownywarki);
+    return () => { window.removeEventListener(ZDARZENIE_ZGOD, poZgodzie); window.removeEventListener(NAZWA_ZDARZENIA_DOM, zPorownywarki); };
   }, []);
   return null;
 }

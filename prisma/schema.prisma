@@ -751,9 +751,18 @@ model Zapytanie {
   wniosekDotacji      WniosekDotacji?
   opinia              Opinia?
   wnioskiFinansowania WniosekFinansowania[]
+  // Wartość leada i atrybucja (architekt, 12.12): typ zapytania, migawka mocy i dotacji, lejek i pierwszy dotyk.
+  typZapytania        TypZapytania             @default(WYCENA)
+  mocKw               Float? // moc z doboru w chwili wysłania (null = do weryfikacji)
+  dotacja             Json? // szacunek dotacji z silnika w chwili wysłania (status, kwota albo powód „do weryfikacji”)
+  wiadomosc           String? // opis od klienta – instalator widzi dopiero po przyjęciu (może zawierać dane osobowe)
+  kwotaOfertyBrutto   Int? // „sprawdzenie oferty”: kwota oferty, którą klient już ma [zł brutto]
+  przebiegLejka       String? // losowy identyfikator przebiegu lejka (bez danych osobowych) – łączy z ZdarzenieSciezki
+  atrybucja           Json? // pierwszy dotyk: strona wejścia, domena odsyłacza, utm, kanał
 
   @@index([telefon, utworzono])
   @@index([instalatorId, status])
+  @@index([ip, utworzono]) // limit zapytań z IP (AUD-029)
 }
 
 model Dostarczenie {
@@ -1389,6 +1398,12 @@ enum EtapSciezki {
   ZAPYTANIE
   PRZYJETE
   MONTAZ
+  PRZEWODNIK_START
+  PRZEWODNIK_KROK
+  PRZEWODNIK_WYNIK
+  KLIK_GDZIE_KUPIC
+  ZAPYTANIE_START
+  KARTA_DOMU_PDF
 }
 
 /**
@@ -1400,8 +1415,12 @@ model ZdarzenieSciezki {
   kategoria   String?
   wojewodztwo String?
   kiedy       DateTime    @default(now())
+  krok        Int? // numer kroku przewodnika (PRZEWODNIK_KROK)
+  przebieg    String? // losowy identyfikator przebiegu lejka (karta przeglądarki), bez IP i ciasteczek
+  kanal       String? // kategoria źródła pierwszego dotyku (bezposrednie, wyszukiwarka, platne, ...)
 
   @@index([etap, kiedy])
+  @@index([przebieg])
 }
 
 // ───────── Treści prawne: zgody i umowa instalatora (sekcja 17) ─────────
@@ -1833,4 +1852,11 @@ model KlikniecieOferty {
 
   @@index([zrodloId, utworzono])
   @@index([utworzono])
+}
+
+/** Rodzaj zapytania klienta (architekt, 12.12): wycena montażu, prośba o oględziny, sprawdzenie posiadanej oferty. */
+enum TypZapytania {
+  WYCENA
+  OGLEDZINY
+  SPRAWDZENIE_OFERTY
 }

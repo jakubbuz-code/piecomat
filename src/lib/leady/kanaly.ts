@@ -2,7 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
 import { podpisz } from "@/lib/leady/podpis";
-import type { Kanal, KanalZdarzen, LeadV1, WynikKanalu, ZdarzenieCrmV1 } from "@/lib/leady/typy";
+import type { Kanal, KanalZdarzen, KomunikatLeada, WynikKanalu, ZdarzenieCrmV1 } from "@/lib/leady/typy";
 
 const zmierz = async (f: () => Promise<{ ok: boolean; odpowiedz: string }>): Promise<WynikKanalu> => {
   const start = performance.now();
@@ -51,7 +51,7 @@ function wyslijPost(url: URL, naglowki: Record<string, string>, body: string, li
 export function kanalWebhook(cfg: { url: string; sekret: string; limitMs?: number; rozwiazAdres?: (url: string) => Promise<AdresPrzypiety>; test?: boolean }): Kanal {
   return {
     nazwa: "webhook",
-    wyslij: (lead: LeadV1, { kluczIdempotencji }) =>
+    wyslij: (lead: KomunikatLeada, { kluczIdempotencji }) =>
       zmierz(async () => {
         const r = cfg.rozwiazAdres ? await cfg.rozwiazAdres(cfg.url) : null;
         if (r && !r.ok) return { ok: false, odpowiedz: `adres odrzucony: ${r.blad}` };
@@ -61,6 +61,8 @@ export function kanalWebhook(cfg: { url: string; sekret: string; limitMs?: numbe
           "user-agent": "Piecomat-Webhook/1",
           "x-piecomat-signature": podpisz(cfg.sekret, body),
           "x-piecomat-idempotency-key": kluczIdempotencji,
+          // Faza dostarczenia: „zapytanie.przydzielone” (podgląd bez kontaktu) albo „zapytanie.przyjete” (pełny lead).
+          "x-piecomat-event": lead.zdarzenie ?? "zapytanie.przyjete",
           ...(cfg.test ? { "x-piecomat-test": "tak" } : {}),
         }, body, cfg.limitMs ?? 4000, r && r.ok ? { adres: r.adres, rodzina: r.rodzina } : null);
         if (status >= 300 && status < 400) return { ok: false, odpowiedz: `HTTP ${status} (przekierowania nie są obsługiwane)` };
@@ -70,7 +72,7 @@ export function kanalWebhook(cfg: { url: string; sekret: string; limitMs?: numbe
 }
 
 /** Mock CRM: zapisuje leady w pamięci. Prawdziwe łączniki (Pipedrive, HubSpot…) implementują ten sam interfejs. */
-export const odebraneCrmMock: { klucz: string; lead: LeadV1 }[] = [];
+export const odebraneCrmMock: { klucz: string; lead: KomunikatLeada }[] = [];
 export function kanalCrmMock(opcje: { awaria?: boolean } = {}): Kanal {
   return {
     nazwa: "crm:mock",

@@ -4,6 +4,8 @@ import type { StatusZapytania } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { przekazDalej, zakonczPrzydzial } from "@/lib/czasReakcji/serwer";
 import { zaleznosciProdukcyjne } from "@/lib/leady/serwer";
+import { dostarczKontakt } from "@/lib/leady/przyjmij";
+import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import { BladPortfela, OPCJE_TX, pobierzOplate, zwrocOplate } from "@/lib/portfel/ksiega";
 import { wczytajPortfel } from "@/lib/portfel/serwer";
 import { cenaZapytania } from "@/lib/portfel/ustawienia";
@@ -82,8 +84,25 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   // Zwolnienie numeru u operatora po zapisie w bazie; błąd operatora nie cofa zmiany statusu (webhook i tak ignoruje zwolnione numery).
   if (doZwolnienia) await operatorVoip().zwolnijNumer(doZwolnienia).catch((e) => console.error("Centralka: nie udało się zwolnić numeru pośredniczącego u operatora.", (e as Error).message));
   // Statystyka ścieżki po zatwierdzeniu transakcji – jej błąd nie cofa przyjęcia (zapiszZdarzenie ma własny try/catch).
-  if (przyjecie) await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo });
+  if (przyjecie) {
+    await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo, przebieg: z.przebiegLejka });
+    await wyslijKontaktPoPrzyjeciu(z.id);
+  }
   return { ok: true, poprzedni: z.status };
+}
+
+/**
+ * Druga faza dostarczania leada (AUD-006): dopiero po przyjęciu i pobraniu opłaty pełny lead z kontaktem trafia
+ * do integracji instalatora (webhook/CRM). Błąd wysyłki nie cofa przyjęcia – dostarczenie ma własną kolejkę ponowień,
+ * a kontakt jest i tak widoczny w panelu oraz w API v1.
+ */
+async function wyslijKontaktPoPrzyjeciu(zapytanieId: string) {
+  try {
+    const zapisane = await magazynPrisma().pobierzZapytanie(zapytanieId);
+    if (zapisane) await dostarczKontakt(zapisane, zaleznosciProdukcyjne());
+  } catch (e) {
+    console.error("Dostarczenie kontaktu po przyjęciu:", e instanceof Error ? e.message : e);
+  }
 }
 
 export async function zglosNiepoprawne(instalatorId: string, numer: string, powod: string, opis: string, kto: string): Promise<Wynik> {

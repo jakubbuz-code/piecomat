@@ -20,7 +20,15 @@ export interface OfertaPubliczna {
   demo: boolean;
 }
 
-export interface PodsumowanieOfert { od: number; liczba: number; demo: boolean }
+/** „od X zł w N sklepach”; aktualizacja = najstarsza data potwierdzenia wśród pokazanych ofert (uczciwe „ceny z dnia”). */
+export interface PodsumowanieOfert { od: number; liczba: number; demo: boolean; aktualizacja: Date }
+
+/**
+ * Domyślna ważność oferty: po tylu godzinach bez potwierdzenia przez sklep (import feedu) oferta znika ze strony.
+ * Ustawiana osobno dla każdego źródła w panelu; to tylko wartość startowa nowego źródła.
+ * DO DECYZJI KUBY: 72 h przyjęte roboczo (feedy zwykle odświeżane co dobę; 3 dni zapasu na awarię importu).
+ */
+export const DOMYSLNA_WAZNOSC_GODZIN = 72;
 
 /** Ile ofert pokazujemy od razu (reszta po rozwinięciu). Ustalenie z właścicielem: 3 źródła ceny. */
 export const OFERT_NA_START = 3;
@@ -53,7 +61,7 @@ export function ofertyDoPokazania<T extends OfertaPubliczna>(oferty: T[], teraz:
 export function podsumuj(oferty: OfertaPubliczna[], teraz: Date = new Date()): PodsumowanieOfert | null {
   const ok = ofertyDoPokazania(oferty, teraz);
   if (!ok.length) return null;
-  return { od: ok[0].cenaBrutto, liczba: new Set(ok.map((o) => o.sklep)).size, demo: ok.some((o) => o.demo) };
+  return { od: ok[0].cenaBrutto, liczba: new Set(ok.map((o) => o.sklep)).size, demo: ok.some((o) => o.demo), aktualizacja: najstarszaAktualizacja(ok)! };
 }
 
 /** Polska odmiana: 1 sklepie, 2–4 sklepach, 5 sklepach… (miejscownik ma jedną formę mnogą). */

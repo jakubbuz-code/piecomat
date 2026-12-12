@@ -8,6 +8,7 @@ import { wymagajRoli } from "@/lib/sesja";
 import { linkPartnerski } from "@/lib/gdzieKupic/feed";
 import { pobierzFeedZAdresu, zapiszFeed } from "@/lib/gdzieKupic/serwer";
 import { pobierzOfertyCeneo } from "@/lib/gdzieKupic/ceneo";
+import { DOMYSLNA_WAZNOSC_GODZIN } from "@/lib/gdzieKupic/oferty";
 
 type Stan = { ok?: string; blad?: string } | undefined;
 const t = (f: FormData, k: string) => { const v = f.get(k); return typeof v === "string" ? v : ""; };
@@ -29,7 +30,7 @@ const schematZrodla = z.object({
 
 const daneZrodla = (f: FormData) => schematZrodla.safeParse({
   sklep: t(f, "sklep"), rodzaj: t(f, "rodzaj"), adresFeedu: t(f, "adresFeedu"), szablonLinku: t(f, "szablonLinku"),
-  program: t(f, "program"), waznoscGodzin: t(f, "waznoscGodzin") || "72", notatka: t(f, "notatka"),
+  program: t(f, "program"), waznoscGodzin: t(f, "waznoscGodzin") || String(DOMYSLNA_WAZNOSC_GODZIN), notatka: t(f, "notatka"),
 });
 
 export async function dodajZrodlo(_: Stan, f: FormData): Promise<Stan> {

@@ -1834,3 +1834,19 @@ model KlikniecieOferty {
   @@index([zrodloId, utworzono])
   @@index([utworzono])
 }
+
+/**
+ * Historia ceny „Gdzie kupić”: najniższa aktualna cena brutto w sklepach partnerskich danego dnia (zapis przy imporcie
+ * feedu i odświeżeniu ofert). Bez relacji do Produkt (nie zmieniamy istniejącego modelu) – produktId jak w KlikniecieOferty.
+ */
+model CenaOfertDzienna {
+  id            String   @id @default(cuid())
+  produktId     String
+  dzien         DateTime @db.Date
+  najnizsza     Decimal
+  liczbaSklepow Int
+  demo          Boolean  @default(false)
+  aktualizacja  DateTime @default(now())
+
+  @@unique([produktId, dzien])
+}

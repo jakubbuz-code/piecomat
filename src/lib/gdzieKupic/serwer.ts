@@ -7,6 +7,7 @@ import { rozwiazAdresWebhooka } from "@/lib/leady/bezpiecznyUrl";
 import { ofertyPokazowe, DOMENA_DEMO } from "./demo";
 import { czytajFeed, linkPartnerski, type WynikFeedu } from "./feed";
 import { dopasujPozycje, zbudujIndeks } from "./dopasowanie";
+import { punktDnia, podsumujHistorie, type PodsumowanieHistorii } from "./historia";
 import { ofertyDoPokazania, podsumuj, type Miejsce, type OfertaPubliczna, type PodsumowanieOfert } from "./oferty";
 
 const dec = (v: { toNumber(): number } | null) => (v == null ? null : v.toNumber());
@@ -77,12 +78,51 @@ export async function przejdzDoOferty(id: string, miejsce: Miejsce | null, liczy
   const [aktualna] = ofertyDoPokazania([{ id: o.id, sklep: o.zrodlo.sklep, cenaBrutto: o.cenaBrutto.toNumber(), kosztDostawy: null, dostawaOpis: null, dostepnosc: o.dostepnosc, aktualizacja: o.aktualizacja, waznoscGodzin: o.zrodlo.waznoscGodzin, demo: o.demo }]);
   if (!pokazywana || !aktualna) return { rodzaj: "brak", slug: o.produkt.slug };
   const demo = o.demo || new URL(o.url).hostname.endsWith(DOMENA_DEMO);
-  const url = demo ? null : linkPartnerski(o.url, o.zrodlo.szablonLinku);
-  if (!demo && !url) return { rodzaj: "brak", slug: o.produkt.slug };
+  // Najpierw sprawdzamy, czy szablon da poprawny adres (bez zapisu kliknięcia w ślepą uliczkę).
+  if (!demo && !linkPartnerski(o.url, o.zrodlo.szablonLinku)) return { rodzaj: "brak", slug: o.produkt.slug };
+  // Zapis kliknięcia PRZED zbudowaniem linku: jego id trafia do szablonu jako {klik} (subID sieci/sklepu).
+  let klik: string | null = null;
   if (liczyc) {
-    await db().klikniecieOferty.create({ data: { ofertaId: o.id, zrodloId: o.zrodloId, produktId: o.produktId, miejsce, cenaBrutto: o.cenaBrutto, demo: o.demo } }).catch(() => {});
+    klik = await db().klikniecieOferty.create({ data: { ofertaId: o.id, zrodloId: o.zrodloId, produktId: o.produktId, miejsce, cenaBrutto: o.cenaBrutto, demo: o.demo }, select: { id: true } })
+      .then((k) => k.id).catch(() => null);
   }
-  return demo ? { rodzaj: "demo", sklep: o.zrodlo.sklep, slug: o.produkt.slug } : { rodzaj: "sklep", url: url! };
+  if (demo) return { rodzaj: "demo", sklep: o.zrodlo.sklep, slug: o.produkt.slug };
+  return { rodzaj: "sklep", url: linkPartnerski(o.url, o.zrodlo.szablonLinku, klik)! };
+}
+
+// ───────── historia ceny ─────────
+
+/** Zapis najniższej aktualnej ceny dnia (wszystkie aktywne źródła) dla podanych produktów. Produkty bez ofert – bez zapisu. */
+export async function zapiszHistorieCen(produktIds: string[], teraz: Date = new Date()): Promise<number> {
+  if (!produktIds.length) return 0;
+  const rekordy = await db().ofertaSklepu.findMany({
+    where: { aktywna: true, produktId: { in: produktIds }, zrodlo: { aktywne: true } },
+    include: { zrodlo: { select: { sklep: true, waznoscGodzin: true } } },
+  });
+  let n = 0;
+  for (const id of produktIds) {
+    const pkt = punktDnia(rekordy.filter((r) => r.produktId === id).map((r) => ({
+      id: r.id, sklep: r.zrodlo.sklep, cenaBrutto: r.cenaBrutto.toNumber(), kosztDostawy: null, dostawaOpis: null,
+      dostepnosc: r.dostepnosc, aktualizacja: r.aktualizacja, waznoscGodzin: r.zrodlo.waznoscGodzin, demo: r.demo,
+    })), teraz);
+    if (!pkt) continue;
+    const dane = { najnizsza: pkt.najnizsza, liczbaSklepow: pkt.liczbaSklepow, demo: pkt.demo, aktualizacja: teraz };
+    await db().cenaOfertDzienna.upsert({ where: { produktId_dzien: { produktId: id, dzien: pkt.dzien } }, create: { produktId: id, dzien: pkt.dzien, ...dane }, update: dane });
+    n++;
+  }
+  return n;
+}
+
+/** Historia najniższej ceny w sklepach (okno w dniach). Zapisy demo tylko przy DEMO_MODE=true. Bez bazy – null. */
+export async function historiaCeny(slug: string, dni = 90, teraz: Date = new Date()): Promise<PodsumowanieHistorii | null> {
+  if (!bazaDostepna()) return null;
+  const p = await db().produkt.findUnique({ where: { slug }, select: { id: true } });
+  if (!p) return null;
+  const wiersze = await db().cenaOfertDzienna.findMany({
+    where: { produktId: p.id, dzien: { gte: new Date(teraz.getTime() - (dni + 1) * 86400_000) }, ...(trybDemo() ? {} : { demo: false }) },
+    orderBy: { dzien: "asc" },
+  });
+  return podsumujHistorie(wiersze.map((w) => ({ dzien: w.dzien, najnizsza: w.najnizsza.toNumber(), liczbaSklepow: w.liczbaSklepow, demo: w.demo })), dni, teraz);
 }
 
 // ───────── import feedu ─────────
@@ -147,6 +187,7 @@ export async function zapiszFeed(zrodloId: string, feed: WynikFeedu, plikNazwa: 
     await tx.logAudytu.create({ data: { akcja: "oferty.import", obiekt: "ZrodloOfert", obiektId: zrodloId, zmiany: { kto: autor, plik: plikNazwa, dopasowane: dopasowane.length, doKolejki: doKolejki.length, wylaczone: doWylaczenia.length } } });
     return r;
   }, { timeout: 120_000 });
+  await zapiszHistorieCen([...new Set(dopasowane.map((d) => d.produktId))], teraz).catch(() => {});
   return { ok: true, id: imp.id, wierszy: imp.wierszy, dopasowane: imp.dopasowane, doKolejki: imp.doKolejki, wylaczone: imp.wylaczone, bledy: imp.bledy };
 }
 

@@ -1,3 +1,5 @@
+import { DOMYSLNA_WAZNOSC_GODZIN } from "@/lib/gdzieKupic/oferty";
+
 export const etykietaRodzaju: Record<string, string> = { FEED_XML: "feed XML", FEED_CSV: "feed CSV", CENEO_API: "Ceneo API (atrapa)", RECZNE: "ręczne" };
 
 /** Pola formularza źródła ofert (dodanie i edycja). */
@@ -14,9 +16,9 @@ export function PolaZrodla({ z }: { z?: { sklep: string; rodzaj: string; adresFe
         </select></div>
       <div className="md:col-span-2"><label className="etykieta" htmlFor="z-adres">Adres feedu (https, opcjonalnie – do automatycznego pobierania)</label><input id="z-adres" name="adresFeedu" className="pole" defaultValue={z?.adresFeedu ?? ""} placeholder="https://sklep.pl/feed/ceneo.xml" /></div>
       <div className="md:col-span-2"><label className="etykieta" htmlFor="z-szablon">Szablon linku partnerskiego (opcjonalnie)</label><input id="z-szablon" name="szablonLinku" className="pole" defaultValue={z?.szablonLinku ?? ""} placeholder="https://siec-partnerska.pl/klik?id=…&url={url}" />
-        <p className="mt-1 text-xs text-pomocniczy">{"{url}"} = adres oferty zakodowany, {"{url_surowy}"} = bez kodowania. Puste = adres z feedu bez zmian (gdy sklep daje już linki z Twoim identyfikatorem).</p></div>
+        <p className="mt-1 text-xs text-pomocniczy">{"{url}"} = adres oferty zakodowany, {"{url_surowy}"} = bez kodowania, {"{klik}"} = identyfikator kliknięcia (subID – do parowania konwersji z raportu sklepu/sieci). Puste = adres z feedu bez zmian (gdy sklep daje już linki z Twoim identyfikatorem).</p></div>
       <div><label className="etykieta" htmlFor="z-program">Program / sieć partnerska</label><input id="z-program" name="program" className="pole" defaultValue={z?.program ?? ""} placeholder="np. umowa bezpośrednia" /></div>
-      <div><label className="etykieta" htmlFor="z-waznosc">Oferta znika po (godzinach bez aktualizacji)</label><input id="z-waznosc" name="waznoscGodzin" type="number" min={1} className="pole" defaultValue={z?.waznoscGodzin ?? 72} required /></div>
+      <div><label className="etykieta" htmlFor="z-waznosc">Oferta znika po (godzinach bez aktualizacji; domyślnie {DOMYSLNA_WAZNOSC_GODZIN} h – do decyzji właściciela)</label><input id="z-waznosc" name="waznoscGodzin" type="number" min={1} className="pole" defaultValue={z?.waznoscGodzin ?? DOMYSLNA_WAZNOSC_GODZIN} required /></div>
       <div className="md:col-span-2"><label className="etykieta" htmlFor="z-notatka">Notatka (warunki umowy, kontakt)</label><textarea id="z-notatka" name="notatka" className="pole" rows={2} defaultValue={z?.notatka ?? ""} maxLength={500} /></div>
     </div>
   );

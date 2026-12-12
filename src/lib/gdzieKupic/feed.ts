@@ -221,11 +221,14 @@ export function czytajFeed(bajty: Uint8Array): WynikFeedu {
 
 /**
  * Link partnerski: szablon z „{url}” (adres oferty zakodowany) albo „{url_surowy}”; pusty szablon = adres z feedu.
- * Wynik musi być adresem https/http – inaczej null (oferta nie zostanie pokazana).
+ * „{klik}” = identyfikator zapisanego kliknięcia (KlikniecieOferty.id) przekazywany sieci/sklepowi jako subID –
+ * pozwala sparować raport konwersji sklepu z kliknięciem, miejscem i modelem. Bez zapisanego kliknięcia (robot, limit)
+ * „{klik}” zostaje pusty. Wynik musi być adresem https/http – inaczej null (oferta nie zostanie pokazana).
  */
-export function linkPartnerski(urlOferty: string, szablon: string | null | undefined): string | null {
+export function linkPartnerski(urlOferty: string, szablon: string | null | undefined, klik: string | null = null): string | null {
   if (!szablon?.trim()) return bezpiecznyUrlOferty(urlOferty);
   const s = szablon.trim();
   if (!s.includes("{url}") && !s.includes("{url_surowy}")) return null;
-  return bezpiecznyUrlOferty(s.replaceAll("{url}", encodeURIComponent(urlOferty)).replaceAll("{url_surowy}", urlOferty));
+  const idKliku = klik && /^[a-z0-9]{1,40}$/i.test(klik) ? klik : "";
+  return bezpiecznyUrlOferty(s.replaceAll("{klik}", encodeURIComponent(idKliku)).replaceAll("{url}", encodeURIComponent(urlOferty)).replaceAll("{url_surowy}", urlOferty));
 }

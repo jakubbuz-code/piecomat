@@ -61,8 +61,8 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
 
           <section className="karta p-5 md:p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2.5 text-xl"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-biel text-zar"><Ikona nazwa="dom" /></span>Twój dom</h2>
-              <Link className="inline-flex min-h-12 items-center gap-1.5 rounded-przycisk border border-ramka px-4 text-sm font-semibold text-zar hover:border-zar" href={`/dobor?${zParametrami(sp, {})}`}>zmień</Link>
+              <h2 className="flex items-center gap-2.5 text-xl"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-biel text-granat"><Ikona nazwa="dom" /></span>Twój dom</h2>
+              <Link className="inline-flex min-h-12 items-center gap-1.5 rounded-przycisk border border-ramka px-4 text-sm font-semibold text-granat hover:border-granat" href={`/dobor?${zParametrami(sp, {})}`}>zmień</Link>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
               {[
@@ -78,7 +78,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
             </dl>
             {wynik.zalozenia.length > 0 && (
               <details className="mt-4 text-sm">
-                <summary className="cursor-pointer font-semibold text-zar">Co założyliśmy ({wynik.zalozenia.length})</summary>
+                <summary className="cursor-pointer font-semibold text-granat underline underline-offset-[3px]">Co założyliśmy ({wynik.zalozenia.length})</summary>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-pomocniczy">{wynik.zalozenia.map((z) => <li key={z}>{z}</li>)}</ul>
               </details>
             )}

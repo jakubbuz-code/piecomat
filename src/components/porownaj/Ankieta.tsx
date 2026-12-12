@@ -76,7 +76,7 @@ export function Ankieta() {
       >
         {pytania.map((p, i) => (
           <fieldset key={p.klucz} className="karta p-5">
-            <legend className="px-1 font-naglowek text-lg font-extrabold"><span className="text-zar">{i + 1}.</span> {p.tekst}</legend>
+            <legend className="px-1 font-naglowek text-lg font-extrabold"><span className="liczba text-pomocniczy">{i + 1}.</span> {p.tekst}</legend>
             <div className="mt-3 flex flex-wrap gap-2">
               {p.opcje.map(([wartosc, etykieta]) => {
                 const wybrane = odp[p.klucz] === wartosc;
@@ -109,7 +109,7 @@ export function Ankieta() {
               return (
                 <article key={w.slug} className="karta p-5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-biel text-plomien"><Ikona nazwa={k.ikona} /></span>
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-biel text-granat"><Ikona nazwa={k.ikona} /></span>
                     <h3 className="text-lg">{i + 1}. {k.nazwa}</h3>
                     {i === 0 && <Odznaka rodzaj="ok">najlepiej pasuje</Odznaka>}
                   </div>

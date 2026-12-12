@@ -33,9 +33,9 @@ export default async function Dziekujemy({ searchParams }: { searchParams: Promi
         <section className="karta p-6">
           <h2 className="text-lg">Co dalej</h2>
           <ol className="mt-3 space-y-3 text-sm">
-            <li className="flex gap-3"><Ikona nazwa="telefon" className="mt-0.5 h-5 w-5 shrink-0 text-zar" /><span>W godzinach pracy call center ({g.od}–{g.do}, {g.dni}) zadzwonimy możliwie od razu. Poza godzinami dostaniesz SMS, że oddzwonimy.</span></li>
-            <li className="flex gap-3"><Ikona nazwa="narzedzia" className="mt-0.5 h-5 w-5 shrink-0 text-zar" /><span>Instalator z Twojego regionu sprawdzi konfigurację i przygotuje wiążącą ofertę. Nic nie jest sprzedawane bez tej weryfikacji.</span></li>
-            <li className="flex gap-3"><Ikona nazwa="zdjecie" className="mt-0.5 h-5 w-5 shrink-0 text-zar" /><span>Zdjęcia kotłowni, komina i starego kotła przyspieszą weryfikację.</span></li>
+            <li className="flex gap-3"><Ikona nazwa="telefon" className="mt-0.5 h-5 w-5 shrink-0 text-granat" /><span>W godzinach pracy call center ({g.od}–{g.do}, {g.dni}) zadzwonimy możliwie od razu. Poza godzinami dostaniesz SMS, że oddzwonimy.</span></li>
+            <li className="flex gap-3"><Ikona nazwa="narzedzia" className="mt-0.5 h-5 w-5 shrink-0 text-granat" /><span>Instalator z Twojego regionu sprawdzi konfigurację i przygotuje wiążącą ofertę. Nic nie jest sprzedawane bez tej weryfikacji.</span></li>
+            <li className="flex gap-3"><Ikona nazwa="zdjecie" className="mt-0.5 h-5 w-5 shrink-0 text-granat" /><span>Zdjęcia kotłowni, komina i starego kotła przyspieszą weryfikację.</span></li>
           </ol>
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             <Link href={t ? `/zdjecia?t=${t}` : `/zdjecia${numer ? `?numer=${numer}` : ""}`} className="przycisk">Dosyłam zdjęcia</Link>

@@ -107,7 +107,7 @@ export function FormularzRejestracji() {
             <div><label htmlFor={`cert-n-${id}`} className="etykieta">Nazwa uprawnienia</label><input id={`cert-n-${id}`} name="certNazwa" className="pole" /></div>
             <div><label htmlFor={`cert-d-${id}`} className="etykieta">Ważne do</label><input id={`cert-d-${id}`} name="certData" type="date" className="pole" /></div>
             <div className="sm:col-span-2"><label htmlFor={`cert-p-${id}`} className="etykieta">Plik (PDF, JPG lub PNG, do 4 MB)</label><input id={`cert-p-${id}`} name="certPlik" type="file" accept="application/pdf,image/jpeg,image/png" className="pole py-2.5" /></div>
-            {certy.length > 1 && <button type="button" className="text-left text-sm font-semibold text-zar underline-offset-4 hover:underline sm:col-span-2" onClick={() => setCerty((s) => s.filter((x) => x !== id))}>Usuń pozycję {i + 1}</button>}
+            {certy.length > 1 && <button type="button" className="text-left text-sm font-semibold text-granat underline underline-offset-4 sm:col-span-2" onClick={() => setCerty((s) => s.filter((x) => x !== id))}>Usuń pozycję {i + 1}</button>}
           </div>
         ))}
         <button type="button" className="przycisk-drugi" onClick={() => { setCerty((s) => [...s, nastepny]); setNastepny((n) => n + 1); }}>Dodaj kolejne uprawnienie</button>

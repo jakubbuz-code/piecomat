@@ -98,7 +98,7 @@ export default async function StronaGlowna() {
           </div>
           <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-biel/75">
             {zaufanie.map((z) => (
-              <li key={z.t} className="flex items-center gap-2"><Ikona nazwa={z.ikona} className="h-4 w-4 text-plomien" /> {z.t}</li>
+              <li key={z.t} className="flex items-center gap-2"><Ikona nazwa={z.ikona} className="h-4 w-4 text-biel/70" /> {z.t}</li>
             ))}
           </ul>
         </div>
@@ -117,10 +117,10 @@ export default async function StronaGlowna() {
                 key={k.href}
                 href={k.href}
                 className={`group relative flex min-h-36 flex-col justify-between gap-4 rounded-[22px] border p-4 transition duration-200 hover:-translate-y-1 hover:shadow-[0_18px_40px_-24px_rgba(23,32,51,0.45)] md:min-h-44 md:p-6 ${
-                  k.wyroznienie ? "border-zar bg-zar text-white hover:bg-zar-ciemny" : "border-ramka bg-white hover:border-zar"
+                  k.wyroznienie ? "border-granat bg-granat text-white hover:bg-granat/90" : "border-ramka bg-white hover:border-granat"
                 }`}
               >
-                <span className={`flex h-12 w-12 items-center justify-center rounded-2xl md:h-14 md:w-14 ${k.wyroznienie ? "bg-white/15 text-white" : "bg-granat text-plomien"}`}>
+                <span className={`flex h-12 w-12 items-center justify-center rounded-2xl md:h-14 md:w-14 ${k.wyroznienie ? "bg-white/15 text-white" : "bg-biel text-granat"}`}>
                   <Ikona nazwa={k.ikona} className="h-6 w-6 md:h-7 md:w-7" />
                 </span>
                 <span>
@@ -141,7 +141,7 @@ export default async function StronaGlowna() {
           <ol className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
             {kroki.map((k) => (
               <li key={k.n} className="relative border-t-4 border-granat pt-6">
-                <span className="absolute -top-1 left-0 h-1 w-16 bg-plomien" aria-hidden="true" />
+                <span className="absolute -top-1 left-0 h-1 w-16 bg-granat" aria-hidden="true" />
                 <span className="font-naglowek text-5xl leading-none font-extrabold tracking-[-0.05em] text-granat md:text-6xl">{k.n}</span>
                 <p className="mt-4 font-naglowek text-2xl font-extrabold tracking-[-0.02em]">{k.t}</p>
                 <p className="mt-2 text-lg leading-relaxed text-pomocniczy">{k.o}</p>
@@ -172,13 +172,13 @@ export default async function StronaGlowna() {
       {/* Pas dotacji */}
       <section className="pb-14 md:pb-20">
         <Kontener>
-          <div className="grid gap-8 rounded-[24px] bg-dotacja p-7 text-white md:grid-cols-[auto_1fr_auto] md:items-center md:gap-10 md:p-12">
-            <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15"><Ikona nazwa="dotacja" className="h-8 w-8" /></span>
+          <div className="grid gap-8 rounded-karta border border-ramka border-l-[6px] border-l-dotacja bg-white p-7 text-granat md:grid-cols-[auto_1fr_auto] md:items-center md:gap-10 md:p-12">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full border-[1.5px] border-dotacja/40 text-dotacja"><Ikona nazwa="dotacja" className="h-8 w-8" /></span>
             <div>
-              <p className="font-naglowek text-[clamp(1.75rem,1.1rem+2vw,2.5rem)] leading-tight font-extrabold tracking-[-0.03em] text-white">Sprawdź, ile dotacji możesz dostać</p>
-              <p className="mt-3 max-w-xl text-lg text-white/90">Kalkulator według zasad programu Czyste Powietrze wpisanych do serwisu. Wynik to szacunek, decyzję podejmuje fundusz.</p>
+              <p className="font-naglowek text-[clamp(1.75rem,1.1rem+2vw,2.5rem)] leading-tight font-extrabold text-granat">Sprawdź, ile dotacji możesz dostać</p>
+              <p className="mt-3 max-w-xl text-lg text-pomocniczy">Kalkulator według zasad programu Czyste Powietrze wpisanych do serwisu. Wynik to szacunek, decyzję podejmuje fundusz.</p>
             </div>
-            <Link href="/dotacje" className="inline-flex min-h-14 items-center justify-center gap-2 rounded-przycisk bg-white px-7 text-lg font-semibold text-dotacja hover:bg-biel">Policz dotację <Ikona nazwa="strzalka" /></Link>
+            <Link href="/dotacje" className="inline-flex min-h-14 items-center justify-center gap-2 rounded-przycisk border-[1.5px] border-dotacja bg-white px-7 text-lg font-semibold text-dotacja hover:bg-dotacja/5">Policz dotację <Ikona nazwa="strzalka" /></Link>
           </div>
         </Kontener>
       </section>
@@ -195,8 +195,8 @@ export default async function StronaGlowna() {
                   const o = oferty[p.slug];
                   return (
                     <li key={p.slug}>
-                      <Link href={`/produkty/${p.slug}`} className="flex items-center gap-4 py-4 hover:text-zar">
-                        <span className="w-8 font-naglowek text-2xl font-extrabold text-zar">{i + 1}</span>
+                      <Link href={`/produkty/${p.slug}`} className="flex items-center gap-4 py-4 hover:underline underline-offset-[3px]">
+                        <span className="w-8 font-naglowek text-2xl font-extrabold text-pomocniczy liczba">{i + 1}</span>
                         <span className="mr-auto">
                           <span className="block font-semibold leading-tight">{p.producent} {p.model}{(p.demo || o?.demo) && <> <Demo /></>}</span>
                           <span className="text-sm text-pomocniczy">{katalog.kategoria(p.kategoria)?.nazwa ?? p.kategoria}{o ? ` · ${o.liczba} ${o.liczba === 1 ? "oferta" : "ofert"}` : ""}</span>
@@ -210,7 +210,7 @@ export default async function StronaGlowna() {
             ) : <p className="mt-6 text-pomocniczy">Brak danych do rankingu – do weryfikacji.</p>}
           </div>
           <div className="rounded-[24px] bg-biel p-6 md:p-8">
-            <Ikona nazwa="narzedzia" className="h-8 w-8 text-zar" />
+            <Ikona nazwa="narzedzia" className="h-8 w-8 text-granat" />
             <h2 className="mt-3 text-2xl md:text-3xl">Instalator z Twojego powiatu</h2>
             <p className="mt-2 text-pomocniczy">Podaj kod pocztowy. Po doborze zapytanie trafi do instalatora, który działa w Twojej okolicy.</p>
             <form action="/dobor" method="get" className="mt-5 flex flex-col gap-3 sm:flex-row">
@@ -232,8 +232,8 @@ export default async function StronaGlowna() {
             </div>
             <div className="mt-8 grid gap-4 md:grid-cols-3">
               {listaPoradnikow.map((p) => (
-                <Link key={p.slug} href={`/poradniki/${p.slug}`} className="karta flex flex-col gap-2 p-6 transition hover:border-zar">
-                  <Ikona nazwa="dokument" className="h-6 w-6 text-zar" />
+                <Link key={p.slug} href={`/poradniki/${p.slug}`} className="karta flex flex-col gap-2 p-6 transition hover:border-granat">
+                  <Ikona nazwa="dokument" className="h-6 w-6 text-granat" />
                   <span className="font-naglowek text-xl leading-tight font-extrabold">{p.tytul}</span>
                   <span className="text-pomocniczy">{p.opis}</span>
                 </Link>
@@ -255,7 +255,7 @@ export default async function StronaGlowna() {
               <details key={f.p} className="group py-1">
                 <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-semibold">
                   {f.p}
-                  <span className="text-2xl leading-none text-zar transition group-open:rotate-45" aria-hidden="true">+</span>
+                  <span className="text-2xl leading-none text-granat transition group-open:rotate-45" aria-hidden="true">+</span>
                 </summary>
                 <p className="pb-4 leading-relaxed text-pomocniczy">{f.o}</p>
               </details>
@@ -278,7 +278,7 @@ export default async function StronaGlowna() {
           <ul className="space-y-3">
             {zysk.map((t) => (
               <li key={t} className="flex items-start gap-3 rounded-[18px] border border-white/10 bg-white/5 p-4 text-biel">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-plomien text-granat"><Ikona nazwa="check" className="h-4 w-4" /></span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/30 text-biel"><Ikona nazwa="check" className="h-4 w-4" /></span>
                 <span className="pt-1 font-medium">{t}</span>
               </li>
             ))}

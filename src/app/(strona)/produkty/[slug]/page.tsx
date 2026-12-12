@@ -5,25 +5,29 @@ import { pobierzKatalog } from "@/lib/katalog/serwer";
 import { lokalizacja } from "@/lib/regiony/serwer";
 import { etykietaKlasy, zMontazemOd } from "@/lib/zestawy";
 import { stawkiDoWyceny } from "@/lib/cenniki/serwer";
-import { BRAK_DANYCH, DO_WERYFIKACJI, kw, kwota, lata, wartosc } from "@/lib/format";
+import { DO_WERYFIKACJI, kw, kwota, lata, data as dataPL } from "@/lib/format";
 import { Kontener, Uwaga } from "@/components/ui/Sekcja";
 import { Demo, DoWeryfikacji, ListaZum, Odznaka } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
 import { JsonLd } from "@/components/JsonLd";
 import { breadcrumbJsonLd } from "@/lib/seo";
-import { etykietaPoziomu, param, tnTekst, type SP } from "@/components/porownaj/pomocnicze";
+import { param, type SP } from "@/components/porownaj/pomocnicze";
 import { schematyDoDoboru } from "@/lib/silnik/serwer";
-import { ofertyDoKarty } from "@/lib/gdzieKupic/serwer";
-import { podsumuj } from "@/lib/gdzieKupic/oferty";
-import { OdCenySklepow, PasekOfert, SekcjaGdzieKupic } from "@/components/gdzieKupic/GdzieKupic";
+import { historiaCeny, ofertyDoKarty } from "@/lib/gdzieKupic/serwer";
+import { podsumuj, wSklepach } from "@/lib/gdzieKupic/oferty";
+import { PasekOfert, SekcjaGdzieKupic } from "@/components/gdzieKupic/GdzieKupic";
+import { HistoriaCeny } from "@/components/gdzieKupic/HistoriaCeny";
+import { adresPorownania, glosnosc, miaraEfektywnosci, podobneModele, zbudujPorownanie } from "@/lib/porownanie/modele";
+import { produktJsonLd } from "@/lib/porownanie/jsonLd";
+import { PasekPorownania, PrzyciskPorownania } from "@/components/porownaj/Schowek";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const p = (await pobierzKatalog()).produkt(slug);
   if (!p) return { title: "Nie znaleziono produktu" };
   return {
-    title: `${p.producent} ${p.model}`,
-    description: `${p.producent} ${p.model}: parametry urządzenia i wymagania producenta. Dane do weryfikacji, ranking bez wpływu reklam na wynik.`,
+    title: `${p.producent} ${p.model} – parametry, ceny w sklepach`,
+    description: `${p.producent} ${p.model}: parametry z karty producenta, aktualne ceny w sklepach, historia ceny i montaż z instalatorem. Brak danych oznaczamy „do weryfikacji”.`,
     // Dane demo nie są indeksowane.
     ...(p.demo ? { robots: { index: false, follow: false } } : {}),
   };
@@ -42,36 +46,40 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
   const atrybuty = katalog.atrybutyKategorii[p.kategoria] ?? [];
   const bezParametrow = p.mocKw == null && p.cenaBrutto == null;
   const doKodu = kod && lok ? `&kod=${encodeURIComponent(kod)}` : "";
-  const oferty = await ofertyDoKarty(p.slug);
+  const [oferty, historia] = await Promise.all([ofertyDoKarty(p.slug), historiaCeny(p.slug)]);
   const zOfert = podsumuj(oferty);
+  const grupy = zbudujPorownanie({ produkty: [p], atrybuty }).filter((g) => g.klucz !== "ceny");
+  const podobne = podobneModele(p, katalog.produkty, 3);
+  const ef = miaraEfektywnosci(p);
+  const gl = glosnosc(p);
+  const nazwa = `${p.producent} ${p.model}`;
+  const ld = produktJsonLd(p, oferty, k?.nazwa);
+  const linkZapytania = `/zapytanie?produkt=${p.slug}${doKodu}`;
 
-  const parametry: [string, string][] = [
-    ["Moc znamionowa", kw(p.mocKw)],
-    ["Zakres mocy", p.zakresMocy ? `${p.zakresMocy[0]}–${p.zakresMocy[1]} kW` : BRAK_DANYCH],
-    ["Klasa", p.klasa ? etykietaKlasy[p.klasa] : BRAK_DANYCH],
-    ["Gwarancja", p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH],
-    ["Ekoprojekt", tnTekst(p.ekoprojekt)],
-    ["Lista ZUM", tnTekst(p.listaZum)],
-    ["Wymaga zasilania 3-fazowego", tnTekst(p.wymaga3Faz)],
-    ...atrybuty.map((a): [string, string] => [a.etykieta, wartosc(p.atrybuty[a.klucz] ?? null, a.jednostka)]),
+  const kluczowe: [string, string, boolean][] = [
+    ["Moc", p.mocKw != null ? kw(p.mocKw) : DO_WERYFIKACJI, p.mocKw == null],
+    ...(atrybuty.some((a) => a.klucz === "scop55" || a.klucz === "sprawnosc") ? [["Efektywność", ef?.etykieta ?? DO_WERYFIKACJI, !ef] as [string, string, boolean]] : []),
+    ...(atrybuty.some((a) => a.klucz === "glosnosc") ? [["Głośność", gl != null ? `${gl.toLocaleString("pl-PL")} dB(A)` : DO_WERYFIKACJI, gl == null] as [string, string, boolean]] : []),
+    ["Gwarancja", p.gwarancjaLata != null ? lata(p.gwarancjaLata) : DO_WERYFIKACJI, p.gwarancjaLata == null],
   ];
 
   return (
-    <Kontener className={`py-8 md:py-12 ${zOfert ? "pb-28 lg:pb-12" : ""}`}>
+    <Kontener className="py-8 pb-40 md:py-12 lg:pb-28">
       <JsonLd dane={breadcrumbJsonLd([
         { nazwa: "Strona główna", url: "/" },
         { nazwa: "Porównywarka", url: "/porownaj" },
         ...(k ? [{ nazwa: k.nazwa, url: `/porownaj/${k.slug}` }] : []),
-        { nazwa: `${p.producent} ${p.model}` },
+        { nazwa },
       ])} />
+      {ld && <JsonLd dane={ld} />}
       <nav aria-label="Ścieżka" className="mb-4 text-sm text-pomocniczy">
         <Link href="/porownaj" className="link">Porównywarka</Link>
         {k && <> / <Link href={`/porownaj/${k.slug}`} className="link">{k.nazwa}</Link></>}
       </nav>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_380px] [&>*]:min-w-0">
-        <div className="space-y-8">
-          <header>
+      <div className="grid gap-8 lg:grid-cols-[1fr_360px] [&>*]:min-w-0">
+        <div className="space-y-10">
+          <header className="space-y-4">
             <div className="flex flex-wrap gap-2">
               {p.demo && <Demo />}
               {p.status === "do_weryfikacji" && <DoWeryfikacji />}
@@ -79,104 +87,104 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
               {p.listaZum === "tak" && <ListaZum />}
               {p.klasa && <Odznaka>{etykietaKlasy[p.klasa]}</Odznaka>}
             </div>
-            <p className="mt-3 text-sm font-semibold text-pomocniczy">{p.producent}</p>
-            <h1 className="text-3xl md:text-5xl">{p.model}</h1>
-            {k && <p className="mt-2 text-pomocniczy">{k.nazwa}</p>}
-            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-              <div><dt className="inline text-pomocniczy">Moc: </dt><dd className="inline font-semibold">{kw(p.mocKw)}</dd></div>
-              <div><dt className="inline text-pomocniczy">Gwarancja: </dt><dd className="inline font-semibold">{p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH}</dd></div>
-              {p.klasa && <div><dt className="inline text-pomocniczy">Klasa: </dt><dd className="inline font-semibold">{etykietaKlasy[p.klasa]}</dd></div>}
+            <div>
+              <p className="text-sm font-semibold text-pomocniczy">{p.producent}</p>
+              <h1 className="text-3xl md:text-5xl">{p.model}</h1>
+              {k && <p className="mt-1 text-pomocniczy">{k.nazwa}</p>}
+            </div>
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {kluczowe.map(([e, w, brak]) => (
+                <div key={e} className="rounded-xl border border-ramka bg-white px-3 py-2">
+                  <dt className="text-xs text-pomocniczy">{e}</dt>
+                  <dd className={`font-semibold ${brak ? "text-sm font-normal text-pomocniczy italic" : ""}`}>{w}</dd>
+                </div>
+              ))}
             </dl>
-            <OdCenySklepow p={zOfert} slug={p.slug} className="mt-3 text-base" />
+            {/* Miejsce na <PasmoMocy> (komponent grafika): pasmo modulacji mocy względem zapotrzebowania domu. */}
+            <div className="flex flex-wrap items-center gap-3">
+              <PrzyciskPorownania p={{ slug: p.slug, nazwa, kategoria: p.kategoria }} />
+              {podobne[0] && <Link href={adresPorownania([p.slug, podobne[0].slug])} className="link text-sm">Porównaj z {podobne[0].model}</Link>}
+            </div>
           </header>
 
           {p.zdjecie ? (
             // Zdjęcie wolno pokazać wyłącznie przy licencji „zielony” (zatwierdzona grafika w panelu producentów).
             <figure className="karta overflow-hidden bg-white">
               {/* eslint-disable-next-line @next/next/no-img-element -- adres z zewnętrznego źródła producenta, bez optymalizacji */}
-              <img src={p.zdjecie.url} alt={`${p.producent} ${p.model}`} className="h-64 w-full object-contain" loading="lazy" />
+              <img src={p.zdjecie.url} alt={nazwa} className="h-64 w-full object-contain" loading="lazy" />
               {p.zdjecie.wlasciciel && <figcaption className="px-4 py-2 text-xs text-pomocniczy">Zdjęcie: {p.zdjecie.wlasciciel}</figcaption>}
             </figure>
           ) : (
-            <div className="karta flex h-40 flex-col items-center justify-center gap-2 bg-biel text-center text-pomocniczy md:h-48">
-              <Ikona nazwa="zdjecie" className="h-12 w-12" />
+            <div className="flex h-28 items-center justify-center gap-3 rounded-karta border border-dashed border-ramka bg-white/60 text-center text-pomocniczy">
+              <Ikona nazwa="zdjecie" className="h-8 w-8" />
               <p className="text-sm font-semibold">zdjęcie po uzyskaniu zgody producenta</p>
             </div>
           )}
 
-          <SekcjaGdzieKupic oferty={oferty} nazwa={`${p.producent} ${p.model}`} nieaktualna={param(sp, "oferta") === "nieaktualna"} />
+          {/* ŹRÓDŁO 1: afiliacja – „Gdzie kupić” (przyciski obrysowe, oznaczenie „link partnerski”). */}
+          <SekcjaGdzieKupic oferty={oferty} nazwa={nazwa} slug={p.slug} nieaktualna={param(sp, "oferta") === "nieaktualna"} />
 
-          {/* Montaż = osobna usługa (zapytanie do instalatora), wizualnie oddzielona od zakupu w sklepie. */}
-          <section aria-labelledby="h-montaz" className="rounded-2xl border-2 border-dashed border-granat/25 bg-biel p-5 md:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="max-w-md">
-                <h2 id="h-montaz" className="text-lg">Wolisz z montażem?</h2>
-                <p className="mt-1 text-sm text-pomocniczy">Instalator z Twojej okolicy sprawdzi dom, dobierze osprzęt i przygotuje wycenę urządzenia razem z montażem. Bez zobowiązań.</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Link href={`/zapytanie?produkt=${p.slug}${doKodu}`} className="przycisk-drugi">Zamów montaż z wyceną</Link>
-                {k?.poziom !== "B" && <Link href={`/kalkulator?produkt=${p.slug}${doKodu}`} className="link self-center text-sm">albo policz sam</Link>}
-              </div>
-            </div>
+          <section aria-labelledby="h-historia" className="space-y-2">
+            <h2 id="h-historia" className="text-lg">Historia ceny w sklepach</h2>
+            <HistoriaCeny h={historia} cenaTeraz={zOfert ? { od: zOfert.od, aktualizacja: zOfert.aktualizacja } : null} />
           </section>
 
-          {p.opis ? <p className="text-lg">{p.opis}</p> : <p className="text-pomocniczy">Opis: {BRAK_DANYCH}.</p>}
+          {/* ŹRÓDŁO 2: lead – montaż z instalatorem. Wyraźnie osobny blok, pomarańczowe CTA do /zapytanie z modelem w adresie. */}
+          <section id="montaz" aria-labelledby="h-montaz" className="scroll-mt-24 rounded-karta border-2 border-plomien/40 bg-plomien/5 p-5 md:p-6">
+            <p className="text-xs font-semibold tracking-wide text-zar uppercase">Montaż z instalatorem</p>
+            <h2 id="h-montaz" className="mt-1 text-xl">{nazwa} z montażem</h2>
+            <ul className="mt-3 space-y-1.5 text-sm">
+              <li className="flex gap-2"><Ikona nazwa="check" className="mt-0.5 h-4 w-4 shrink-0 text-dotacja" />Instalator z Twojego powiatu sprawdzi dom i dobierze osprzęt.</li>
+              <li className="flex gap-2"><Ikona nazwa="check" className="mt-0.5 h-4 w-4 shrink-0 text-dotacja" />Zapytanie trafia do jednej firmy – nie do kilku naraz.</li>
+              <li className="flex gap-2"><Ikona nazwa="check" className="mt-0.5 h-4 w-4 shrink-0 text-dotacja" />Wycena bez zobowiązań, z informacją o dotacji.</li>
+            </ul>
+            {lok && <p className="mt-3 text-sm">Orientacyjnie z montażem od <strong>{montaz != null ? `${kwota(montaz)}*` : "– wycena po kontakcie"}</strong> <span className="text-pomocniczy">({lok.gmina}, pow. {lok.powiat})</span></p>}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Link href={linkZapytania} className="przycisk">Zapytaj o montaż tego modelu<Ikona nazwa="strzalka" /></Link>
+              {k?.poziom === "B"
+                ? <Link href={`/zapytanie?kat=${p.kategoria}`} className="link text-sm">ankieta i wycena po kontakcie</Link>
+                : <Link href={`/kalkulator?produkt=${p.slug}${doKodu}`} className="link text-sm">albo policz zestaw sam</Link>}
+            </div>
+            <p className="mt-3 text-xs text-pomocniczy">Instalator płaci nam za przekazane zapytanie – to nie wpływa na listę modeli ani ceny sklepów. <Link href="/jak-zarabiamy" className="underline underline-offset-2">Jak zarabiamy</Link></p>
+          </section>
 
+          {p.opis ? <p className="text-lg">{p.opis}</p> : null}
           {bezParametrow && <Uwaga rodzaj="ostrzezenie">Dla tego urządzenia mamy na razie tylko nazwę. Parametry, cena i wymagania są do weryfikacji, a wycena po kontakcie.</Uwaga>}
 
           <section aria-labelledby="h-param">
             <h2 id="h-param" className="mb-3 text-xl">Parametry</h2>
-            <dl className="karta divide-y divide-ramka">
-              {parametry.map(([e, w]) => (
-                <div key={e} className="grid grid-cols-2 gap-3 p-3 text-sm sm:grid-cols-[1fr_1fr]">
-                  <dt className="text-pomocniczy">{e}</dt>
-                  <dd className={`font-semibold ${w === BRAK_DANYCH || w === DO_WERYFIKACJI ? "text-pomocniczy" : ""}`}>{w}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          <section aria-labelledby="h-komin">
-            <h2 id="h-komin" className="mb-3 text-xl">Wymagania kominowe i montażowe producenta</h2>
-            <div className="karta relative overflow-x-auto">
-              <table className="w-full min-w-[480px] border-collapse text-left text-sm">
-                <thead><tr className="border-b border-ramka text-pomocniczy"><th scope="col" className="p-3">Wymaganie</th><th scope="col" className="p-3">Wartość</th><th scope="col" className="p-3">Poziom</th></tr></thead>
-                <tbody>
-                  {p.wymogiKominowe.map((w) => (
-                    <tr key={w.klucz} className="border-b border-ramka last:border-0">
-                      <th scope="row" className="p-3 font-semibold">{w.etykieta}</th>
-                      <td className="p-3">{w.poziom === "nie_dotyczy" ? "nie dotyczy" : w.wartosc ?? <span className="text-pomocniczy">{BRAK_DANYCH}</span>}</td>
-                      <td className="p-3"><Odznaka rodzaj={w.poziom === "musi" ? "zum" : w.poziom === "do_weryfikacji" ? "weryfikacja" : "neutralna"}>{etykietaPoziomu[w.poziom]}</Odznaka></td>
-                    </tr>
-                  ))}
-                </tbody>
+            <div className="karta overflow-hidden">
+              <table className="w-full border-collapse text-left text-sm">
+                <caption className="sr-only">Parametry {nazwa}</caption>
+                {grupy.map((g) => (
+                  <tbody key={g.klucz}>
+                    <tr className="bg-biel"><th colSpan={2} scope="colgroup" className="px-3 py-2 text-xs font-bold tracking-wide text-pomocniczy uppercase">{g.tytul}</th></tr>
+                    {g.wiersze.map((w) => (
+                      <tr key={w.klucz} className="border-b border-ramka last:border-0">
+                        <th scope="row" className="w-1/2 p-3 font-normal text-pomocniczy">{w.etykieta}</th>
+                        <td className={`p-3 font-semibold ${w.komorki[0].brak ? "font-normal text-pomocniczy italic" : ""}`}>{w.komorki[0].tekst}</td>
+                      </tr>
+                    ))}
+                    {g.uwaga && <tr><td colSpan={2} className="px-3 pb-3 text-xs text-pomocniczy">{g.uwaga}</td></tr>}
+                  </tbody>
+                ))}
               </table>
             </div>
-            <p className="mt-2 text-xs text-pomocniczy">Wymagania „wymagane” trafiają do zestawu automatycznie, „zalecane” pokazujemy osobno. Źródło: dokumenty producenta (po weryfikacji).</p>
+            <p className="mt-2 text-xs text-pomocniczy">Źródło: karta techniczna i DTR producenta (po weryfikacji przez nadzór techniczny). „Do weryfikacji” = brak wartości w dokumentach – niczego nie zgadujemy.</p>
           </section>
 
-          <section className="grid gap-4 sm:grid-cols-2" aria-label="Zalety i wady">
-            <div className="karta p-5">
-              <h2 className="text-lg">Zalety</h2>
-              {p.zalety.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{p.zalety.map((z) => <li key={z}>{z}</li>)}</ul> : <p className="mt-2 text-sm text-pomocniczy">{BRAK_DANYCH}</p>}
-            </div>
-            <div className="karta p-5">
-              <h2 className="text-lg">Wady</h2>
-              {p.wady.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{p.wady.map((z) => <li key={z}>{z}</li>)}</ul> : <p className="mt-2 text-sm text-pomocniczy">{BRAK_DANYCH}</p>}
-            </div>
-          </section>
-
-          <section className="karta p-5" aria-labelledby="h-ocena">
-            <h2 id="h-ocena" className="text-lg">Ocena</h2>
-            <p className="mt-1 font-naglowek text-3xl font-extrabold">{p.ocena != null ? `${p.ocena.toLocaleString("pl-PL")} / 5` : BRAK_DANYCH} {p.ocena != null && p.demo && <Demo />}</p>
-            <p className="mt-2 text-sm text-pomocniczy">Kryteria oceny: sprawność, gwarancja, serwis w Polsce i cena. Ranking nie zależy od reklam ani płatnych wyróżnień.</p>
-            <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
-              <li>Sprawność: {p.atrybuty.sprawnosc != null ? `${p.atrybuty.sprawnosc}%` : p.atrybuty.scop55 != null ? `SCOP 55°C: ${p.atrybuty.scop55}` : BRAK_DANYCH}</li>
-              <li>Gwarancja: {p.gwarancjaLata != null ? lata(p.gwarancjaLata) : BRAK_DANYCH}</li>
-              <li>Serwis w Polsce: {DO_WERYFIKACJI}</li>
-              <li>Cena: {kwota(p.cenaBrutto)}</li>
-            </ul>
-          </section>
+          {(p.zalety.length > 0 || p.wady.length > 0) && (
+            <section className="grid gap-4 sm:grid-cols-2" aria-label="Zalety i wady">
+              <div className="karta p-5">
+                <h2 className="text-lg">Zalety</h2>
+                {p.zalety.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{p.zalety.map((z) => <li key={z}>{z}</li>)}</ul> : <p className="mt-2 text-sm text-pomocniczy">{DO_WERYFIKACJI}</p>}
+              </div>
+              <div className="karta p-5">
+                <h2 className="text-lg">Wady</h2>
+                {p.wady.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{p.wady.map((z) => <li key={z}>{z}</li>)}</ul> : <p className="mt-2 text-sm text-pomocniczy">{DO_WERYFIKACJI}</p>}
+              </div>
+            </section>
+          )}
 
           <section aria-labelledby="h-dok">
             <h2 id="h-dok" className="mb-3 text-xl">Dokumenty producenta</h2>
@@ -189,59 +197,67 @@ export default async function KartaProduktu({ params, searchParams }: { params: 
                   </li>
                 ))}
               </ul>
-            ) : <p className="karta p-4 text-sm text-pomocniczy">Dokumenty: {BRAK_DANYCH}. Dodamy je po weryfikacji przez nadzór techniczny.</p>}
+            ) : <p className="karta p-4 text-sm text-pomocniczy">Dokumenty: {DO_WERYFIKACJI}. Dodamy je po weryfikacji przez nadzór techniczny.</p>}
+            <p className="mt-2 text-xs text-pomocniczy">{p.status === "zweryfikowane" ? "Dane zweryfikowane przez nadzór techniczny." : "Dane czekają na weryfikację przez nadzór techniczny – traktuj je jako orientacyjne."}{p.zrodloCeny && <> Źródło ceny orientacyjnej: {p.zrodloCeny}{p.demo ? " (dane pokazowe)" : ""}.</>}</p>
           </section>
 
-          <section className="karta p-5" aria-labelledby="h-status">
-            <h2 id="h-status" className="text-lg">Status weryfikacji</h2>
-            <p className="mt-2 text-sm">{p.status === "zweryfikowane" ? "Dane zweryfikowane przez nadzór techniczny." : "Dane czekają na weryfikację przez nadzór techniczny. Do tego czasu traktuj je jako orientacyjne."}</p>
-            {p.zrodloCeny && <p className="mt-1 text-xs text-pomocniczy">Źródło ceny: {p.zrodloCeny}{p.demo ? " (dane pokazowe)" : ""}</p>}
-          </section>
+          {podobne.length > 0 && (
+            <section aria-labelledby="h-podobne">
+              <h2 id="h-podobne" className="mb-3 text-xl">Porównaj z…</h2>
+              <ul className="grid gap-3 sm:grid-cols-3">
+                {podobne.map((x) => (
+                  <li key={x.slug} className="karta flex flex-col gap-2 p-4">
+                    <div className="flex flex-wrap gap-1.5">{x.demo && <Demo />}{x.status === "do_weryfikacji" && <DoWeryfikacji />}</div>
+                    <p className="text-xs text-pomocniczy">{x.producent}</p>
+                    <Link href={`/produkty/${x.slug}`} className="font-naglowek font-extrabold hover:underline">{x.model}</Link>
+                    <p className="text-sm text-pomocniczy">{x.mocKw != null ? kw(x.mocKw) : `moc ${DO_WERYFIKACJI}`}{miaraEfektywnosci(x) ? ` · ${miaraEfektywnosci(x)!.etykieta}` : ""}</p>
+                    <Link href={adresPorownania([p.slug, x.slug])} className="przycisk-drugi mt-auto min-h-11 text-sm">Porównaj obok siebie</Link>
+                  </li>
+                ))}
+              </ul>
+              {k && <Link href={`/porownaj/${k.slug}`} className="link mt-3 inline-block text-sm">Wszystkie: {k.nazwa}</Link>}
+            </section>
+          )}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          <div className="karta p-6">
-            {zOfert && (
-              <div className="mb-4 border-b border-ramka pb-4">
-                <p className="text-sm text-pomocniczy">W sklepach</p>
+          <div className="karta p-5">
+            {zOfert ? (
+              <>
+                <p className="text-sm text-pomocniczy">W sklepach partnerskich</p>
                 <p className="font-naglowek text-3xl font-extrabold">od {kwota(zOfert.od)} {zOfert.demo && <Demo />}</p>
-                <a href="#gdzie-kupic" className="link text-sm">porównaj ceny {zOfert.liczba > 1 ? `w ${zOfert.liczba} sklepach` : "w sklepie"}</a>
-              </div>
-            )}
-            <p className="text-sm text-pomocniczy">Cena orientacyjna urządzenia</p>
-            <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? <>od {kwota(p.cenaBrutto)}*</> : kwota(null)} {p.cenaBrutto != null && p.demo && <Demo />}</p>
-            <p className="mt-1 text-xs text-pomocniczy">* Cena brutto urządzenia{p.demo ? " (pokazowa)" : ""}, bez montażu i osprzętu.</p>
-            <div className="mt-4 border-t border-ramka pt-4 text-sm">
-              {lok ? (
-                <p>Z montażem od <strong>{montaz != null ? `${kwota(montaz)}*` : ""}</strong>{montaz == null && <strong>montaż – wycena po kontakcie</strong>}<span className="block text-xs text-pomocniczy">dla regionu: {lok.gmina}, pow. {lok.powiat}</span></p>
-              ) : (
-                <form method="get" className="space-y-2">
-                  <label htmlFor="kod" className="etykieta">Kod pocztowy – cena z montażem</label>
-                  <div className="flex gap-2">
-                    <input id="kod" name="kod" className="pole" inputMode="numeric" pattern="\d{2}-\d{3}" placeholder="np. 32-020" defaultValue={kod} />
-                    <button className="przycisk-drugi" type="submit">Pokaż</button>
-                  </div>
-                  {kod && <p className="text-xs text-red-700">Nieprawidłowy kod pocztowy (format 00-000).</p>}
-                  <p className="text-xs text-pomocniczy">Bez kodu: montaż – wycena po kontakcie.</p>
-                </form>
-              )}
-            </div>
-          </div>
-
-          <div className="karta space-y-3 p-6">
-            <p className="font-semibold">Wolisz z montażem?</p>
-            <Link href={`/zapytanie?produkt=${p.slug}${doKodu}`} className="przycisk w-full">Zamów montaż z wyceną</Link>
-            {k?.poziom === "B" ? (
-              <Link href={`/zapytanie?kat=${p.kategoria}`} className="przycisk-drugi w-full">Ankieta i wycena po kontakcie</Link>
+                <p className="text-xs text-pomocniczy">ceny z {dataPL(zOfert.aktualizacja)} · {wSklepach(zOfert.liczba)}</p>
+                <a href="#gdzie-kupic" className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-przycisk border border-granat/30 bg-white px-4 text-sm font-semibold hover:border-granat">Porównaj ceny sklepów</a>
+              </>
             ) : (
-              <Link href={`/kalkulator?produkt=${p.slug}${doKodu}`} className="przycisk-drugi w-full">Policz dokładnie</Link>
+              <>
+                <p className="text-sm text-pomocniczy">Cena orientacyjna urządzenia</p>
+                <p className="font-naglowek text-3xl font-extrabold">{p.cenaBrutto != null ? kwota(p.cenaBrutto) : <span className="text-lg text-pomocniczy">{DO_WERYFIKACJI}</span>} {p.cenaBrutto != null && p.demo && <Demo />}</p>
+                <p className="text-xs text-pomocniczy">brutto, bez montażu i osprzętu · brak aktualnych ofert sklepów</p>
+              </>
             )}
-            <p className="text-xs text-pomocniczy">Instalator zadzwoni i sprawdzi konfigurację, a w kalkulatorze policzysz zestaw z montażem samodzielnie.</p>
+            {!lok && (
+              <form method="get" className="mt-4 space-y-2 border-t border-ramka pt-4">
+                <label htmlFor="kod" className="etykieta">Kod pocztowy – cena z montażem</label>
+                <div className="flex gap-2">
+                  <input id="kod" name="kod" className="pole" inputMode="numeric" pattern="\d{2}-\d{3}" placeholder="np. 32-020" defaultValue={kod} autoComplete="postal-code" />
+                  <button className="przycisk-drugi" type="submit">Pokaż</button>
+                </div>
+                {kod && <p className="text-xs text-red-700">Nieprawidłowy kod pocztowy (format 00-000).</p>}
+              </form>
+            )}
           </div>
-          {k && <Link href={`/porownaj/${k.slug}`} className="link block text-sm">Porównaj z innymi: {k.nazwa}</Link>}
+          <div className="rounded-karta border-2 border-plomien/40 bg-plomien/5 p-5">
+            <p className="text-xs font-semibold tracking-wide text-zar uppercase">Montaż z instalatorem</p>
+            {lok && montaz != null && <p className="mt-1 text-sm">z montażem od <strong>{kwota(montaz)}*</strong></p>}
+            <Link href={linkZapytania} className="przycisk mt-3 w-full">Zapytaj o montaż</Link>
+            <p className="mt-2 text-xs text-pomocniczy">Jedna firma z Twojego powiatu. Bez zobowiązań.</p>
+          </div>
+          {lok && montaz != null && <p className="text-xs text-pomocniczy">* Orientacyjny zestaw z montażem wg cennika regionu, bez dotacji.</p>}
         </aside>
       </div>
       <PasekOfert p={zOfert} />
+      <PasekPorownania wyzej={!!zOfert} />
     </Kontener>
   );
 }

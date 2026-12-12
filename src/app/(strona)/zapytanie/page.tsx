@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Zapytanie o wycenę", robots: { inde
 
 type SP = Record<string, string | string[] | undefined>;
 const pierwszy = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
-const PRZEKAZYWANE = ["kat", "produkt", "wersja", "metraz", "rok", "ocieplenie", "ogrzewanie", "paliwo", "zuzycie", "osoby", "komin", "mb", "przebicia", "grzejniki", "zrodlo", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "porownanie", "lata", "cena_prad", "cena_pellet", "cena_drewno", "cena_gaz", "cena_wegiel", "cena_olej"];
+const PRZEKAZYWANE = ["typ", "kat", "produkt", "wersja", "metraz", "rok", "ocieplenie", "ogrzewanie", "paliwo", "zuzycie", "osoby", "komin", "mb", "przebicia", "grzejniki", "zrodlo", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "porownanie", "lata", "cena_prad", "cena_pellet", "cena_drewno", "cena_gaz", "cena_wegiel", "cena_olej"];
 
 export default async function Zapytanie({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;

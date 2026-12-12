@@ -134,13 +134,13 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
               <p className="mt-2 max-w-2xl text-pomocniczy md:text-lg">Te same dane i założenia co w przewodniku – bez zostawiania kontaktu.</p>
             </div>
           </div>
-          <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 md:gap-4">
+          <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4 md:gap-4">
             {narzedzia.map((n) => (
-              <Link key={n.href} href={n.href} className="group flex flex-col gap-3 rounded-[22px] border border-ramka bg-white p-5 transition hover:-translate-y-1 hover:border-zar hover:shadow-[0_18px_40px_-24px_rgba(23,32,51,0.45)] md:p-6">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-granat text-plomien"><Ikona nazwa={n.ikona} className="h-6 w-6" /></span>
-                <span className="font-naglowek text-xl leading-tight font-extrabold">{n.nazwa}</span>
-                <span className="text-pomocniczy">{n.opis}</span>
-                <span className="mt-auto inline-flex items-center gap-1.5 font-semibold text-zar">Otwórz <Ikona nazwa="strzalka" className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
+              <Link key={n.href} href={n.href} className="group flex flex-col gap-2 rounded-[22px] border border-ramka bg-white p-4 transition md:gap-3 md:p-5 hover:-translate-y-1 hover:border-zar hover:shadow-[0_18px_40px_-24px_rgba(23,32,51,0.45)] md:p-6">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-granat text-plomien md:h-12 md:w-12 md:rounded-2xl"><Ikona nazwa={n.ikona} className="h-5 w-5 md:h-6 md:w-6" /></span>
+                <span className="font-naglowek text-lg leading-tight font-extrabold md:text-xl">{n.nazwa}</span>
+                <span className="hidden text-pomocniczy sm:block">{n.opis}</span>
+                <span className="mt-auto hidden items-center gap-1.5 font-semibold text-zar sm:inline-flex">Otwórz <Ikona nazwa="strzalka" className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
               </Link>
             ))}
           </div>

@@ -150,9 +150,14 @@ export function KalkulatorMocy({ wsp, poczatkowy, miejscePoczatkowe }: { wsp: Ws
             </div>
           </div>
         </details>
+        {/* Telefon: wynik na żywo przyklejony do dołu podczas wypełniania */}
+        <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[inherit] border-t border-ramka bg-white/95 px-5 py-3 backdrop-blur lg:hidden" aria-hidden="true">
+          <span><span className="block text-xs text-pomocniczy">Zapotrzebowanie na moc</span><span className="font-naglowek text-xl font-extrabold">{zakres ? `${zakres[0]}–${zakres[1]} kW` : DO_WERYFIKACJI}</span></span>
+          <a href="#km-wynik" tabIndex={-1} className="przycisk min-h-11 px-4 text-sm">Wynik i jak liczymy</a>
+        </div>
       </div>
 
-      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start" aria-live="polite">
+      <aside id="km-wynik" className="scroll-mt-24 space-y-4 lg:sticky lg:top-24 lg:self-start" aria-live="polite">
         <section className="rounded-[24px] bg-granat p-6 text-biel">
           <p className="text-sm font-bold tracking-[0.12em] text-plomien uppercase">Zapotrzebowanie na moc</p>
           <p className="mt-2 font-naglowek text-[clamp(3rem,2rem+4vw,4.5rem)] leading-none font-extrabold tracking-[-0.04em]">{zakres ? <>{zakres[0]}–{zakres[1]}<span className="ml-1.5 text-[0.45em] text-plomien">kW</span></> : <span className="text-3xl">{DO_WERYFIKACJI}</span>}</p>
@@ -181,7 +186,7 @@ export function KalkulatorMocy({ wsp, poczatkowy, miejscePoczatkowe }: { wsp: Ws
               <b className="text-granat">Ocieplenie</b> wybiera miejsce w tym przedziale: {pozycja == null ? DO_WERYFIKACJI : `${liczba.format(pozycja)} (0 = dolna granica, 1 = górna)`} → C.O. {kw(wynik.mocWskaznikowaKw)}. Źródło: {z("dobor.pozycja_ocieplenia")}.
             </li>
             <li>
-              <b className="text-granat">Zużycie opału</b> (jeśli podasz): zużycie × wartość opałowa{p ? ` (${p.kWhNaJednostke == null ? DO_WERYFIKACJI : liczba.format(p.kWhNaJednostke)} kWh/${etykietyPaliw[s.paliwo as Paliwo].jednostka})` : ""} × sprawność starego źródła{p ? ` (${p.sprawnoscStara == null ? DO_WERYFIKACJI : liczba.format(p.sprawnoscStara)})` : ""} ÷ {wsp.rownowazneGodziny == null ? "godziny pracy (do weryfikacji)" : `${wsp.rownowazneGodziny} h pracy w roku`} = {kw(wynik.mocZuzyciaKw)}. Gdy obie metody są policzone, bierzemy średnią. Źródło: {z("dobor.paliwa")}.
+              <b className="text-granat">Zużycie opału</b> (jeśli podasz): zużycie × wartość opałowa{p ? ` (${p.kWhNaJednostke == null ? DO_WERYFIKACJI : liczba.format(p.kWhNaJednostke)} kWh/${etykietyPaliw[s.paliwo as Paliwo].jednostka})` : ""} × sprawność starego źródła{p ? ` (${p.sprawnoscStara == null ? DO_WERYFIKACJI : liczba.format(p.sprawnoscStara)})` : ""} ÷ {wsp.rownowazneGodziny == null ? "godziny pracy (do weryfikacji)" : `${wsp.rownowazneGodziny} h pracy w roku`} = {dane.zuzycie ? kw(wynik.mocZuzyciaKw) : "nie podano – pomijamy"}. Gdy obie metody są policzone, bierzemy średnią. Źródło: {z("dobor.paliwa")}.
             </li>
             <li>
               <b className="text-granat">Ciepła woda:</b> {s.osoby ?? "–"} os. × {wsp.cwu.litryNaOsobe == null ? DO_WERYFIKACJI : `${wsp.cwu.litryNaOsobe} l`} na dobę → zasobnik {wynik.cwu.zasobnikL == null ? DO_WERYFIKACJI : `${wynik.cwu.zasobnikL} l`}, moc {wynik.cwu.mocKw == null ? DO_WERYFIKACJI : `+${kw(wynik.cwu.mocKw)}`}. Źródło: {z("dobor.cwu")}.

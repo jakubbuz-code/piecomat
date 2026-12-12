@@ -86,33 +86,34 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
 
         <section aria-labelledby="t-podsumowanie">
           <h2 id="t-podsumowanie" className="mb-3 flex items-center gap-2 text-2xl">Koszty w skrócie {d.demo && <Demo />}</h2>
-          <div className="karta relative overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+          <p className="mb-2 text-xs text-pomocniczy md:hidden">Przewiń tabelę w bok, aby zobaczyć wszystkie technologie →</p>
+          <div className="karta relative overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[36rem] md:min-w-[720px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="col" className="w-44 p-3 text-pomocniczy">Technologia</th>
+                  <th scope="col" className="sticky left-0 z-20 w-[6.5rem] bg-white p-2 text-xs text-pomocniczy md:w-44 md:p-3 md:text-sm">Technologia</th>
                   {wiersze.map(({ t }) => (
-                    <th key={t.klucz} scope="col" className="p-3">
+                    <th key={t.klucz} scope="col" className="p-2 md:p-3">
                       <span className="mb-1 block h-1.5 w-10 rounded-full" style={{ backgroundColor: t.kolor }} aria-hidden="true" />
-                      <span className="font-naglowek text-base font-extrabold">{t.nazwa}</span>
+                      <span className="font-naglowek text-sm font-extrabold md:text-base">{t.nazwa}</span>
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Zestaw do wyceny</th>
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Zestaw do wyceny</th>
                   {wiersze.map(({ t, zestaw }) => (
-                    <td key={t.klucz} className="p-3">
+                    <td key={t.klucz} className="p-2 md:p-3">
                       {zestaw ? <>{zestaw.produkt.producent} {zestaw.produkt.model}{zestaw.produkt.demo && <> <Demo /></>}<br /><span className="text-xs text-pomocniczy">wersja {etykietaKlasy[zestaw.klasa].toLowerCase()}, {kw(zestaw.produkt.mocKw)}</span></>
                         : <span className="text-pomocniczy">brak urządzenia o tej mocy w bazie</span>}
                     </td>
                   ))}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Przepisy antysmogowe w regionie</th>
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Przepisy antysmogowe w regionie</th>
                   {wiersze.map(({ t, przepisy }) => (
-                    <td key={t.klucz} className="p-3">
+                    <td key={t.klucz} className="p-2 md:p-3">
                       {przepisy.status === "niedozwolone" ? <span className="font-semibold text-amber-900">niedozwolone – nie polecamy<span className="block text-xs font-normal">{przepisy.powod}</span></span>
                         : przepisy.status === "do_weryfikacji" ? <span className="text-amber-900">do weryfikacji<span className="block text-xs">{przepisy.powod}</span></span>
                         : przepisy.status === "dozwolone" ? <span>dozwolone</span>
@@ -121,43 +122,43 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
                   ))}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Koszt z montażem</th>
-                  {wiersze.map(({ t, zakup }) => <td key={t.klucz} className="p-3 font-extrabold">{kwota(zakup)}</td>)}
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Koszt z montażem</th>
+                  {wiersze.map(({ t, zakup }) => <td key={t.klucz} className="p-2 md:p-3 font-extrabold">{kwota(zakup)}</td>)}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Szacunek dotacji</th>
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Szacunek dotacji</th>
                   {wiersze.map(({ t, dotacja, szacunek }) => (
-                    <td key={t.klucz} className="p-3">{dotacja != null ? <span className="font-semibold text-dotacja">{kwota(dotacja)}{szacunek.demo && <> <Demo /></>}</span> : <span className="text-pomocniczy" title={szacunek.powod}>{szacunek.status === "niekwalifikowane" ? szacunek.powod : etykietaDotacji(szacunek)}</span>}</td>
+                    <td key={t.klucz} className="p-2 md:p-3">{dotacja != null ? <span className="font-semibold text-dotacja">{kwota(dotacja)}{szacunek.demo && <> <Demo /></>}</span> : <span className="text-pomocniczy" title={szacunek.powod}>{szacunek.status === "niekwalifikowane" ? szacunek.powod : etykietaDotacji(szacunek)}</span>}</td>
                   ))}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Po dotacji</th>
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Po dotacji</th>
                   {wiersze.map(({ t, zakup, dotacja, szacunek }) => (
-                    <td key={t.klucz} className="p-3">{zakup != null && dotacja != null ? kwota(zakup - dotacja) : szacunek.status === "niekwalifikowane" && zakup != null ? kwota(zakup) : <span className="text-pomocniczy">do wyliczenia</span>}</td>
+                    <td key={t.klucz} className="p-2 md:p-3">{zakup != null && dotacja != null ? kwota(zakup - dotacja) : szacunek.status === "niekwalifikowane" && zakup != null ? kwota(zakup) : <span className="text-pomocniczy">do wyliczenia</span>}</td>
                   ))}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Sprawność / SCOP w szacunku</th>
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Sprawność / SCOP w szacunku</th>
                   {wiersze.map(({ t, sprawnosc, zrodloSprawnosci }) => (
-                    <td key={t.klucz} className="p-3">{sprawnosc == null ? <span className="text-pomocniczy">brak danych</span> : <>{t.klucz === "pompa" ? `SCOP ${liczba.format(sprawnosc)} (${d.temp})` : `${Math.round(sprawnosc * 100)}%`}<span className="block text-xs text-pomocniczy">{zrodloSprawnosci}</span></>}</td>
+                    <td key={t.klucz} className="p-2 md:p-3">{sprawnosc == null ? <span className="text-pomocniczy">brak danych</span> : <>{t.klucz === "pompa" ? `SCOP ${liczba.format(sprawnosc)} (${d.temp})` : `${Math.round(sprawnosc * 100)}%`}<span className="block text-xs text-pomocniczy">{zrodloSprawnosci}</span></>}</td>
                   ))}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Roczny koszt ogrzewania</th>
-                  {wiersze.map(({ t, rocznyKoszt }) => <td key={t.klucz} className="p-3 font-extrabold">{rocznyKoszt != null ? kwota(Math.round(rocznyKoszt)) : <span className="font-normal text-pomocniczy">{DO_WERYFIKACJI}</span>}</td>)}
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Roczny koszt ogrzewania</th>
+                  {wiersze.map(({ t, rocznyKoszt }) => <td key={t.klucz} className="p-2 md:p-3 font-extrabold">{rocznyKoszt != null ? kwota(Math.round(rocznyKoszt)) : <span className="font-normal text-pomocniczy">{DO_WERYFIKACJI}</span>}</td>)}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">{horyzont == null ? "Koszt łączny (Horyzont do weryfikacji)" : <>Koszt łączny po {opisHoryzontu}</>}{horyzontDemo && <> <Demo /></>}</th>
-                  {wiersze.map(({ t, kosztLaczny }) => <td key={t.klucz} className="p-3">{kosztLaczny != null ? kwota(Math.round(kosztLaczny)) : <span className="text-pomocniczy">do wyliczenia</span>}</td>)}
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">{horyzont == null ? "Koszt łączny (Horyzont do weryfikacji)" : <>Koszt łączny po {opisHoryzontu}</>}{horyzontDemo && <> <Demo /></>}</th>
+                  {wiersze.map(({ t, kosztLaczny }) => <td key={t.klucz} className="p-2 md:p-3">{kosztLaczny != null ? kwota(Math.round(kosztLaczny)) : <span className="text-pomocniczy">do wyliczenia</span>}</td>)}
                 </tr>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="row" className="p-3 font-semibold">Prosty okres zwrotu względem obecnego ogrzewania</th>
-                  {wiersze.map(({ t, zwrotOpis }) => <td key={t.klucz} className="p-3 text-pomocniczy">{zwrotOpis}</td>)}
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Prosty okres zwrotu względem obecnego ogrzewania</th>
+                  {wiersze.map(({ t, zwrotOpis }) => <td key={t.klucz} className="p-2 md:p-3 text-pomocniczy">{zwrotOpis}</td>)}
                 </tr>
                 <tr className="align-top">
-                  <th scope="row" className="p-3 font-semibold">Dalej</th>
+                  <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">Dalej</th>
                   {wiersze.map(({ t, zestaw }) => (
-                    <td key={t.klucz} className="space-y-1 p-3">
+                    <td key={t.klucz} className="space-y-1 p-2 md:p-3">
                       <Link className="link block" href={`/porownaj/${t.kategoria}?${wynik.mocKw != null ? `moc=${wynik.mocKw}` : ""}${lok ? `&kod=${encodeURIComponent(lok.kod)}` : ""}`}>Porównaj urządzenia</Link>
                       <Link className="link block" href={`/dobor/wynik?${zParametrami(spDom, { kat: t.kategoria })}`}>{zestaw ? "Zobacz zestaw z doboru" : "Zobacz wynik doboru"}</Link>
                     </td>
@@ -179,12 +180,13 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
 
         <section aria-labelledby="t-praktyka">
           <h2 id="t-praktyka" className="mb-3 text-2xl">Cechy praktyczne</h2>
-          <div className="karta relative overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+          <p className="mb-2 text-xs text-pomocniczy md:hidden">Przewiń tabelę w bok, aby zobaczyć wszystkie technologie →</p>
+          <div className="karta relative overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[36rem] md:min-w-[720px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-ramka align-top">
-                  <th scope="col" className="w-44 p-3 text-pomocniczy">Cecha</th>
-                  {technologie.map((t) => <th key={t.klucz} scope="col" className="p-3 font-naglowek text-base font-extrabold">{t.nazwa}</th>)}
+                  <th scope="col" className="sticky left-0 z-20 w-[6.5rem] bg-white p-2 text-xs text-pomocniczy md:w-44 md:p-3 md:text-sm">Cecha</th>
+                  {technologie.map((t) => <th key={t.klucz} scope="col" className="p-2 font-naglowek text-sm font-extrabold md:p-3 md:text-base">{t.nazwa}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -198,8 +200,8 @@ export default async function ZrodlaCiepla({ searchParams }: { searchParams: Pro
                   ["Przyszłość dotacji", (t: Technologia) => t.przyszloscDotacji],
                 ] as const).map(([etykieta, f]) => (
                   <tr key={etykieta} className="border-b border-ramka align-top">
-                    <th scope="row" className="p-3 font-semibold">{etykieta}</th>
-                    {technologie.map((t) => <td key={t.klucz} className="p-3">{f(t)}</td>)}
+                    <th scope="row" className="sticky left-0 z-10 w-[6.5rem] bg-white p-2 text-xs font-semibold shadow-[1px_0_0_var(--color-ramka)] md:w-44 md:p-3 md:text-sm">{etykieta}</th>
+                    {technologie.map((t) => <td key={t.klucz} className="p-2 md:p-3">{f(t)}</td>)}
                   </tr>
                 ))}
               </tbody>

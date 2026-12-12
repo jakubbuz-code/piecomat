@@ -139,7 +139,10 @@ export async function pobierzSesje(): Promise<Sesja | null> {
   if (!t) return null;
   try {
     const { payload } = await jwtVerify(t, klucz());
-    return payload as unknown as Sesja;
+    const s = payload as unknown as Sesja;
+    // Sesja konta pokazowego (bez uid z tabeli Uzytkownik) działa tylko w trybie demo (AUD-032).
+    if (!s.uid && process.env.DEMO_MODE !== "true") return null;
+    return s;
   } catch {
     return null;
   }

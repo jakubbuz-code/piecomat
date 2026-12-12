@@ -1,5 +1,6 @@
 import "server-only";
 import { bazaDostepna, db } from "@/lib/db";
+import { trybDemo } from "@/lib/demo/tryb";
 import { grupyWspolczynnikow, parsujZapis, wspolczynnikiPokazowe, zbudujWspolczynniki, type WspolczynnikiDoboru, type ZapisWspolczynnika } from "./wspolczynniki";
 import { parsujSchemat, regulySchematowPokazowe, type RegulaSchematu } from "./schematy";
 
@@ -14,7 +15,8 @@ export async function zapisyWspolczynnikow(): Promise<Record<string, ZapisWspolc
  * Bez bazy (podgląd fazy A) – wartości pokazowe z oznaczeniem „demo”. Błąd bazy – brak wartości („do weryfikacji”).
  */
 export async function wspolczynnikiDoboru(): Promise<WspolczynnikiDoboru> {
-  if (!bazaDostepna()) return wspolczynnikiPokazowe();
+  // Wartości pokazowe tylko w trybie demo (AUD-068); bez bazy i bez DEMO_MODE – brak wartości („do weryfikacji”).
+  if (!bazaDostepna()) return trybDemo() ? wspolczynnikiPokazowe() : zbudujWspolczynniki({}, false);
   try {
     const zapisy = await zapisyWspolczynnikow();
     const zatwierdzone = Object.fromEntries(Object.entries(zapisy).map(([k, z]) => [k, z.zatwierdzil ? z : { ...z, wartosc: null }]));
@@ -36,7 +38,7 @@ export async function wszystkieSchematy(): Promise<RegulaSchematu[]> {
  * Błąd bazy – pusta lista (osprzęt „do weryfikacji”, bez automatycznego zestawu).
  */
 export async function schematyDoDoboru(): Promise<RegulaSchematu[]> {
-  if (!bazaDostepna()) return regulySchematowPokazowe;
+  if (!bazaDostepna()) return trybDemo() ? regulySchematowPokazowe : [];
   try {
     return await wszystkieSchematy();
   } catch (e) {

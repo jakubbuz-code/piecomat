@@ -7,6 +7,7 @@ import { RaportZBazy } from "@/components/panel/nadzor/RaportZBazy";
 import { RaportObslugi } from "@/components/panel/nadzor/RaportObslugi";
 import { RaportLejka } from "@/components/panel/nadzor/RaportLejka";
 import { bazaDostepna } from "@/lib/db";
+import { trybDemo } from "@/lib/demo/tryb";
 import { zakresDat } from "@/lib/raporty/agregacje";
 
 export const dynamic = "force-dynamic";
@@ -19,11 +20,12 @@ export default async function Raporty({ searchParams }: { searchParams: Promise<
   const maxT = Math.max(...raport.tygodnie.map((t) => t.zapytania));
   return (
     <>
-      <TytulPanelu tytul="Raporty" opis="Sekcje oznaczone „z bazy” pokazują prawdziwe dane, pozostałe liczby są pokazowe." akcje={<div className="flex items-center gap-3"><Demo /></div>} />
+      <TytulPanelu tytul="Raporty" opis={trybDemo() ? "Sekcje oznaczone „z bazy” pokazują prawdziwe dane, pozostałe liczby są pokazowe." : "Dane z bazy."} akcje={trybDemo() ? <div className="flex items-center gap-3"><Demo /></div> : undefined} />
       <RaportZBazy zakres={zakres} />
       <RaportLejka zakres={zakres} />
       <RaportObslugi zakres={zakres} />
       <CzasReakcjiZBazy />
+      {!trybDemo() ? null : <>
       {bazaDostepna() ? <h2 className="mt-10 text-xl">Dane pokazowe (demo)</h2> : <KomunikatDemo>Raporty z bazy pojawią się po podłączeniu bazy danych.</KomunikatDemo>}
       <Sekcja tytul="Lejek konwersji">
         <div className="karta space-y-3 p-5">
@@ -54,6 +56,7 @@ export default async function Raporty({ searchParams }: { searchParams: Promise<
           </div>
         </div>
       </Sekcja>
+      </>}
     </>
   );
 }

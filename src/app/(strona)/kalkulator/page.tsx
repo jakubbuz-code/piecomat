@@ -16,11 +16,14 @@ import { regulyAntysmogowe } from "@/lib/antysmog/serwer";
 import { dozwoloneWRegionie } from "@/lib/antysmog/reguly";
 import type { Klasa } from "@/lib/typy";
 import { Kalkulator, type DaneKalkulatora } from "./Kalkulator";
-import { schematyDoDoboru } from "@/lib/silnik/serwer";
+import { schematyDoDoboru, wspolczynnikiDoboru } from "@/lib/silnik/serwer";
+import { KalkulatorMocy, type StanKalkulatoraMocy } from "./KalkulatorMocy";
+import { sprawdzKod } from "@/components/strona/akcjePrzewodnika";
+import { daneZParametrow } from "@/lib/parametry";
 
 export const metadata: Metadata = {
-  title: "Policz dokładnie koszt z montażem",
-  description: "Złóż koszt pozycja po pozycji: montaż, orurowanie, grzejniki, komin i osprzęt według schematu producenta. Wybierz urządzenie i zobacz szacunek.",
+  title: "Kalkulator mocy i kosztu ogrzewania",
+  description: "Policz zapotrzebowanie domu na moc grzewczą (metraż, rok budowy, ocieplenie, domownicy) z wyjaśnieniem, jak liczymy. Potem złóż koszt z montażem pozycja po pozycji.",
 };
 
 type SP = Record<string, string | string[] | undefined>;
@@ -75,15 +78,34 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
     };
   }
 
+  // Kalkulator mocy: stan początkowy z adresu (link do udostępnienia, powrót z wyniku).
+  const d = daneZParametrow(sp);
+  const okna = pierwszy(sp.okna), wentylacja = pierwszy(sp.wentylacja);
+  const poczatkowy: StanKalkulatoraMocy = {
+    kod: /^\d{2}-\d{3}$/.test(kod) ? kod : "", metraz: d.metraz ? Math.round(d.metraz) : (await wspolczynnikiDoboru()).domyslne.metraz ?? 140,
+    rok: d.rokBudowy, ocieplenie: d.ocieplenie, ogrzewanie: d.ogrzewanie, paliwo: d.paliwo, zuzycie: d.zuzycie ? String(d.zuzycie) : "", osoby: d.osoby ? Math.round(d.osoby) : null,
+    okna: (["stare", "wymienione", "nowe"] as const).find((x) => x === okna) ?? "nie_wiem",
+    wentylacja: (["grawitacyjna", "mechaniczna"] as const).find((x) => x === wentylacja) ?? "nie_wiem",
+  };
+  const wsp = await wspolczynnikiDoboru();
+  const miejsce = poczatkowy.kod ? await sprawdzKod(poczatkowy.kod) : null;
+
   return (
     <>
       <NaglowekStrony
-        nadtytul="Koszt z montażem"
-        tytul="Policz dokładnie"
-        opis="Wybierz urządzenie i złóż koszt pozycja po pozycji: montaż, orurowanie, grzejniki, komin i osprzęt wg schematu producenta."
+        nadtytul="Kalkulator"
+        tytul="Ile mocy potrzebuje Twój dom?"
+        opis="Zmieniaj dane – wynik liczy się na żywo, z zakresem i wyjaśnieniem. Bez podawania telefonu."
       />
+      <Kontener className="pb-12">
+        <KalkulatorMocy wsp={wsp} poczatkowy={poczatkowy} miejscePoczatkowe={miejsce} />
+      </Kontener>
+      <Kontener className="pb-4" >
+        <h2 id="koszt" className="scroll-mt-24 border-t border-ramka pt-10 text-[clamp(1.6rem,1.1rem+1.6vw,2.25rem)]">Koszt z montażem dla wybranego urządzenia</h2>
+        <p className="mt-2 max-w-2xl text-pomocniczy">Wybierz urządzenie i złóż koszt pozycja po pozycji: montaż, orurowanie, grzejniki, komin i osprzęt według schematu producenta.</p>
+      </Kontener>
       <Kontener className="pb-10">
-        <form method="get" className="karta grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end print:hidden">
+        <form method="get" action="/kalkulator#koszt" className="karta grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto] lg:items-end print:hidden">
           <div>
             <label htmlFor="kod" className="etykieta">Kod pocztowy</label>
             <input id="kod" name="kod" defaultValue={kod} className="pole" inputMode="numeric" placeholder="np. 32-020" pattern="\d{2}-\d{3}" autoComplete="postal-code" />

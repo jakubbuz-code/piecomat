@@ -27,7 +27,7 @@ export default async function Porownaj() {
             <span className="block font-naglowek text-2xl font-extrabold">Porównaj źródła ciepła dla swojego domu</span>
             <span className="mt-1 block text-biel/80">Pompa ciepła, pellet, drewno i gaz: koszt z montażem, koszt roczny i wykres kosztu łącznego w czasie.</span>
           </span>
-          <span className="przycisk">Porównaj technologie<Ikona nazwa="strzalka" /></span>
+          <span className="przycisk-drugi border-white">Porównaj technologie<Ikona nazwa="strzalka" /></span>
         </Link>
 
         {grupy.map((g) => (

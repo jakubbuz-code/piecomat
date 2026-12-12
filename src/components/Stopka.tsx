@@ -16,7 +16,7 @@ const klasaLinku = "inline-flex min-h-9 items-center text-biel/80 underline-offs
 export function Stopka() {
   return (
     <footer className="mt-20 bg-granat text-biel/80">
-      <div className="mx-auto grid max-w-6xl gap-x-8 gap-y-10 px-4 py-12 md:py-14 lg:grid-cols-[1.3fr_2fr]">
+      <div className="mx-auto grid max-w-6xl gap-x-8 gap-y-10 px-4 py-12 md:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
         <div>
           <Logo wariant="ciemne" />
           <p className="mt-4 font-naglowek text-lg font-bold text-biel">{marka.haslo}</p>

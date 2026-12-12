@@ -262,7 +262,7 @@ function WartoscZapytania({ z, kontakt }: { z: { typZapytania: TypZapytania; moc
       </dl>
       {bom.length > 0 ? (
         <ul className="mt-4 divide-y divide-ramka rounded-xl border border-ramka text-sm">
-          {bom.map((b, i) => <li key={i} className="flex justify-between gap-3 px-3 py-2"><span>{b.nazwa ?? "pozycja"}{b.demo ? " (demo)" : ""}</span><span className="whitespace-nowrap text-pomocniczy">{b.ilosc ?? 1} {b.jednostka ?? "szt."}{b.cena != null ? ` · ${kwota(b.cena * (b.ilosc ?? 1))}` : ""}</span></li>)}
+          {bom.map((b, i) => <li key={i} className="flex justify-between gap-3 px-3 py-2"><span>{b.nazwa ?? "pozycja"}{b.demo && !/demo/i.test(b.nazwa ?? "") ? " (demo)" : ""}</span><span className="whitespace-nowrap text-pomocniczy">{b.ilosc ?? 1} {b.jednostka ?? "szt."}{b.cena != null ? ` · ${kwota(b.cena * (b.ilosc ?? 1))}` : ""}</span></li>)}
         </ul>
       ) : <p className="mt-4 text-sm text-pomocniczy">Zestaw: do weryfikacji – klient nie ma jeszcze konfiguracji.</p>}
       {w?.doWeryfikacji && w.doWeryfikacji.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-pomocniczy">{w.doWeryfikacji.map((t) => <li key={t}>{t}</li>)}</ul>}

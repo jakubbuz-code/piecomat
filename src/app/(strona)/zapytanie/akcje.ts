@@ -28,22 +28,24 @@ import { TYPY_ZAPYTANIA } from "@/lib/leady/typy";
 /** Limit zapytań na godzinę (AUD-029): z jednego IP i łącznie bez rozpoznanego IP. */
 const LIMIT_Z_IP_NA_GODZ = 5;
 const LIMIT_BEZ_IP_NA_GODZ = 50;
+import { KOMUNIKATY, PORY, TERMINY } from "@/components/formularze/walidacjaZapytania";
 
 export interface StanZapytania {
-  bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
+  bledy?: Partial<Record<"imie" | "telefon" | "email" | "kod" | "termin" | "pora" | "zgodaTelefon" | "zgodaInstalatorzy", string>>;
   wartosci?: Record<string, string>;
 }
 
-const telefon = z.string().transform((v) => v.replace(/[\s\-().]/g, "").replace(/^(\+48|0048)/, "")).refine((v) => /^[1-9]\d{8}$/.test(v), "Podaj polski numer telefonu (9 cyfr, opcjonalnie z +48).");
+const telefon = z.string().transform((v) => v.replace(/[\s\-().]/g, "").replace(/^(\+48|0048)/, "")).refine((v) => /^[1-9]\d{8}$/.test(v), KOMUNIKATY.telefon);
 
 const schemat = z.object({
-  imie: z.string().trim().min(2, "Podaj imię.").max(80),
+  imie: z.string().trim().min(2, KOMUNIKATY.imie).max(80, KOMUNIKATY.imie),
   telefon,
-  email: z.string().trim().max(120).refine((v) => v === "" || z.email().safeParse(v).success, "Adres e-mail wygląda na niepoprawny."),
-  kod: z.string().trim().regex(/^\d{2}-\d{3}$/, "Kod w formacie 00-000."),
-  termin: z.enum(["pilne", "w_sezonie", "do_3_miesiecy", "do_6_miesiecy", "nie_wiem"], { error: "Wybierz termin." }),
+  email: z.string().trim().max(120).refine((v) => v === "" || z.email().safeParse(v).success, KOMUNIKATY.email),
+  kod: z.string().trim().regex(/^\d{2}-\d{3}$/, KOMUNIKATY.kod),
+  termin: z.enum(TERMINY.map((t) => t.w) as [string, ...string[]], { error: KOMUNIKATY.termin }),
+  pora: z.enum(PORY.map((t) => t.w) as [string, ...string[]], { error: KOMUNIKATY.pora }),
   zgodaTelefon: z.literal("tak", { error: "Zgoda na kontakt telefoniczny jest wymagana, aby wysłać zapytanie." }),
-  zgodaInstalatorzy: z.literal("tak", { error: "Zgoda na przekazanie zapytania instalatorom jest wymagana." }),
+  zgodaInstalatorzy: z.literal("tak", { error: "Bez tej zgody nie możemy przekazać zapytania instalatorowi z Twojego powiatu." }),
   // Kontrakt dla innych formularzy (np. /sprawdz-oferte): pole „typ”, opcjonalny opis i kwota posiadanej oferty.
   typ: z.enum(TYPY_ZAPYTANIA).catch("wycena"),
   wiadomosc: z.string().trim().max(1000).transform((v) => v || null).catch(null),
@@ -57,7 +59,7 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
   // Honeypot: boty wypełniają ukryte pole. Udajemy sukces, nic nie zapisujemy.
   if (tekst(f, "strona") !== "") redirect(`/zapytanie/dziekujemy?numer=PCM-DEMO-${randomInt(1000, 10000)}`);
 
-  const wartosci: Record<string, string> = { imie: tekst(f, "imie"), telefon: tekst(f, "telefon"), email: tekst(f, "email"), kod: tekst(f, "kod"), termin: tekst(f, "termin") };
+  const wartosci: Record<string, string> = { imie: tekst(f, "imie"), telefon: tekst(f, "telefon"), email: tekst(f, "email"), kod: tekst(f, "kod"), termin: tekst(f, "termin"), pora: tekst(f, "pora") };
   const wynik = schemat.safeParse({ ...wartosci, zgodaTelefon: tekst(f, "zgodaTelefon"), zgodaInstalatorzy: tekst(f, "zgodaInstalatorzy"), typ: tekst(f, "typ"), wiadomosc: tekst(f, "wiadomosc"), kwotaOferty: tekst(f, "kwota_oferty") });
   if (!wynik.success) {
     const bledy: NonNullable<StanZapytania["bledy"]> = {};
@@ -102,7 +104,8 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
       imie: wynik.data.imie, telefon: wynik.data.telefon, email: wynik.data.email || null, kodPocztowy: wynik.data.kod,
       wojewodztwo: lok?.wojewodztwo ?? null, powiat: lok?.powiat ?? null, gmina: lok?.gmina ?? null,
       kategoria: migawka.kategoria ?? (parametry.kat || null), produktSlug: migawka.produktSlug ?? (parametry.produkt || null), wersja: parametry.wersja || null, termin: wynik.data.termin,
-      daneDomu: { ...daneDomu, ...(parametry.komin ? { komin: parametry.komin.slice(0, 20) } : {}) }, wynikDoboru,
+      // Pora kontaktu i odpowiedzi przewodnika jadą w danych domu (LeadV1 → instalator), do czasu osobnego pola w modelu Zapytanie.
+      daneDomu: { ...daneDomu, poraKontaktu: wynik.data.pora, ...(parametry.komin ? { komin: parametry.komin.slice(0, 20) } : {}), ...Object.fromEntries(["priorytet", "teraz", "okna", "wentylacja"].filter((k) => parametry[k]).map((k) => [k, parametry[k].slice(0, 40)])) }, wynikDoboru,
       bom: migawka.bom, wycena: migawka.wycena, dotacja: migawka.dotacja, mocKw: migawka.mocKw, zrodlo, zgody,
       ip, ryzyko, typZapytania: wynik.data.typ, wiadomosc: wynik.data.wiadomosc, kwotaOfertyBrutto: wynik.data.kwotaOferty,
       przebiegLejka: przebieg, atrybucja,
@@ -120,5 +123,5 @@ export async function wyslijZapytanie(_: StanZapytania | undefined, f: FormData)
   if (w.rodzaj === "duplikat") redirect(`/zapytanie/dziekujemy?numer=${w.numer}&duplikat=1`);
   await zapiszZdarzenie("ZAPYTANIE", { kategoria: parametry.kat || null, wojewodztwo: lok?.wojewodztwo ?? null, przebieg, kanal: atrybucja?.kanal ?? null });
   const t = await potwierdzKlientowi(w.zapytanie);
-  redirect(`/zapytanie/dziekujemy?numer=${w.zapytanie.numer}&t=${t}`);
+  redirect(`/zapytanie/dziekujemy?numer=${w.zapytanie.numer}&t=${t}&pora=${wynik.data.pora}`);
 }

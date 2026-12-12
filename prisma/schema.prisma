@@ -1860,3 +1860,20 @@ enum TypZapytania {
   OGLEDZINY
   SPRAWDZENIE_OFERTY
 }
+
+/// Karta domu PDF wysłana e-mailem z przewodnika (UX). Bez telefonu i bez przekazania instalatorowi – to nie jest lead.
+/// Parametry = odpowiedzi przewodnika (adres URL bez danych osobowych). Zgoda marketingowa opcjonalna, z wersją treści.
+model OdbiorcaKartyDomu {
+  id                  String    @id @default(cuid())
+  email               String
+  parametry           String
+  zgodaMarketing      Boolean   @default(false)
+  wersjaZgodyMarketing Int?
+  ip                  String?
+  utworzono           DateTime  @default(now())
+  wyslano             DateTime?
+  zanonimizowano      DateTime?
+
+  @@index([email])
+  @@index([ip, utworzono])
+}

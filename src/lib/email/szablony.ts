@@ -20,8 +20,8 @@ export function potwierdzenieZapytania(d: { numer: string; imie: string; linkZdj
 dziękujemy za zapytanie w serwisie ${marka.nazwa}. Numer zapytania: ${d.numer}.
 
 Co dalej:
-- W godzinach pracy call center (${d.godziny.od}–${d.godziny.do}, ${d.godziny.dni}) zadzwonimy możliwie od razu. Poza godzinami oddzwonimy w najbliższym dniu roboczym.
-- Instalator z Twojego regionu sprawdzi konfigurację i przygotuje wiążącą ofertę. Pokazane kwoty są szacunkiem – wiążąca cena jest po weryfikacji instalatora.
+- Zadzwoni do Ciebie instalator z Twojego powiatu albo nasz konsultant (godziny pracy: ${d.godziny.od}–${d.godziny.do}, ${d.godziny.dni}), żeby umówić bezpłatne oględziny. Twoje dane dostaje tylko jeden instalator.
+- Na oględzinach instalator sprawdzi konfigurację i przygotuje wiążącą ofertę. Pokazane kwoty są szacunkiem – wiążąca cena jest po weryfikacji instalatora.
 ${d.linkStrefy ? `- Status zapytania, dokumenty i dalsze kroki sprawdzisz w strefie klienta (bez hasła; link ważny 90 dni, nie przekazuj go innym):\n  ${d.linkStrefy}\n` : ""}${d.linkZdjec ? `- Zdjęcia kotłowni, komina i tabliczki starego kotła przyspieszą weryfikację. Możesz je dosłać tutaj (link ważny 30 dni, nie przekazuj go innym):\n  ${d.linkZdjec}\n` : ""}
 Jeśli to nie Ty wysłałeś zapytanie, zignoruj tę wiadomość albo odpisz – usuniemy dane.${stopka}`,
   };

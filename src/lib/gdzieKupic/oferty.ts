@@ -26,9 +26,9 @@ export interface PodsumowanieOfert { od: number; liczba: number; demo: boolean; 
 /**
  * Domyślna ważność oferty: po tylu godzinach bez potwierdzenia przez sklep (import feedu) oferta znika ze strony.
  * Ustawiana osobno dla każdego źródła w panelu; to tylko wartość startowa nowego źródła.
- * DO DECYZJI KUBY: 72 h przyjęte roboczo (feedy zwykle odświeżane co dobę; 3 dni zapasu na awarię importu).
+ * Decyzja Kuby 12.12.2026: 48 h (feedy zwykle odświeżane co dobę; doba zapasu na awarię importu).
  */
-export const DOMYSLNA_WAZNOSC_GODZIN = 72;
+export const DOMYSLNA_WAZNOSC_GODZIN = 48;
 
 /** Ile ofert pokazujemy od razu (reszta po rozwinięciu). Ustalenie z właścicielem: 3 źródła ceny. */
 export const OFERT_NA_START = 3;

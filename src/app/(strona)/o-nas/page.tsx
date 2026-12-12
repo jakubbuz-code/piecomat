@@ -90,9 +90,9 @@ export default function ONas() {
             <h2 id="kto" className="text-2xl">Kto stoi za serwisem</h2>
             <p className="mt-3 text-pomocniczy">Piecomat to serwis prywatnej firmy. Nie udajemy korporacji – za danymi stoi konkretna osoba, która odpowiada za ich jakość.</p>
             <dl className="mt-4 space-y-3 text-sm">
-              <div><dt className="font-semibold">Właściciel i redakcja</dt><dd className="mt-1"><DoUzupelnienia>imię i nazwisko, zdjęcie, kilka zdań od Kuby</DoUzupelnienia></dd></div>
+              <div><dt className="font-semibold">Właściciel i redakcja</dt><dd className="mt-1">Kuba – założyciel Piecomatu, odpowiada za dane i treści serwisu. <DoUzupelnienia>nazwisko i zdjęcie</DoUzupelnienia></dd></div>
               <div><dt className="font-semibold">Firma</dt><dd className="mt-1"><DoUzupelnienia>nazwa firmy, adres, NIP</DoUzupelnienia></dd></div>
-              <div><dt className="font-semibold">Kontakt</dt><dd className="mt-1"><DoUzupelnienia>e-mail i telefon z godzinami</DoUzupelnienia></dd></div>
+              <div><dt className="font-semibold">Kontakt</dt><dd className="mt-1"><a href="mailto:kontakt@piecomat.pl" className="link">kontakt@piecomat.pl</a> <DoUzupelnienia>telefon</DoUzupelnienia></dd></div>
             </dl>
           </div>
           <div className="karta p-6 md:p-8">

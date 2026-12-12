@@ -33,7 +33,7 @@ export default async function Dziekujemy({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <NaglowekStrony nadtytul="Zapytanie przyjęte" tytul="Dziękujemy – oględziny wstępnie umówione" opis={pora ? `Instalator odezwie się w wybranej porze: ${pora.e.toLowerCase()} (${pora.o}).` : "Instalator odezwie się w wybranej przez Ciebie porze."} />
+      <NaglowekStrony nadtytul="Zapytanie przyjęte" tytul="Dziękujemy – oględziny wstępnie umówione" opis={pora ? `Instalator albo nasz konsultant odezwie się w wybranej porze: ${pora.e.toLowerCase()} (${pora.o}).` : "Instalator albo nasz konsultant odezwie się w wybranej przez Ciebie porze."} />
       <Kontener className="max-w-3xl space-y-5 pb-10">
         <div className="karta flex flex-wrap items-end justify-between gap-3 p-5 md:p-6">
           <div>
@@ -57,7 +57,7 @@ export default async function Dziekujemy({ searchParams }: { searchParams: Promi
             </li>
             <li className="flex gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-granat font-semibold text-biel">3</span>
-              <div><p className="font-semibold">Telefon w wybranej porze{pora ? ` (${pora.o})` : ""}</p><p className="text-sm text-pomocniczy">Instalator umawia termin oględzin. Na miejscu potwierdza moc, zestaw i cenę – decyzja należy do Ciebie.</p></div>
+              <div><p className="font-semibold">Telefon w wybranej porze{pora ? ` (${pora.o})` : ""}</p><p className="text-sm text-pomocniczy">Instalator albo nasz konsultant umawia termin bezpłatnych oględzin. Na miejscu potwierdza moc, zestaw i cenę – decyzja należy do Ciebie.</p></div>
             </li>
           </ol>
           <div className="mt-5 rounded-2xl border border-dotacja/25 bg-dotacja/5 p-4">

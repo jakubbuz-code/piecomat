@@ -45,7 +45,7 @@ export default async function StronaPoradnika({ params }: { params: Promise<{ sl
         <p className="mt-2 text-pomocniczy">Odpowiedz na kilka prostych pytań, a pokażemy zestaw i koszt z montażem.</p>
         <Link href={p.cta.href} className="przycisk mt-4">{p.cta.tekst}</Link>
       </div>
-      <div className="mt-6"><Uwaga>Szkic do akceptacji. Treść ogólna, bez konkretnych liczb i cen. Wiążące dane podaje producent i instalator.</Uwaga></div>
+      <div className="mt-6"><Uwaga>Szkic do akceptacji. Każda liczba w poradniku ma link do oficjalnego źródła w tym samym akapicie, a data sprawdzenia źródeł to data aktualizacji. Wiążące dane podaje producent, instalator i dokumenty programu.</Uwaga></div>
     </Kontener>
   );
 }

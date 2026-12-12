@@ -1893,3 +1893,32 @@ model CenaOfertDzienna {
 
   @@unique([produktId, dzien])
 }
+
+// ───────── Marka: ręczne sprawdzenie oferty instalatora (/sprawdz-oferte) ─────────
+// Klient prosi o ręczną weryfikację oferty (concierge). Docelowo: Zapytanie z polem typZapytania = „sprawdzenie oferty”
+// (model architekta) – do czasu scalenia osobny, minimalny model. Plik oferty na dysku (KATALOG_PLIKOW), nie w public/.
+model ProsbaSprawdzeniaOferty {
+  id             String    @id @default(cuid())
+  numer          String    @unique
+  status         String    @default("nowa") // nowa | w_trakcie | odpowiedziano | zamknieta
+  imie           String
+  email          String
+  telefon        String? // znormalizowany: 9 cyfr
+  kodPocztowy    String?
+  daneOferty     Json // to, co wpisał klient: rodzaj, model, moc, cena, zakres, opis
+  listaKontrolna Json // wynik automatycznej listy kontrolnej w chwili wysłania
+  plikKlucz      String?   @unique
+  plikNazwa      String?
+  plikTyp        String?
+  plikRozmiar    Int?
+  plikSha256     String?
+  zgodaTresc     String // treść zgody pokazana klientowi
+  ip             String?
+  demo           Boolean   @default(false)
+  utworzono      DateTime  @default(now())
+  odpowiedziano  DateTime?
+  zanonimizowano DateTime? // RODO: dane osobowe i plik usunięte
+
+  @@index([ip, utworzono])
+  @@index([status, utworzono])
+}

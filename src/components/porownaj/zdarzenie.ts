@@ -1,12 +1,13 @@
 "use client";
 
-import { NAZWA_CIASTKA_ZGOD, ciasteczkoZNaglowka, moznaMierzyc } from "@/lib/zgodyCookies";
-
 /**
  * Cienki wrapper zdarzeń lejka porównywarki i „Gdzie kupić”.
- * TODO (architekt): podmienić na wspólną funkcję klienta analityki (src/lib/analityka), gdy obsłuży te nazwy zdarzeń.
- * Do tego czasu: tylko po zgodzie statystycznej, zdarzenie trafia do window.pcmZdarzenia i jako CustomEvent
- * „pcm:zdarzenie” – nic nie jest wysyłane na zewnątrz. Bez danych osobowych (tylko slug modelu, kategoria, miejsce).
+ * TODO (architekt): podłączyć do wspólnej funkcji klienta analityki (src/lib/analityka).
+ *
+ * Wrapper tylko ogłasza zdarzenie w obrębie strony (CustomEvent „pcm:zdarzenie”) – niczego nie zapisuje ani nie wysyła.
+ * Sprawdzenie zgody na cookies statystyczne należy do odbiorcy (analityki). Celowo bez importu zgodyCookies:
+ * moduły porównywarki nie mogą zależeć od zgód, reklam ani ofert (test src/lib/reklamy/niezaleznosc.test.ts).
+ * Bez danych osobowych – tylko slug modelu, kategoria, miejsce na stronie, liczba.
  */
 export type NazwaZdarzenia =
   | "dodaj_do_porownania"
@@ -17,11 +18,9 @@ export type NazwaZdarzenia =
 
 export interface DaneZdarzenia { slug?: string; kategoria?: string; miejsce?: string; liczba?: number }
 
+export const NAZWA_ZDARZENIA_DOM = "pcm:zdarzenie";
+
 export function zdarzenie(nazwa: NazwaZdarzenia, dane: DaneZdarzenia = {}) {
   if (typeof window === "undefined") return;
-  if (!moznaMierzyc(ciasteczkoZNaglowka(document.cookie, NAZWA_CIASTKA_ZGOD))) return;
-  const z = { nazwa, ...dane, czas: Date.now() };
-  const w = window as unknown as { pcmZdarzenia?: unknown[] };
-  (w.pcmZdarzenia ??= []).push(z);
-  window.dispatchEvent(new CustomEvent("pcm:zdarzenie", { detail: z }));
+  window.dispatchEvent(new CustomEvent(NAZWA_ZDARZENIA_DOM, { detail: { nazwa, ...dane } }));
 }

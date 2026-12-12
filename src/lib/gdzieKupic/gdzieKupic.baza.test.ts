@@ -30,6 +30,7 @@ describe.runIf(wlaczone)("gdzie kupić – baza", async () => {
     await db().importOfert.deleteMany({ where: { zrodloId: { in: zr } } });
     await db().logAudytu.deleteMany({ where: { obiektId: { in: zr } } });
     await db().zrodloOfert.deleteMany({ where: { id: { in: zr } } });
+    await db().cenaOfertDzienna.deleteMany({ where: { produktId: p.id } });
     await db().produkt.delete({ where: { id: p.id } });
     await db().producent.delete({ where: { id: prod.id } });
   });
@@ -40,7 +41,10 @@ describe.runIf(wlaczone)("gdzie kupić – baza", async () => {
     expect(w).toMatchObject({ dopasowane: 2, doKolejki: 1, wylaczone: 0 });
     const oferty = await ofertyDoKarty(p.slug);
     expect(oferty.map((o) => o.cenaBrutto)).toEqual([9899, 9999]);
-    expect((await podsumowaniaOfert([p.slug]))[p.slug]).toEqual({ od: 9899, liczba: 1, demo: false });
+    expect((await podsumowaniaOfert([p.slug]))[p.slug]).toMatchObject({ od: 9899, liczba: 1, demo: false });
+    // Historia ceny: zapis najniższej ceny dnia przy imporcie.
+    const h = await db().cenaOfertDzienna.findMany({ where: { produktId: p.id } });
+    expect(h.map((x) => x.najnizsza.toNumber())).toEqual([9899]);
   });
 
   it("przekierowanie: link partnerski z szablonu i zapis kliknięcia bez danych osobowych", async () => {
@@ -51,6 +55,21 @@ describe.runIf(wlaczone)("gdzie kupić – baza", async () => {
     expect(k).toHaveLength(1);
     expect(k[0]).toMatchObject({ miejsce: "karta", produktId: p.id });
     expect(await przejdzDoOferty("nieistnieje1234", null, true)).toEqual({ rodzaj: "brak", slug: null });
+  });
+
+  it("{klik}: identyfikator zapisanego kliknięcia trafia do linku partnerskiego (subID)", async () => {
+    const przed = await db().zrodloOfert.findUniqueOrThrow({ where: { id: z.id } });
+    await db().zrodloOfert.update({ where: { id: z.id }, data: { szablonLinku: "https://siec.example/k?u={url}&subid={klik}" } });
+    try {
+      const [o] = await ofertyDoKarty(p.slug);
+      const cel = await przejdzDoOferty(o.id, "lista", true);
+      const ostatnie = await db().klikniecieOferty.findFirstOrThrow({ where: { ofertaId: o.id, miejsce: "lista" } });
+      expect(cel).toEqual({ rodzaj: "sklep", url: `https://siec.example/k?u=https%3A%2F%2Fs.example%2Fb&subid=${ostatnie.id}` });
+      // Bez liczenia (robot / limit) – bez zapisu i pusty {klik}.
+      expect(await przejdzDoOferty(o.id, "lista", false)).toEqual({ rodzaj: "sklep", url: "https://siec.example/k?u=https%3A%2F%2Fs.example%2Fb&subid=" });
+    } finally {
+      await db().zrodloOfert.update({ where: { id: z.id }, data: { szablonLinku: przed.szablonLinku } });
+    }
   });
 
   it("kolejny import bez pozycji B wyłącza ją; decyzja „pomiń” jest pamiętana", async () => {

@@ -74,6 +74,11 @@ describe("pomocnicze feedu", () => {
     expect(linkPartnerski("https://s.pl/a", "https://siec.pl/bez-miejsca")).toBeNull();
     expect(linkPartnerski("https://s.pl/a", "javascript:{url}")).toBeNull();
   });
+  it("{klik} = identyfikator kliknięcia jako subID; bez kliknięcia pusty, niebezpieczny pominięty", () => {
+    expect(linkPartnerski("https://s.pl/a", "https://siec.pl/k?u={url}&subid={klik}", "ckl123abc")).toBe("https://siec.pl/k?u=https%3A%2F%2Fs.pl%2Fa&subid=ckl123abc");
+    expect(linkPartnerski("https://s.pl/a", "https://siec.pl/k?u={url}&subid={klik}")).toBe("https://siec.pl/k?u=https%3A%2F%2Fs.pl%2Fa&subid=");
+    expect(linkPartnerski("https://s.pl/a", "https://siec.pl/k?u={url}&subid={klik}", "x&y=1")).toBe("https://siec.pl/k?u=https%3A%2F%2Fs.pl%2Fa&subid=");
+  });
 });
 
 describe("oferty na stronie", () => {
@@ -86,7 +91,7 @@ describe("oferty na stronie", () => {
       o({ id: "rowny", sklep: "E", cenaBrutto: 4000, kosztDostawy: 0 }),
     ];
     expect(ofertyDoPokazania(lista, teraz).map((x) => x.id)).toEqual(["rowny", "tani", "drogi"]);
-    expect(podsumuj(lista, teraz)).toEqual({ od: 4000, liczba: 3, demo: false });
+    expect(podsumuj(lista, teraz)).toMatchObject({ od: 4000, liczba: 3, demo: false });
     expect(podsumuj([], teraz)).toBeNull();
   });
   it("ważność źródła liczona w godzinach", () => {

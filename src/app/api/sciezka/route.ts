@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bazaDostepna } from "@/lib/db";
 import { adresKlienta, KLUCZ_BEZ_IP } from "@/lib/ip";
-import { limitWPamieci, schematZdarzenia } from "@/lib/sciezka/lejek";
+import { limitWPamieci, zdarzenieZTresci } from "@/lib/sciezka/lejek";
 import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +11,9 @@ const zIp = limitWPamieci({ limit: 30, oknoMs: 60_000 });
 const bezIp = limitWPamieci({ limit: 300, oknoMs: 60_000 });
 
 /**
- * Zdarzenie ścieżki z przeglądarki (start doboru, wynik). Bez danych osobowych: nie zapisujemy IP, ciasteczek
- * ani identyfikatorów – tylko etap, kategorię i województwo. Odpowiedź zawsze 204 (brak informacji zwrotnej dla botów).
+ * Zdarzenie lejka z przeglądarki (funkcja `zdarzenie` z src/lib/analityka/zdarzenia.ts; stary format { etap } też).
+ * Bez danych osobowych: nie zapisujemy IP ani ciasteczek – tylko etap, krok, kategorię, województwo, kategorię źródła
+ * i losowy identyfikator przebiegu (karta przeglądarki). Odpowiedź zawsze 204 (brak informacji zwrotnej dla botów).
  */
 export async function POST(req: Request) {
   if (!bazaDostepna()) return new NextResponse(null, { status: 204 });
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
   if (tekst.length > 500) return new NextResponse(null, { status: 204 });
   let surowe: unknown;
   try { surowe = JSON.parse(tekst); } catch { return new NextResponse(null, { status: 204 }); }
-  const w = schematZdarzenia.safeParse(surowe);
-  if (w.success) await zapiszZdarzenie(w.data.etap, { kategoria: w.data.kategoria, wojewodztwo: w.data.wojewodztwo });
+  const w = zdarzenieZTresci(surowe);
+  if (w) await zapiszZdarzenie(w.etap, w);
   return new NextResponse(null, { status: 204 });
 }

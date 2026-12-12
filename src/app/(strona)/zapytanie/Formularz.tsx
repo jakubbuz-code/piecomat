@@ -4,6 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { Zgoda } from "@/components/formularze/Zgoda";
 import { wyslijZapytanie } from "./akcje";
+import { PolaAtrybucji } from "@/components/analityka/PolaAtrybucji";
 
 export type TresciZgod = Record<string, { wersja: number; tresc: string | null }>;
 
@@ -24,6 +25,7 @@ export function FormularzZapytania({ ukryte, kod, tresci, pokazowy }: { ukryte: 
   return (
     <form action={akcja} onSubmit={bezResetu} className="karta space-y-4 p-5 md:p-6" noValidate>
       <input type="hidden" name="t0" value={t0} />
+      <PolaAtrybucji />
       {Object.entries(ukryte).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label htmlFor="strona">Strona internetowa (nie wypełniaj)</label>

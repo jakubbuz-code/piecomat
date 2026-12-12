@@ -23,7 +23,7 @@ export default async function Porownaj() {
   // Rankingi z jawnym kryterium – tylko kategorie, w których są dane do porównania (min. 2 modele z wartością).
   const wszystkie = kategorie.flatMap((k) => produktyKategorii(k.slug));
   const oferty = await podsumowaniaOfert(wszystkie.map((p) => p.slug));
-  const rankingi = kategorie.flatMap((k) => KRYTERIA_RANKINGU.map((kr) => ({ k, kr, lista: ranking(produktyKategorii(k.slug), kr.klucz, oferty, 3) }))).filter((r) => r.lista.length >= 2);
+  const rankingi = kategorie.flatMap((k) => KRYTERIA_RANKINGU.map((kr) => ({ k, kr, lista: ranking(produktyKategorii(k.slug), kr.klucz, oferty, 3) }))).filter((r) => r.lista.length >= 2 && new Set(r.lista.map((x) => x.wartosc)).size > 1); // sam remis nic nie mówi
   return (
     <>
       <NaglowekStrony nadtytul="Porównywarka" tytul="Porównaj ogrzewanie" opis="Zestaw obok siebie urządzenia z tej samej kategorii albo sprawdź, która technologia jest najlepsza dla Twojego domu. Kolejność nie zależy od reklam ani prowizji." />

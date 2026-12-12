@@ -115,8 +115,9 @@ export function PasekPorownania({ wyzej = false }: { wyzej?: boolean }) {
       className={`fixed inset-x-0 z-40 border-t border-ramka bg-white/95 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] backdrop-blur print:hidden ${wyzej ? "bottom-[4.25rem] lg:bottom-0" : "bottom-0"}`}
     >
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+        <p className="min-w-0 flex-1 text-sm font-semibold sm:hidden">W porównaniu: {n} z {MAKS_POROWNANIA}<span className="block truncate text-xs font-normal text-pomocniczy">{stan.pozycje.map((p) => p.nazwa).join(", ")}</span></p>
         <p className="hidden shrink-0 text-sm font-semibold md:block">Porównanie {n}/{MAKS_POROWNANIA}</p>
-        <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 [scrollbar-width:none]">
+        <ul className="hidden min-w-0 flex-1 gap-2 overflow-x-auto py-1 [scrollbar-width:none] sm:flex">
           {stan.pozycje.map((p) => (
             <li key={p.slug} className="flex shrink-0 items-center gap-1 rounded-full border border-ramka bg-biel py-1 pr-1 pl-3 text-xs font-semibold">
               <span className="max-w-[9rem] truncate sm:max-w-[14rem]">{p.nazwa}</span>

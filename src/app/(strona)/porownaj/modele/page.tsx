@@ -87,13 +87,13 @@ export default async function PorownanieModeli({ searchParams }: { searchParams:
         {nieznane > 0 && <Uwaga rodzaj="ostrzezenie">Części modeli z linku nie ma już w bazie.</Uwaga>}
 
         {!lok && (
-          <form method="get" className="flex flex-wrap items-end gap-2 print:hidden">
+          <form method="get" className="print:hidden">
             <input type="hidden" name="m" value={produkty.map((p) => p.slug).join(",")} />
-            <div>
-              <label htmlFor="kod" className="etykieta">Kod pocztowy – dodaj wiersz „z montażem od”</label>
+            <label htmlFor="kod" className="etykieta">Kod pocztowy – pokaż cenę z montażem</label>
+            <div className="flex gap-2">
               <input id="kod" name="kod" className="pole w-40" inputMode="numeric" pattern="\d{2}-\d{3}" placeholder="np. 32-020" defaultValue={kod} autoComplete="postal-code" />
+              <button type="submit" className="przycisk-drugi">Pokaż</button>
             </div>
-            <button type="submit" className="przycisk-drugi">Pokaż</button>
             {kod && <p className="w-full text-xs text-red-700">Nieprawidłowy kod pocztowy (format 00-000).</p>}
           </form>
         )}

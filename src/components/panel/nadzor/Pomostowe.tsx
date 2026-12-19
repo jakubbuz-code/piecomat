@@ -125,7 +125,7 @@ export async function SekcjePomostowe() {
                 </div>
                 {p.nagranieUrl ? <audio controls preload="none" className="mt-2 w-full max-w-md" src={`/api/centralka/nagrania/${p.id}`} aria-label="Nagranie rozmowy" />
                   : p.nagranieUsunieto ? <p className="mt-1 text-xs text-pomocniczy">Nagranie usunięte {dataGodzina(p.nagranieUsunieto)}.</p>
-                  : p.nagrywane ? <p className="mt-1 text-xs text-pomocniczy">Nagranie jeszcze niedostępne.</p> : null}
+                  : p.nagrywane && p.odebrane ? <p className="mt-1 text-xs text-pomocniczy">Nagranie jeszcze niedostępne.</p> : null}
                 {p.sprzecznosc ? <p className="mt-2 text-xs">Sprzeczność ({p.sprzecznosc.kto}, {dataGodzina(p.sprzecznosc.utworzono)}): {p.sprzecznosc.opis}</p>
                   : straconyPrzezFirme && p.odebrane && (
                     <details className="mt-2">

@@ -42,7 +42,7 @@ Usługi w `deploy/docker-compose.yml` (każdy projekt ma własny komplet):
 | `baza` | PostgreSQL 16 w kontenerze, bez portów na zewnątrz, limit 512 MB RAM |
 | `migracje` | `prisma migrate deploy` przy każdym starcie, potem się kończy; ten sam obraz służy do seeda i tworzenia kont |
 | `aplikacja` | Next.js (`node server.js`), limit 768 MB RAM, port `127.0.0.1:${PORT_APLIKACJI}` |
-| `cron` | co minutę `/api/cron/kolejka` (wysyłki, czas reakcji, RODO, przeglądy, wnioski); co godzinę `/api/cron/kontrole` (zadania kontrolne + alerty); co 6 h `/api/cron/oferty` (feedy sklepów „Gdzie kupić” z adresem) |
+| `cron` | co minutę `/api/cron/kolejka` (wysyłki, czas reakcji i termin 48 h połączeń pomostowych, RODO, przeglądy, wnioski, pytania „Czy instalator był?”, retencja nagrań); co godzinę `/api/cron/kontrole` (zadania kontrolne + alerty); co 6 h `/api/cron/oferty` (feedy sklepów „Gdzie kupić” z adresem) |
 | `monitor` | co minutę `/api/zdrowie`; po 3 błędach z rzędu alert (`deploy/monitor.sh`) |
 | `kopie` | raz na dobę kopia bazy i plików do `deploy/kopie/` (`deploy/kopia.sh`), rotacja `KOPIE_DNI` |
 
@@ -171,6 +171,9 @@ Plik `deploy/.env` (wzór: `deploy/.env.przyklad`). Wartości sekretów nigdy ni
 | `KATALOG_PLIKOW` | ustawia compose | Katalog zdjęć i dokumentów (`/dane/pliki` w wolumenie `pliki`). |
 | `KATALOG_STANU_KOPII` | ustawia compose | Katalog plików stanu kopii i testu odtworzenia (`/kopie-stan`, tylko do odczytu). |
 | `ALLOW_PRIVATE_WEBHOOKS` | nie | Tylko lokalnie/dev: zezwala na webhooki i linki do adresów prywatnych. **Na serwerze nie ustawiaj.** |
+| `OPERATOR_POLACZEN` | nie | Operator telefonii połączeń pomostowych; `atrapa` (domyślnie – nic nie dzwoni). |
+| `OPERATOR_POLACZEN_SEKRET` | nie | Sekret podpisu webhooków operatora (`/api/centralka/webhook`, `/api/centralka/przychodzace`), min. 16 znaków; ma pierwszeństwo przed sekretem z panelu centralki. |
+| `NUMER_PIECOMATU` | nie | Jeden numer Piecomatu wyświetlany klientom. Pusty = „do weryfikacji”, poza demo „Zadzwoń do klienta” nieaktywne. |
 
 ### Tylko lokalnie / narzędzia
 
@@ -440,3 +443,18 @@ Rzeczy czekające na właściciela (bez nich produkcja działa na atrapach albo 
 - Przejście: `/idz/<id>` → link partnerski (szablon sklepu z `{url}`); kliknięcie zapisane w `KlikniecieOferty` bez IP i ciasteczek.
 - Ceneo API: atrapa do czasu otrzymania klucza (`CENEO_KLUCZ_API`).
 - Staging: oferty pokazowe (3 fikcyjne sklepy) – `sudo docker compose run --rm migracje npm run db:seed:oferty-demo` (działa tylko przy `DEMO_MODE=true`).
+
+## Połączenia pomostowe instalator–klient
+
+Moduł w panelu nadzoru `/panel/centralka` (domyślnie wyłączony). Instalator dzwoni z karty zapytania, operator łączy najpierw
+instalatora, potem klienta (numer klienta zna tylko operator, klient widzi `NUMER_PIECOMATU`). Wynik: „Spotkanie umówione”
+(e-maile do klienta i firmy, pełny lead do integracji, opłata wg trybu `trybRozliczeniaLeada`) albo „Kontakt stracony”
+(min. prób w różnych porach albo powód po odebranej rozmowie) → kolejna firma, po limicie przekazań – kolejka konsultanta.
+
+Webhooki operatora (podpis HMAC-SHA256 `X-Piecomat-Signature: t=…,v1=…`, tolerancja 5 min):
+- `POST /api/centralka/webhook` – status: `{ idPolaczenia, status: DZWONI|ODEBRANE|NIEODEBRANE|ZAJETE|BLAD|ZAKONCZONE, kiedy, czasSekund?, nagranieUrl? }` (idempotentny),
+- `POST /api/centralka/przychodzace` – klient oddzwania: `{ idPolaczenia, numerDzwoniacego, kiedy }` → `{ akcja: "polacz", numer, komunikatNagrywania, polaczenieId }` albo `{ akcja: "konsultant", powod }`.
+
+Dane pokazowe: `npm run db:seed:polaczenia-demo` (tylko `DEMO_MODE=true`). Wartości domyślne (48 h, 3 próby co 2 h, 3 przekazania,
+„za spotkanie”, pytanie 3 dni po spotkaniu, progi sprzeczności 1/2) – do potwierdzenia przez Kubę; okres przechowywania nagrań
+– do ustalenia z IOD (pusty = bez automatycznego kasowania).

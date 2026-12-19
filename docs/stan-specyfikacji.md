@@ -114,6 +114,7 @@ Tematy prowadzone w czasie audytu przez inne gałęzie – **teraz scalone i got
 | 15h Raporty | gotowe | – |
 | 15i Portfel i KSeF (test) | gotowe | decyzja księgowej, dostęp KSeF |
 | 15j Centralka (mock) | gotowe | operator VoIP |
+| Połączenia pomostowe instalator–klient | gotowe (atrapa operatora) | operator, `NUMER_PIECOMATU`, decyzje Kuby (wartości domyślne, tryb rozliczenia), okres nagrań z IOD |
 
 ## Zgody i strona prawna (sekcja 17)
 

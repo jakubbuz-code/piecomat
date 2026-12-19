@@ -657,6 +657,11 @@ model Instalator {
   opinie              Opinia[]
   zapytaniaSerwisowe  ZapytanieSerwisowe[]
   akceptacjeUmowy     AkceptacjaUmowy[]
+  // Połączenia pomostowe: blokada przydziałów po sprzecznościach (nagranie przeczy oznaczeniu „kontakt stracony”).
+  zablokowanoPrzydzialy DateTime?
+  powodBlokady          String?
+  wynikiKontaktu        WynikKontaktu[]
+  sprzecznosci          SprzecznoscPolaczenia[]
 }
 
 model ObszarDzialania {
@@ -759,6 +764,7 @@ model Zapytanie {
   kwotaOfertyBrutto   Int? // „sprawdzenie oferty”: kwota oferty, którą klient już ma [zł brutto]
   przebiegLejka       String? // losowy identyfikator przebiegu lejka (bez danych osobowych) – łączy z ZdarzenieSciezki
   atrybucja           Json? // pierwszy dotyk: strona wejścia, domena odsyłacza, utm, kanał
+  wynikiKontaktu      WynikKontaktu[]
 
   @@index([telefon, utworzono])
   @@index([instalatorId, status])
@@ -844,6 +850,8 @@ enum WynikPrzydzialu {
   ODRZUCONY
   WYGASLY
   COFNIETY // nadzór zmienił przydział ręcznie
+  SPOTKANIE // połączenia pomostowe: instalator umówił spotkanie (oględziny)
+  STRACONY // połączenia pomostowe: kontakt stracony – zapytanie przekazane dalej
 }
 
 /**
@@ -1111,6 +1119,11 @@ model PolaczenieTelefoniczne {
   kto          String
   demo         Boolean          @default(false)
   zmieniono    DateTime         @updatedAt
+  // Połączenia pomostowe: przydział, w ramach którego wykonano próbę, i nagranie u operatora (URL z webhooka).
+  przydzialId      String?
+  nagranieUrl      String?
+  nagranieUsunieto DateTime?
+  sprzecznosc      SprzecznoscPolaczenia?
 
   @@index([zapytanieId, rozpoczeto])
   @@index([instalatorId, rozpoczeto])
@@ -1921,4 +1934,57 @@ model ProsbaSprawdzeniaOferty {
 
   @@index([ip, utworzono])
   @@index([status, utworzono])
+}
+
+// ───────── Połączenia pomostowe instalator–klient (pomysł Kuby, 12.2026) ─────────
+// Jeden numer Piecomatu: instalator dzwoni z panelu przez operatora (nie widzi numeru klienta), ma termin na umówienie
+// spotkania. Wynik: „spotkanie umówione” (kontakt i e-maile) albo „kontakt stracony” (zapytanie do kolejnej firmy).
+
+enum WynikKontaktuPomostowego {
+  SPOTKANIE_UMOWIONE
+  KONTAKT_STRACONY
+}
+
+/** Wynik obsługi zapytania przez instalatora w ramach jednego przydziału (podstawa wskaźników wiarygodności). */
+model WynikKontaktu {
+  id                   String                   @id @default(cuid())
+  zapytanieId          String
+  zapytanie            Zapytanie                @relation(fields: [zapytanieId], references: [id])
+  instalatorId         String
+  instalator           Instalator               @relation(fields: [instalatorId], references: [id])
+  przydzialId          String?                  @unique // jeden wynik na przydział
+  wynik                WynikKontaktuPomostowego
+  terminSpotkania      DateTime?
+  powod                String? // kontakt stracony: brak_kontaktu | rezygnacja_klienta | niewlasciwy_numer | poza_obszarem | inne
+  opis                 String?
+  kto                  String
+  utworzono            DateTime                 @default(now())
+  // Ankieta „Czy instalator był?” (e-mail do klienta kilka dni po terminie spotkania; token jednorazowy – w bazie skrót).
+  ankietaSkrot         String?                  @unique
+  ankietaWyslano       DateTime?
+  wizytaPotwierdzona   Boolean?
+  ankietaOdpowiedziano DateTime?
+  demo                 Boolean                  @default(false)
+  sprzecznosci         SprzecznoscPolaczenia[]
+
+  @@index([instalatorId, utworzono])
+  @@index([wynik, terminSpotkania])
+  @@index([zapytanieId])
+}
+
+/** Sprzeczność stwierdzona przez nadzór po odsłuchu: instalator oznaczył „kontakt stracony”, a rozmowa wskazuje umówienie. */
+model SprzecznoscPolaczenia {
+  id              String                 @id @default(cuid())
+  polaczenieId    String                 @unique
+  polaczenie      PolaczenieTelefoniczne @relation(fields: [polaczenieId], references: [id])
+  wynikKontaktuId String?
+  wynikKontaktu   WynikKontaktu?         @relation(fields: [wynikKontaktuId], references: [id])
+  instalatorId    String
+  instalator      Instalator             @relation(fields: [instalatorId], references: [id])
+  opis            String
+  kto             String
+  utworzono       DateTime               @default(now())
+  demo            Boolean                @default(false)
+
+  @@index([instalatorId, utworzono])
 }

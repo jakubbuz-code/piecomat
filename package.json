@@ -12,7 +12,11 @@
     "test": "vitest run",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:seed:produkcja": "tsx prisma/seed-produkcja.ts",
+    "db:seed:oferty-demo": "tsx scripts/oferty-demo.ts",
+    "konto:utworz": "tsx scripts/utworz-konto.ts",
+    "e2e": "node scripts/e2e.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -20,14 +24,17 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "jose": "^6.3.0",
     "next": "^16.5.0",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3",
+    "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

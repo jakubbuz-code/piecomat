@@ -1,0 +1,9 @@
+# Dopisz do istniejącego Caddyfile, potem: caddy reload (certyfikat HTTPS Caddy pobierze sam).
+staging.piecomat.pl {
+	request_body {
+		max_size 20MB
+	}
+	# Cron wywołuje kontener wewnętrznie – z internetu niedostępny.
+	respond /api/cron/* 404
+	reverse_proxy 127.0.0.1:3100
+}

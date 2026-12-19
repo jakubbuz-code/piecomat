@@ -54,6 +54,7 @@ enum PoziomWymogu {
 
 enum StatusZapytania {
   NOWE
+  OCZEKUJE_NA_SMS
   DO_RECZNEGO_PRZYDZIALU
   PRZYDZIELONE
   PRZYJETE
@@ -62,6 +63,7 @@ enum StatusZapytania {
   OGLEDZINY
   OFERTA
   MONTAZ
+  MONTAZ_ZAKONCZONY // faza D: zapisano zamontowane urządzenie (Instalacja) – podstawa przeglądów i opinii
   WYGRANA
   PRZEGRANA
   WYGASLE
@@ -78,16 +80,33 @@ enum StatusDostarczenia {
 // ───────── Użytkownicy i role ─────────
 
 model Uzytkownik {
-  id           String      @id @default(cuid())
-  email        String      @unique
+  id           String             @id @default(cuid())
+  email        String             @unique
   imie         String?
   rola         Rola
   hasloHash    String?
   totpSekret   String? // 2FA dla nadzoru i admina (zaszyfrowany)
   instalatorId String?
-  instalator   Instalator? @relation(fields: [instalatorId], references: [id])
-  utworzono    DateTime    @default(now())
+  instalator   Instalator?        @relation(fields: [instalatorId], references: [id])
+  utworzono    DateTime           @default(now())
   logAudytu    LogAudytu[]
+  tokeny       TokenJednorazowy[]
+}
+
+/**
+ * Jednorazowe linki (aktywacja konta, ustawienie hasła). W bazie tylko skrót SHA-256 tokenu.
+ */
+model TokenJednorazowy {
+  id           String     @id @default(cuid())
+  uzytkownikId String
+  uzytkownik   Uzytkownik @relation(fields: [uzytkownikId], references: [id], onDelete: Cascade)
+  cel          String // aktywacja | haslo
+  skrot        String     @unique
+  wygasa       DateTime
+  uzyto        DateTime?
+  utworzono    DateTime   @default(now())
+
+  @@index([uzytkownikId, cel])
 }
 
 model LogAudytu {
@@ -104,9 +123,12 @@ model LogAudytu {
 // ───────── Regiony (TERYT) ─────────
 
 model Wojewodztwo {
-  id      String  @id // kod TERYT
-  nazwa   String
-  powiaty Powiat[]
+  id                String              @id // kod TERYT
+  nazwa             String
+  powiaty           Powiat[]
+  przydzialy        Przydzial[]
+  stawkiPrac        StawkaPrac[]
+  regulyAntysmogowe RegulaAntysmogowa[]
 }
 
 model Powiat {
@@ -118,10 +140,10 @@ model Powiat {
 }
 
 model Gmina {
-  id             String  @id // kod TERYT
-  nazwa          String
-  powiatId       String
-  powiat         Powiat  @relation(fields: [powiatId], references: [id])
+  id                String @id // kod TERYT
+  nazwa             String
+  powiatId          String
+  powiat            Powiat @relation(fields: [powiatId], references: [id])
   strefaKlimatyczna Int? // do uzupełnienia z normy – null = do weryfikacji
 }
 
@@ -133,86 +155,102 @@ model KodPocztowy {
 // ───────── Katalog ─────────
 
 model Kategoria {
-  id                 String               @id @default(cuid())
-  slug               String               @unique
+  id                 String              @id @default(cuid())
+  slug               String              @unique
   nazwa              String
   rodzicId           String?
-  rodzic             Kategoria?           @relation("Drzewo", fields: [rodzicId], references: [id])
-  dzieci             Kategoria[]          @relation("Drzewo")
-  poziom             PoziomKategorii      @default(B)
-  sprzedazBezMontazu Boolean              @default(false)
-  kolejnosc          Int                  @default(0)
+  rodzic             Kategoria?          @relation("Drzewo", fields: [rodzicId], references: [id])
+  dzieci             Kategoria[]         @relation("Drzewo")
+  poziom             PoziomKategorii     @default(B)
+  sprzedazBezMontazu Boolean             @default(false)
+  kolejnosc          Int                 @default(0)
   atrybuty           DefinicjaAtrybutu[]
   produkty           Produkt[]
+  regulyMarzy        RegulaMarzy[]
 }
 
 model DefinicjaAtrybutu {
-  id          String    @id @default(cuid())
-  kategoriaId String
-  kategoria   Kategoria @relation(fields: [kategoriaId], references: [id])
-  klucz       String
-  etykieta    String
-  jednostka   String?
-  typ         String // liczba | tekst | tak_nie | lista
-  opcje       Json?
-  porownywalny Boolean  @default(true)
-  kierunek    String? // "wiecej_lepiej" | "mniej_lepiej" – do wyróżniania różnic
+  id           String    @id @default(cuid())
+  kategoriaId  String
+  kategoria    Kategoria @relation(fields: [kategoriaId], references: [id])
+  klucz        String
+  etykieta     String
+  jednostka    String?
+  typ          String // liczba | tekst | tak_nie | lista
+  opcje        Json?
+  porownywalny Boolean   @default(true)
+  kierunek     String? // "wiecej_lepiej" | "mniej_lepiej" – do wyróżniania różnic
 
   @@unique([kategoriaId, klucz])
 }
 
 model Producent {
-  id              String         @id @default(cuid())
-  nazwa           String         @unique
-  strona          String?
-  licencjaZdjec   StatusLicencji @default(CZERWONY)
+  id                String         @id @default(cuid())
+  nazwa             String         @unique
+  strona            String?
+  licencjaZdjec     StatusLicencji @default(CZERWONY)
   licencjaSchematow StatusLicencji @default(CZERWONY)
-  notatkaZgody    String?
-  produkty        Produkt[]
+  notatkaZgody      String?
+  produkty          Produkt[]
+  regulyMarzy       RegulaMarzy[]
 }
 
 model Produkt {
-  id               String            @id @default(cuid())
-  producentId      String
-  producent        Producent         @relation(fields: [producentId], references: [id])
-  kategoriaId      String
-  kategoria        Kategoria         @relation(fields: [kategoriaId], references: [id])
-  model            String
-  slug             String            @unique
-  jestOsprzetem    Boolean           @default(false)
-  klasa            KlasaSprzetu?
-  mocNominalnaKw   Decimal?
-  mocMinKw         Decimal?
-  mocMaxKw         Decimal?
-  gwarancjaLata    Int?
-  wymaganiaGwarancji String?
-  wymiary          String?
-  wagaKg           Decimal?
-  zasilanie        String?
-  wymaga3Faz       TakNieNieznane    @default(NIEZNANE)
-  klasaEnergetyczna String?
-  ekoprojekt       TakNieNieznane    @default(NIEZNANE)
-  listaZum         TakNieNieznane    @default(NIEZNANE)
-  listaZumSprawdzono DateTime?
-  atrybuty         Json? // wartości wg DefinicjaAtrybutu, walidowane w aplikacji
-  opis             String?
-  zalety           String[]
-  wady             String[]
-  sourceUrl        String?
-  status           StatusWeryfikacji @default(DO_WERYFIKACJI)
-  zweryfikowano    DateTime?
-  zweryfikowal     String?
-  demo             Boolean           @default(false)
-  dokumenty        Dokument[]
-  ceny             Cena[]
-  grafiki          Grafika[]
-  wymaganiaKominowe WymaganieKominowe[]
+  id                      String               @id @default(cuid())
+  producentId             String
+  producent               Producent            @relation(fields: [producentId], references: [id])
+  kategoriaId             String
+  kategoria               Kategoria            @relation(fields: [kategoriaId], references: [id])
+  model                   String
+  slug                    String               @unique
+  jestOsprzetem           Boolean              @default(false)
+  klasa                   KlasaSprzetu?
+  mocNominalnaKw          Decimal?
+  mocMinKw                Decimal?
+  mocMaxKw                Decimal?
+  gwarancjaLata           Int?
+  wymaganiaGwarancji      String?
+  wymiary                 String?
+  wagaKg                  Decimal?
+  zasilanie               String?
+  wymaga3Faz              TakNieNieznane       @default(NIEZNANE)
+  klasaEnergetyczna       String?
+  ekoprojekt              TakNieNieznane       @default(NIEZNANE)
+  listaZum                TakNieNieznane       @default(NIEZNANE)
+  listaZumSprawdzono      DateTime?
+  atrybuty                Json? // wartości wg DefinicjaAtrybutu, walidowane w aplikacji
+  opis                    String?
+  zalety                  String[]
+  wady                    String[]
+  sourceUrl               String?
+  status                  StatusWeryfikacji    @default(DO_WERYFIKACJI)
+  zweryfikowano           DateTime?
+  zweryfikowal            String?
+  demo                    Boolean              @default(false)
+  // Interwał przeglądu z DTR / warunków gwarancji producenta (15c). null = brak danych → wartość z panelu przeglądów.
+  interwalPrzegladuMies   Int?
+  interwalPrzegladuZrodlo String? // URL dokumentu producenta
+  interwalPrzegladuStrona Int?
+  ean                     String?              @unique // GTIN (EAN-8/12/13/14) – do dopasowania cenników hurtowni
+  kodProducenta           String? // kod katalogowy producenta (znormalizowany: wielkie litery, bez spacji)
+  dokumenty               Dokument[]
+  ceny                    Cena[]
+  powiazaniaHurtowni      PowiazanieHurtowni[]
+  regulyMarzy             RegulaMarzy[]
+  pozycjeZamowien         PozycjaZamowienia[]
+  grafiki                 Grafika[]
+  wymaganiaKominowe       WymaganieKominowe[]
+  uwagiKontrolne          UwagaKontrolna[]
+  ofertySklepow           OfertaSklepu[]
+  dopasowaniaOfert        DopasowanieOferty[]
+
+  @@index([kodProducenta])
 }
 
 model Dokument {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   produktId String
-  produkt   Produkt  @relation(fields: [produktId], references: [id])
+  produkt   Produkt   @relation(fields: [produktId], references: [id])
   rodzaj    String // karta_techniczna | dtr | schemat | deklaracja
   nazwa     String
   url       String
@@ -221,79 +259,306 @@ model Dokument {
 }
 
 model WymaganieKominowe {
-  id         String       @id @default(cuid())
-  produktId  String
-  produkt    Produkt      @relation(fields: [produktId], references: [id])
-  klucz      String // np. ciag_min_pa, wklad_kominowy, srednica_czopucha_mm
-  wartosc    String?
-  jednostka  String?
-  poziom     PoziomWymogu @default(DO_WERYFIKACJI)
-  sourceUrl  String?
+  id              String            @id @default(cuid())
+  produktId       String
+  produkt         Produkt           @relation(fields: [produktId], references: [id])
+  klucz           String // np. ciag_min_pa, wklad_kominowy, srednica_czopucha_mm
+  wartosc         String?
+  jednostka       String?
+  poziom          PoziomWymogu      @default(DO_WERYFIKACJI)
+  sourceUrl       String?
   stronaDokumentu Int?
-  dataZrodla DateTime?
-  status     StatusWeryfikacji @default(DO_WERYFIKACJI)
+  dataZrodla      DateTime?
+  status          StatusWeryfikacji @default(DO_WERYFIKACJI)
 }
 
 model Grafika {
-  id          String         @id @default(cuid())
-  produktId   String?
-  produkt     Produkt?       @relation(fields: [produktId], references: [id])
-  url         String
-  wlasciciel  String?
-  licencja    StatusLicencji @default(CZERWONY)
-  notatka     String?
-  data        DateTime       @default(now())
+  id         String         @id @default(cuid())
+  produktId  String?
+  produkt    Produkt?       @relation(fields: [produktId], references: [id])
+  url        String
+  wlasciciel String?
+  licencja   StatusLicencji @default(CZERWONY)
+  notatka    String?
+  data       DateTime       @default(now())
 }
 
+/**
+ * Historia cen produktu (sekcja 6). Każdy import / zapis to NOWY wiersz z obowiazujeOd i źródłem – bez nadpisywania.
+ * zakupNetto = cena zakupu z cennika hurtowni; sprzedazBrutto = cena wpisana w panelu (np. średnia rynkowa + 5%).
+ * Cena sprzedaży z hurtowni liczona jest w locie (src/lib/hurtownie/ceny.ts): zakup × marża × VAT.
+ */
 model Cena {
-  id         String   @id @default(cuid())
-  produktId  String
-  produkt    Produkt  @relation(fields: [produktId], references: [id])
-  zakupNetto Decimal?
+  id             String         @id @default(cuid())
+  produktId      String
+  produkt        Produkt        @relation(fields: [produktId], references: [id])
+  zakupNetto     Decimal?
   sprzedazBrutto Decimal?
-  zrodlo     String // hurtownia:Hydro-Term | rynkowa+5% | reczna
-  obowiazujeOd DateTime @default(now())
+  zrodlo         String // hurtownia:Hydro-Term | rynkowa+5% | reczna
+  obowiazujeOd   DateTime       @default(now())
+  hurtowniaId    String?
+  hurtownia      Hurtownia?     @relation(fields: [hurtowniaId], references: [id])
+  importId       String?
+  import         ImportCennika? @relation(fields: [importId], references: [id])
+  dostepnosc     String? // tekst z cennika hurtowni (bez interpretacji)
+  jednostka      String?
+  kodHurtowni    String? // klucz wiersza w cenniku (EAN albo kod producenta)
+  autor          String?
+  demo           Boolean        @default(false)
+  utworzono      DateTime       @default(now())
+
+  @@index([produktId, obowiazujeOd])
+  @@index([hurtowniaId])
+}
+
+// ───────── Hurtownie: import cenników, marże, zamówienia (faza E, etapy 14–15) ─────────
+
+model Hurtownia {
+  id         String               @id @default(cuid())
+  nazwa      String               @unique
+  email      String? // adres zamówień (adapter e-mail – etap późniejszy)
+  aktywna    Boolean              @default(true)
+  notatka    String?
+  demo       Boolean              @default(false)
+  utworzono  DateTime             @default(now())
+  profile    ProfilMapowania[]
+  importy    ImportCennika[]
+  ceny       Cena[]
+  powiazania PowiazanieHurtowni[]
+  zamowienia ZamowienieHurtowni[]
+}
+
+/**
+ * Profil mapowania kolumn pliku hurtowni → pola Piecomatu. kolumny: ProfilKolumn (src/lib/hurtownie/mapowanie.ts):
+ * wartość = nazwa kolumny z nagłówka albo „#n” (numer kolumny od 1).
+ */
+model ProfilMapowania {
+  id           String          @id @default(cuid())
+  hurtowniaId  String
+  hurtownia    Hurtownia       @relation(fields: [hurtowniaId], references: [id])
+  nazwa        String
+  format       String          @default("csv")
+  kodowanie    String          @default("auto") // auto | utf-8 | windows-1250
+  separator    String          @default("auto") // auto | ; | , | tab
+  dziesietny   String          @default("auto") // auto | , | .
+  naglowek     Boolean         @default(true)
+  pominWierszy Int             @default(0)
+  kolumny      Json
+  zmienil      String?
+  zmieniono    DateTime        @updatedAt
+  utworzono    DateTime        @default(now())
+  importy      ImportCennika[]
+
+  @@unique([hurtowniaId, nazwa])
+}
+
+enum StatusImportu {
+  PODGLAD // wczytany, czeka na zatwierdzenie – ceny jeszcze nie zapisane
+  ZATWIERDZONY
+  ODRZUCONY
+}
+
+/**
+ * Jeden wczytany plik cennika. Surowe wiersze zostają do ponownego przeliczenia po zmianie profilu.
+ */
+model ImportCennika {
+  id           String           @id @default(cuid())
+  hurtowniaId  String
+  hurtownia    Hurtownia        @relation(fields: [hurtowniaId], references: [id])
+  profilId     String?
+  profil       ProfilMapowania? @relation(fields: [profilId], references: [id])
+  status       StatusImportu    @default(PODGLAD)
+  plikNazwa    String
+  plikSha256   String
+  rozmiar      Int
+  kodowanie    String? // wykryte
+  separator    String? // wykryty
+  surowe       Json // { l: numer linii, k: komórki }[]
+  raport       Json? // RaportImportu (src/lib/hurtownie/importuj.ts)
+  wierszy      Int              @default(0)
+  dopasowane   Int              @default(0)
+  nowe         Int              @default(0)
+  bledy        Int              @default(0)
+  obowiazujeOd DateTime
+  utworzyl     String
+  utworzono    DateTime         @default(now())
+  zdecydowal   String?
+  zdecydowano  DateTime?
+  demo         Boolean          @default(false)
+  ceny         Cena[]
+
+  @@index([hurtowniaId, utworzono])
+}
+
+/**
+ * Ręczne dopasowanie: klucz z cennika hurtowni (EAN / kod) → produkt. Używane w kolejnych importach.
+ */
+model PowiazanieHurtowni {
+  id          String    @id @default(cuid())
+  hurtowniaId String
+  hurtownia   Hurtownia @relation(fields: [hurtowniaId], references: [id])
+  klucz       String
+  produktId   String
+  produkt     Produkt   @relation(fields: [produktId], references: [id])
+  autor       String
+  utworzono   DateTime  @default(now())
+
+  @@unique([hurtowniaId, klucz])
+}
+
+enum ZakresMarzy {
+  GLOBALNA
+  KATEGORIA
+  PRODUCENT
+  PRODUKT
+}
+
+/**
+ * Reguły marży – PUSTE domyślnie (nic nie wymyślamy). Historia: każda zmiana to nowy wiersz z obowiazujeOd;
+ * marzaProc = null wyłącza regułę dla zakresu. Kolejność: produkt → producent → kategoria → globalna.
+ */
+model RegulaMarzy {
+  id           String      @id @default(cuid())
+  zakres       ZakresMarzy
+  kategoriaId  String?
+  kategoria    Kategoria?  @relation(fields: [kategoriaId], references: [id])
+  producentId  String?
+  producent    Producent?  @relation(fields: [producentId], references: [id])
+  produktId    String?
+  produkt      Produkt?    @relation(fields: [produktId], references: [id])
+  marzaProc    Decimal?
+  obowiazujeOd DateTime    @default(now())
+  autor        String
+  notatka      String?
+  utworzono    DateTime    @default(now())
+
+  @@index([zakres, obowiazujeOd])
+}
+
+enum StatusZamowienia {
+  SZKIC
+  DO_WYSLANIA
+  WYSLANE // atrapa adaptera – nic nie trafia do hurtowni
+  POTWIERDZONE
+  DOSTARCZONE
+  ANULOWANE
+  ZWROT
+  REKLAMACJA
+}
+
+/**
+ * Zamówienie do hurtowni z pozycji BOM zestawu (szkielet etapu 15: bez płatności i bez wysyłki).
+ */
+model ZamowienieHurtowni {
+  id                  String              @id @default(cuid())
+  numer               String              @unique
+  hurtowniaId         String
+  hurtownia           Hurtownia           @relation(fields: [hurtowniaId], references: [id])
+  zapytanieId         String?
+  zapytanie           Zapytanie?          @relation(fields: [zapytanieId], references: [id])
+  status              StatusZamowienia    @default(SZKIC)
+  notatka             String?
+  historia            Json // { status, kto, kiedy, uwaga? }[]
+  utworzyl            String
+  utworzono           DateTime            @default(now())
+  zmieniono           DateTime            @updatedAt
+  demo                Boolean             @default(false)
+  pozycje             PozycjaZamowienia[]
+  /// Etap 15: zamówienie klienta, którego towar zamawiamy (dostawa na adres klienta).
+  zamowienieKlientaId String?
+  zamowienieKlienta   ZamowienieKlienta?  @relation(fields: [zamowienieKlientaId], references: [id])
+  adresDostawy        Json? // { odbiorca, ulica, kodPocztowy, miejscowosc, telefon } – kopia z zamówienia klienta
+
+  @@index([status, utworzono])
+  @@index([zamowienieKlientaId])
+}
+
+model PozycjaZamowienia {
+  id              String             @id @default(cuid())
+  zamowienieId    String
+  zamowienie      ZamowienieHurtowni @relation(fields: [zamowienieId], references: [id], onDelete: Cascade)
+  produktId       String?
+  produkt         Produkt?           @relation(fields: [produktId], references: [id])
+  nazwa           String
+  ilosc           Decimal
+  jednostka       String
+  ean             String?
+  kodProducenta   String?
+  cenaZakupuNetto Decimal? // ostatnia cena tej hurtowni w chwili tworzenia; null = do weryfikacji
+  uwaga           String?
 }
 
 // ───────── Cenniki prac ─────────
 
 model PozycjaPrac {
-  id       String @id @default(cuid())
-  klucz    String @unique
-  nazwa    String
+  id        String       @id @default(cuid())
+  klucz     String       @unique
+  nazwa     String
   jednostka String // szt | mb | kpl
+  stawki    StawkaPrac[]
 }
 
+/**
+ * Stawka za pozycję prac. Historia: każda zmiana to nowy wiersz (obowiazujeOd, zmienil), bez nadpisywania.
+ * Obowiązuje najnowszy wiersz dla klucza (pozycja, instalator, województwo, powiat); kwotaBrutto = null
+ * w najnowszym wierszu oznacza usunięcie stawki. instalatorId = null → cennik regionalny (nadzór).
+ */
 model StawkaPrac {
-  id            String   @id @default(cuid())
-  pozycjaId     String
-  instalatorId  String? // null = cennik regionalny
-  wojewodztwoId String?
-  powiatId      String?
-  kwotaNetto    Decimal?
-  obowiazujeOd  DateTime @default(now())
-  zmienil       String?
+  id             String       @id @default(cuid())
+  pozycjaId      String
+  pozycja        PozycjaPrac  @relation(fields: [pozycjaId], references: [id])
+  instalatorId   String? // null = cennik regionalny
+  instalator     Instalator?  @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  wojewodztwoId  String? // null = stawka ogólna instalatora
+  wojewodztwo    Wojewodztwo? @relation(fields: [wojewodztwoId], references: [id], onDelete: Restrict)
+  powiatId       String? // nazwa powiatu (do czasu importu TERYT, jak w Przydzial); powiat nadpisuje województwo
+  kwotaBrutto    Decimal? // stawka brutto (klienci indywidualni) – wycena sumuje brutto z brutto, bez przeliczeń VAT
+  obowiazujeOd   DateTime     @default(now())
+  nr             Int          @unique @default(autoincrement()) // kolejność zapisu: rozstrzyga remis przy tej samej obowiazujeOd
+  zmienil        String?
+  demo           Boolean      @default(false)
+  doWyjasnienia  Boolean      @default(false) // nadzór: odchylenie od cennika regionalnego do wyjaśnienia
+  notatkaNadzoru String?
+
+  @@index([pozycjaId, instalatorId, wojewodztwoId, powiatId, obowiazujeOd])
+  @@index([instalatorId])
+  @@index([wojewodztwoId])
 }
 
 // ───────── Reguły: dotacje, antysmog, współczynniki ─────────
 
 model RegulaDotacji {
-  id          String    @id @default(cuid())
-  wersja      Int
-  program     String    @default("Czyste Powietrze")
-  dane        Json // progi, poziomy, kwoty – puste do uzupełnienia z dokumentów NFOŚiGW
+  id           String    @id @default(cuid())
+  wersja       Int // każda zmiana = nowa wersja (wersja + 1), bez nadpisywania historii
+  program      String    @default("Czyste Powietrze")
+  dane         Json // DaneRegulyDotacji (src/lib/dotacje/reguly.ts) – liczby puste do uzupełnienia z dokumentów NFOŚiGW
   obowiazujeOd DateTime?
   obowiazujeDo DateTime?
-  zatwierdzil String?
+  zatwierdzil  String?
+  notatka      String?
+  utworzono    DateTime  @default(now())
+  demo         Boolean   @default(false)
+
+  @@unique([program, wersja])
 }
 
 model RegulaAntysmogowa {
-  id            String    @id @default(cuid())
+  id            String      @id @default(cuid())
   wojewodztwoId String
-  gminaId       String?
-  tresc         Json
+  wojewodztwo   Wojewodztwo @relation(fields: [wojewodztwoId], references: [id], onDelete: Restrict)
+  gminaId       String? // kod TERYT, gdy słownik gmin będzie uzupełniony
+  gmina         String? // nazwa gminy (małe litery) – wyjątek gminny; null = reguła dla całego województwa
+  tresc         Json // TrescRegulyAntysmogowej (src/lib/antysmog/reguly.ts) – do uzupełnienia przez właściciela
   obowiazujeOd  DateTime?
   obowiazujeDo  DateTime?
+  grupa         String // id pierwszej wersji reguły; kolejne wersje tej samej reguły mają tę samą grupę
+  wersja        Int         @default(1) // numer wersji w grupie; najwyższa wersja = obecna treść reguły
+  zmienil       String?
+  utworzono     DateTime    @default(now())
+  demo          Boolean     @default(false)
+
+  @@unique([grupa, wersja])
+  @@index([wojewodztwoId, gmina])
 }
 
 model Konfiguracja {
@@ -303,24 +568,95 @@ model Konfiguracja {
   zmieniono   DateTime @updatedAt
 }
 
+// ───────── Schematy producentów → reguły doboru (sekcja 8) ─────────
+
+enum StatusSchematu {
+  SZKIC // przygotowany (np. przez agenta), nieużywany w doborze
+  ZATWIERDZONY // zatwierdzony przez nadzór techniczny – jedyny używany w doborze
+  WYCOFANY // wycofany przez nadzór – nieużywany
+}
+
+/**
+ * Reguła doboru osprzętu na podstawie schematu hydraulicznego / montażowego producenta.
+ * Każda zmiana treści wraca do SZKIC – schemat trzeba zatwierdzić ponownie.
+ */
+model SchematProducenta {
+  id             String         @id @default(cuid())
+  nazwa          String
+  producent      String // nazwa producenta (jak Producent.nazwa)
+  kategorie      String[] // slugi kategorii, dla których obowiązuje
+  produkty       String[] // slugi produktów; puste = wszystkie urządzenia producenta w kategoriach
+  warunki        Json // WarunkiSchematu (src/lib/silnik/schematy.ts)
+  elementy       Json // ElementSchematu[] (src/lib/silnik/schematy.ts)
+  zrodloDokument String? // nazwa dokumentu producenta (DTR, katalog schematów)
+  zrodloUrl      String?
+  zrodloStrona   Int?
+  zrodloData     DateTime?
+  dokumentId     String? // Dokument.id, gdy dokument jest w bazie
+  licencja       StatusLicencji @default(CZERWONY) // grafika schematu publicznie tylko przy ZIELONY
+  status         StatusSchematu @default(SZKIC)
+  przygotowal    String?
+  zatwierdzil    String?
+  zatwierdzono   DateTime?
+  notatka        String?
+  demo           Boolean        @default(false)
+  utworzono      DateTime       @default(now())
+  zmieniono      DateTime       @updatedAt
+
+  @@index([status, producent])
+}
+
 // ───────── Instalatorzy i zapytania ─────────
 
+enum StatusKontaInstalatora {
+  ZGLOSZONY // zgłoszenie z formularza, czeka na weryfikację nadzoru
+  AKTYWNY
+  ODRZUCONY
+  ZAWIESZONY
+}
+
 model Instalator {
-  id            String   @id @default(cuid())
-  nazwa         String
-  nip           String   @unique
-  aktywny       Boolean  @default(false)
-  wstrzymany    Boolean  @default(false)
-  kategorie     String[]
-  osobaKontaktowa String?
-  telefon       String?
-  email         String?
-  demo          Boolean  @default(false)
-  uzytkownicy   Uzytkownik[]
-  obszary       ObszarDzialania[]
-  przydzialy    Przydzial[]
-  polaczenia    PolaczenieCrm[]
-  zapytania     Zapytanie[]
+  id                  String                   @id @default(cuid())
+  nazwa               String
+  nip                 String                   @unique
+  aktywny             Boolean                  @default(false) // przyjmuje zapytania (przydziały); true tylko przy statusKonta = AKTYWNY
+  statusKonta         StatusKontaInstalatora   @default(ZGLOSZONY)
+  adres               String?
+  obszarUwagi         String? // powiaty wpisane w zgłoszeniu – nadzór ustawia obszar ręcznie
+  odbiorZgloszony     String? // email | webhook | crm – deklaracja z formularza
+  nipSprawdzono       DateTime? // ręczne sprawdzenie NIP przez nadzór (biała lista VAT / CEIDG / KRS – bez łączenia z API)
+  nipSprawdzil        String?
+  notatkaWeryfikacji  String?
+  powodOdrzucenia     String?
+  umowaZaakceptowano  DateTime?
+  ipZgloszenia        String?
+  zgloszono           DateTime                 @default(now())
+  certyfikaty         Certyfikat[]
+  pliki               Plik[]
+  wstrzymany          Boolean                  @default(false)
+  kategorie           String[]
+  osobaKontaktowa     String?
+  telefon             String?
+  email               String?
+  demo                Boolean                  @default(false)
+  uzytkownicy         Uzytkownik[]
+  obszary             ObszarDzialania[]
+  przydzialy          Przydzial[]
+  polaczenia          PolaczenieCrm[]
+  zapytania           Zapytanie[]
+  kluczeApi           KluczApi[]
+  zgloszenia          ZgloszenieNiepoprawne[]
+  przydzialyZapytan   PrzydzialZapytania[]
+  stawkiPrac          StawkaPrac[]
+  cenaZapytaniaGrosze Int? // cena zapytania dla tej firmy (nadpisuje cenę ogólną z Konfiguracja); null = cena ogólna
+  wpisyPortfela       WpisPortfela[]
+  platnosci           PlatnoscPortfela[]
+  faktury             Faktura[]
+  polaczeniaTel       PolaczenieTelefoniczne[]
+  instalacje          Instalacja[]
+  opinie              Opinia[]
+  zapytaniaSerwisowe  ZapytanieSerwisowe[]
+  akceptacjeUmowy     AkceptacjaUmowy[]
 }
 
 model ObszarDzialania {
@@ -332,66 +668,1257 @@ model ObszarDzialania {
 }
 
 model Przydzial {
-  id            String     @id @default(cuid())
+  id            String      @id @default(cuid())
   instalatorId  String
-  instalator    Instalator @relation(fields: [instalatorId], references: [id])
+  instalator    Instalator  @relation(fields: [instalatorId], references: [id])
   wojewodztwoId String
-  powiatId      String? // powiat nadpisuje województwo
-  kolejnosc     Int        @default(0)
+  wojewodztwo   Wojewodztwo @relation(fields: [wojewodztwoId], references: [id])
+  powiatId      String? // nazwa powiatu (do czasu importu TERYT); powiat nadpisuje województwo
+  kolejnosc     Int         @default(0)
+
+  @@index([wojewodztwoId])
 }
 
 model PolaczenieCrm {
-  id           String     @id @default(cuid())
+  id           String      @id @default(cuid())
   instalatorId String?
   instalator   Instalator? @relation(fields: [instalatorId], references: [id])
   rodzaj       String // webhook | email | crm:<nazwa>
-  konfiguracja Json // URL, mapowanie pól; sekrety szyfrowane osobno
-  aktywne      Boolean    @default(true)
+  konfiguracja Json // URL, mapowanie pól (bez sekretów)
+  sekret       String? // zaszyfrowany (AES-256-GCM, src/lib/sekrety.ts)
+  aktywne      Boolean     @default(true)
+  zmieniono    DateTime    @default(now()) @updatedAt
+}
+
+model KluczApi {
+  id             String     @id @default(cuid())
+  instalatorId   String
+  instalator     Instalator @relation(fields: [instalatorId], references: [id])
+  prefiks        String     @unique
+  skrot          String
+  nazwa          String?
+  utworzono      DateTime   @default(now())
+  ostatnieUzycie DateTime?
+  uniewazniony   DateTime?
 }
 
 model Zapytanie {
-  id            String          @id @default(cuid())
-  numer         String          @unique
-  status        StatusZapytania @default(NOWE)
-  imie          String
-  telefon       String
-  email         String?
-  kodPocztowy   String
-  gminaId       String?
-  daneDomu      Json
-  wynikDoboru   Json?
-  zestaw        Json?
-  bom           Json?
-  wycena        Json?
-  zrodlo        Json? // UTM, gclid, strona wejścia
-  instalatorId  String?
-  instalator    Instalator?     @relation(fields: [instalatorId], references: [id])
-  demo          Boolean         @default(false)
-  utworzono     DateTime        @default(now())
-  zgody         Zgoda[]
-  dostarczenia  Dostarczenie[]
+  id                  String                   @id @default(cuid())
+  numer               String                   @unique
+  status              StatusZapytania          @default(NOWE)
+  imie                String
+  telefon             String // znormalizowany: 9 cyfr
+  email               String?
+  kodPocztowy         String
+  wojewodztwo         String?
+  powiat              String?
+  kategoria           String?
+  produktSlug         String?
+  wersja              String?
+  termin              String?
+  gminaId             String?
+  daneDomu            Json
+  wynikDoboru         Json?
+  zestaw              Json?
+  bom                 Json?
+  wycena              Json?
+  zrodlo              Json? // UTM, gclid, strona wejścia
+  ryzyko              Json? // ocena ryzyka (punkty, powody, decyzja)
+  ip                  String?
+  instalatorId        String?
+  instalator          Instalator?              @relation(fields: [instalatorId], references: [id])
+  demo                Boolean                  @default(false)
+  utworzono           DateTime                 @default(now())
+  zgody               Zgoda[]
+  dostarczenia        Dostarczenie[]
+  kodSms              KodSms?
+  przyjeto            DateTime?
+  terminPrzyjecia     DateTime?
+  zanonimizowano      DateTime? // RODO: dane osobowe usunięte, statystyka zostaje
+  zgloszenie          ZgloszenieNiepoprawne?
+  przydzialy          PrzydzialZapytania[]
+  pliki               Plik[]
+  zamowienia          ZamowienieHurtowni[]
+  zamowienieKlienta   ZamowienieKlienta?
+  konfiguracjaStatus  StatusKonfiguracji       @default(NIEZWERYFIKOWANA) // sekcja 11: weryfikacja przez instalatora przed płatnością
+  konfiguracjaUwagi   String?
+  pierwszyKontakt     DateTime? // 15j/15a: pierwsze połączenie instalatora z klientem przez centralkę
+  polaczenia          PolaczenieTelefoniczne[]
+  numerPosredniczacy  NumerPosredniczacy?
+  zgloszeniaOfert     ZgloszenieOferty[]
+  wersjaTokenuStrefy  Int                      @default(0) // claim „wer” w tokenie strefy klienta; podbicie (anonimizacja RODO) unieważnia stare linki
+  instalacja          Instalacja?
+  wniosekDotacji      WniosekDotacji?
+  opinia              Opinia?
+  wnioskiFinansowania WniosekFinansowania[]
+  // Wartość leada i atrybucja (architekt, 12.12): typ zapytania, migawka mocy i dotacji, lejek i pierwszy dotyk.
+  typZapytania        TypZapytania             @default(WYCENA)
+  mocKw               Float? // moc z doboru w chwili wysłania (null = do weryfikacji)
+  dotacja             Json? // szacunek dotacji z silnika w chwili wysłania (status, kwota albo powód „do weryfikacji”)
+  wiadomosc           String? // opis od klienta – instalator widzi dopiero po przyjęciu (może zawierać dane osobowe)
+  kwotaOfertyBrutto   Int? // „sprawdzenie oferty”: kwota oferty, którą klient już ma [zł brutto]
+  przebiegLejka       String? // losowy identyfikator przebiegu lejka (bez danych osobowych) – łączy z ZdarzenieSciezki
+  atrybucja           Json? // pierwszy dotyk: strona wejścia, domena odsyłacza, utm, kanał
+
+  @@index([telefon, utworzono])
+  @@index([instalatorId, status])
+  @@index([ip, utworzono]) // limit zapytań z IP (AUD-029)
 }
 
 model Dostarczenie {
-  id          String             @id @default(cuid())
-  zapytanieId String
-  zapytanie   Zapytanie          @relation(fields: [zapytanieId], references: [id])
-  kanal       String
-  status      StatusDostarczenia @default(W_KOLEJCE)
-  proby       Int                @default(0)
-  kluczIdempotencji String       @unique
-  odpowiedz   String?
-  kiedy       DateTime           @default(now())
+  id                String             @id @default(cuid())
+  zapytanieId       String
+  zapytanie         Zapytanie          @relation(fields: [zapytanieId], references: [id])
+  kanal             String // webhook | crm:mock | email | email:awaryjny
+  cel               String? // instalatorId albo "piecomat"
+  status            StatusDostarczenia @default(W_KOLEJCE)
+  proby             Int                @default(0)
+  kluczIdempotencji String             @unique
+  odpowiedz         String?
+  czasMs            Int?
+  nastepnaProba     DateTime?
+  kiedy             DateTime           @default(now())
+  zmieniono         DateTime           @updatedAt
+
+  @@index([status, nastepnaProba])
 }
 
 model Zgoda {
+  id                  String             @id @default(cuid())
+  zapytanieId         String?
+  zapytanie           Zapytanie?         @relation(fields: [zapytanieId], references: [id])
+  odbiorcaPoradnikaId String?
+  odbiorcaPoradnika   OdbiorcaPoradnika? @relation(fields: [odbiorcaPoradnikaId], references: [id], onDelete: Cascade)
+  rodzaj              String
+  wersjaTresci        Int
+  udzielona           Boolean
+  ip                  String?
+  formularz           String
+  kiedy               DateTime           @default(now())
+  zgloszenieOfertyId  String?
+  zgloszenieOferty    ZgloszenieOferty?  @relation(fields: [zgloszenieOfertyId], references: [id], onDelete: Cascade)
+}
+
+model KodSms {
+  id           String    @id @default(cuid())
+  zapytanieId  String    @unique
+  zapytanie    Zapytanie @relation(fields: [zapytanieId], references: [id])
+  skrot        String
+  proby        Int       @default(0)
+  wygasa       DateTime
+  wyslano      Int       @default(1)
+  potwierdzono DateTime?
+}
+
+// ───────── Zgłoszenia niepoprawnych zapytań (sekcja 16) ─────────
+
+enum StatusZgloszenia {
+  OCZEKUJE
+  UZNANE
+  ODRZUCONE
+}
+
+model ZgloszenieNiepoprawne {
+  id           String           @id @default(cuid())
+  zapytanieId  String           @unique
+  zapytanie    Zapytanie        @relation(fields: [zapytanieId], references: [id])
+  instalatorId String
+  instalator   Instalator       @relation(fields: [instalatorId], references: [id])
+  powod        String
+  opis         String?
+  zglosil      String // e-mail użytkownika albo api:<instalatorId>
+  status       StatusZgloszenia @default(OCZEKUJE)
+  uzasadnienie String? // decyzja nadzoru
+  rozpatrzyl   String?
+  utworzono    DateTime         @default(now())
+  rozpatrzono  DateTime?
+
+  @@index([status, utworzono])
+}
+
+// ───────── Czas reakcji instalatora (15a) ─────────
+
+enum WynikPrzydzialu {
+  AKTYWNY
+  PRZYJETY
+  ODRZUCONY
+  WYGASLY
+  COFNIETY // nadzór zmienił przydział ręcznie
+}
+
+/**
+ * Każde przekazanie zapytania instalatorowi: podstawa statystyk czasu reakcji i widoku „wygasło”.
+ */
+model PrzydzialZapytania {
+  id           String          @id @default(cuid())
+  zapytanieId  String
+  zapytanie    Zapytanie       @relation(fields: [zapytanieId], references: [id])
+  instalatorId String
+  instalator   Instalator      @relation(fields: [instalatorId], references: [id])
+  przydzielono DateTime        @default(now())
+  termin       DateTime?
+  zakonczono   DateTime?
+  wynik        WynikPrzydzialu @default(AKTYWNY)
+
+  @@index([wynik, termin])
+  @@index([instalatorId, wynik])
+  @@index([zapytanieId])
+}
+
+// ───────── Weryfikacja konfiguracji, pliki, e-maile (etapy 6–7) ─────────
+
+enum StatusKonfiguracji {
+  NIEZWERYFIKOWANA
+  ZATWIERDZONA
+  POPRAWIONA // instalator poprawił konfigurację (opis w konfiguracjaUwagi) – traktowana jak zatwierdzona
+  OGLEDZINY // potrzebne oględziny przed zatwierdzeniem
+}
+
+/**
+ * Plik przesłany przez klienta (zdjęcia do zapytania) albo instalatora (certyfikaty, polisa OC).
+ * Treść w katalogu z env KATALOG_PLIKOW (poza public), nazwa pliku na dysku = klucz (losowy).
+ * status: ZOLTY = czeka na sprawdzenie, ZIELONY = sprawdzony (dopiero wtedy wyświetlany), CZERWONY = odrzucony.
+ */
+model Plik {
+  id              String             @id @default(cuid())
+  zapytanieId     String?
+  zapytanie       Zapytanie?         @relation(fields: [zapytanieId], references: [id])
+  instalatorId    String?
+  instalator      Instalator?        @relation(fields: [instalatorId], references: [id])
+  rodzaj          String // zdjecie | certyfikat | polisa_oc | dokument_wniosku
+  nazwa           String // oryginalna nazwa (oczyszczona) – tylko do wyświetlenia
+  typ             String // MIME ustalony z sygnatury pliku, nie z rozszerzenia
+  rozmiar         Int
+  sha256          String
+  klucz           String             @unique
+  status          StatusLicencji     @default(ZOLTY)
+  sprawdzil       String?
+  sprawdzono      DateTime?
+  notatka         String?
+  utworzono       DateTime           @default(now())
+  usunieto        DateTime? // RODO: treść usunięta z dysku
+  certyfikat      Certyfikat?
+  kampania        KampaniaReklamowa?
+  dokumentWniosku DokumentWniosku?
+
+  @@index([zapytanieId])
+  @@index([instalatorId])
+}
+
+model Certyfikat {
+  id           String     @id @default(cuid())
+  instalatorId String
+  instalator   Instalator @relation(fields: [instalatorId], references: [id])
+  rodzaj       String // uprawnienie | oc
+  nazwa        String
+  wazneDo      DateTime?
+  plikId       String?    @unique
+  plik         Plik?      @relation(fields: [plikId], references: [id])
+  utworzono    DateTime   @default(now())
+
+  @@index([instalatorId])
+  @@index([wazneDo])
+}
+
+/**
+ * Skrzynka nadawcza e-maili. Bez wybranego dostawcy wiadomości trafiają tylko tutaj (atrapa) – podgląd w panelu nadzoru.
+ */
+model WiadomoscEmail {
+  id           String   @id @default(cuid())
+  do           String
+  temat        String
+  tresc        String
+  szablon      String
+  zalaczniki   Json?
+  dostawca     String // atrapa | smtp
+  status       String // ATRAPA | WYSLANO | BLAD
+  odpowiedz    String?
+  zapytanieId  String?
+  instalatorId String?
+  utworzono    DateTime @default(now())
+
+  @@index([utworzono])
+  @@index([do])
+}
+
+/**
+ * Zapis na poradnik PDF (lead magnet, sekcja 13). Zgody w tabeli Zgoda.
+ */
+model OdbiorcaPoradnika {
+  id             String    @id @default(cuid())
+  email          String
+  ip             String?
+  utworzono      DateTime  @default(now())
+  wyslano        DateTime?
+  zanonimizowano DateTime?
+  zgody          Zgoda[]
+
+  @@index([email])
+  @@index([ip, utworzono])
+}
+
+// ───────── Portfel instalatora i faktury przez KSeF (15i) ─────────
+
+enum RodzajWpisuPortfela {
+  DOLADOWANIE
+  OPLATA_ZAPYTANIE
+  ZWROT_ZAPYTANIE
+  KOREKTA
+}
+
+/**
+ * Księga portfela: każdy wpis jest niezmienialny (trigger w bazie blokuje UPDATE i DELETE).
+ * Saldo = suma kwot wpisów instalatora. Kwoty w groszach: dodatnia = uznanie, ujemna = obciążenie.
+ * kluczIdempotencji: ta sama operacja zapisana dwa razy daje jeden wpis.
+ */
+model WpisPortfela {
+  id                String              @id @default(cuid())
+  instalatorId      String
+  instalator        Instalator          @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  rodzaj            RodzajWpisuPortfela
+  kwotaGrosze       Int
+  saldoPoGrosze     BigInt // saldo po wpisie (dla historii, w puli wpisu: demo albo rzeczywistej); źródłem prawdy jest suma kwot
+  kluczIdempotencji String              @unique
+  zapytanieId       String?
+  zgloszenieId      String?
+  platnoscId        String?
+  opis              String?
+  uzasadnienie      String? // korekta nadzoru: wymagane
+  kto               String
+  utworzono         DateTime            @default(now())
+  demo              Boolean             @default(false)
+
+  @@index([instalatorId, utworzono])
+  @@index([zapytanieId])
+}
+
+enum StatusPlatnosci {
+  OCZEKUJE
+  OPLACONA
+  ANULOWANA
+}
+
+/**
+ * Doładowanie portfela przez operatora płatności. Na start wyłącznie atrapa (tryb testowy).
+ */
+model PlatnoscPortfela {
+  id           String          @id @default(cuid())
+  instalatorId String
+  instalator   Instalator      @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  kwotaGrosze  Int
+  status       StatusPlatnosci @default(OCZEKUJE)
+  operator     String // "atrapa" – operator płatności do wyboru
+  testowa      Boolean         @default(true)
+  zewnetrzneId String?
+  kto          String
+  utworzono    DateTime        @default(now())
+  oplacono     DateTime?
+  faktura      Faktura?
+
+  @@index([instalatorId, utworzono])
+}
+
+enum StatusFaktury {
+  ROBOCZA
+  WYSLANA
+  PRZYJETA
+  ODRZUCONA
+}
+
+/**
+ * Faktura. Numer nadawany przy wysyłce do KSeF (robocza nie ma numeru). Dane sprzedawcy i nabywcy
+ * zapisywane jako kopia z chwili wystawienia. Kwoty w groszach, stawka VAT z Konfiguracja (null = faktury wyłączone).
+ */
+model Faktura {
+  id                    String             @id @default(cuid())
+  numer                 String?            @unique
+  status                StatusFaktury      @default(ROBOCZA)
+  rodzaj                String // doladowanie | zapytania | reklama | partner
+  instalatorId          String?
+  instalator            Instalator?        @relation(fields: [instalatorId], references: [id], onDelete: Restrict)
+  platnoscId            String?            @unique
+  platnosc              PlatnoscPortfela?  @relation(fields: [platnoscId], references: [id], onDelete: Restrict)
+  sprzedawca            Json
+  nabywca               Json
+  pozycje               Json
+  stawkaVatProc         Int
+  nettoGrosze           Int
+  vatGrosze             Int
+  bruttoGrosze          Int
+  dataWystawienia       DateTime?
+  numerReferencyjnyKsef String?
+  numerKsef             String?
+  komunikatKsef         String?
+  srodowiskoKsef        String? // "atrapa" | "test" | "produkcja"
+  wyslano               DateTime?
+  rozstrzygnieto        DateTime?
+  utworzyl              String
+  utworzono             DateTime           @default(now())
+  zmieniono             DateTime           @updatedAt
+  demo                  Boolean            @default(false)
+  kampaniaId            String?
+  kampania              KampaniaReklamowa? @relation(fields: [kampaniaId], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@index([instalatorId])
+  @@index([kampaniaId])
+}
+
+/**
+ * Licznik numerów faktur w roku (numeracja ciągła, nadawana w transakcji).
+ */
+model LicznikFaktur {
+  seria   String @default("FV") // "FV" – faktury rzeczywiste, "TEST" – faktury z płatności testowych (osobna numeracja)
+  rok     Int // rok w strefie Europe/Warsaw
+  ostatni Int    @default(0)
+
+  @@id([seria, rok])
+}
+
+// ───────── Centralka Piecomatu (15j) ─────────
+
+enum StatusPolaczenia {
+  ZAINICJOWANE
+  DZWONI
+  ODEBRANE
+  NIEODEBRANE
+  ZAJETE
+  BLAD
+  ZAKONCZONE
+}
+
+/**
+ * Połączenie instalatora z klientem przez centralkę (operator VoIP za adapterem; na start atrapa).
+ * Zapis: kto, kiedy, czas trwania, czy klient odebrał. Statusy aktualizuje webhook operatora (podpisany).
+ * Bez numerów telefonów – numery są w zapytaniu i u instalatora.
+ */
+model PolaczenieTelefoniczne {
+  id           String           @id @default(cuid())
+  zapytanieId  String
+  zapytanie    Zapytanie        @relation(fields: [zapytanieId], references: [id])
+  instalatorId String
+  instalator   Instalator       @relation(fields: [instalatorId], references: [id])
+  kierunek     String // z_panelu | przez_numer (klient/instalator dzwoni na numer pośredniczący)
+  operator     String // "atrapa" – dostawca VoIP do wyboru
+  zewnetrzneId String           @unique
+  status       StatusPolaczenia @default(ZAINICJOWANE)
+  odebrane     Boolean          @default(false)
+  rozpoczeto   DateTime         @default(now())
+  odebrano     DateTime?
+  zakonczono   DateTime?
+  czasSekund   Int?
+  nagrywane    Boolean          @default(false)
+  kto          String
+  demo         Boolean          @default(false)
+  zmieniono    DateTime         @updatedAt
+
+  @@index([zapytanieId, rozpoczeto])
+  @@index([instalatorId, rozpoczeto])
+}
+
+/**
+ * Numer pośredniczący centralki przypisany do zapytania (przekierowanie do instalatora).
+ */
+model NumerPosredniczacy {
+  id           String    @id @default(cuid())
+  zapytanieId  String    @unique
+  zapytanie    Zapytanie @relation(fields: [zapytanieId], references: [id])
+  numer        String
+  operator     String
+  przydzielono DateTime  @default(now())
+  zwolniono    DateTime?
+  demo         Boolean   @default(false)
+
+  @@index([numer])
+}
+
+// ───────── Reklamy i partnerzy (15g) ─────────
+
+enum StatusKampanii {
+  SZKIC
+  DO_AKCEPTACJI
+  ZAAKCEPTOWANA
+  ODRZUCONA
+  WSTRZYMANA
+  ZAKONCZONA
+}
+
+/**
+ * Kampania reklamowa w slocie zdefiniowanym w kodzie (src/lib/reklamy/sloty.ts). Na stronie tylko po akceptacji nadzoru,
+ * zawsze z oznaczeniem „Reklama”/„Partner”. Targetowanie kontekstowe (kategoria, województwo), bez profilowania.
+ * Cena kampanii: null = do ustalenia (faktura niedostępna).
+ */
+model KampaniaReklamowa {
+  id                String               @id @default(cuid())
+  nazwa             String
+  reklamodawca      String
+  reklamodawcaNip   String?
+  reklamodawcaAdres String?
+  reklamodawcaEmail String?
+  slot              String
+  kategorie         String[]
+  wojewodztwa       String[]
+  od                DateTime
+  do                DateTime
+  tytul             String
+  tekst             String?
+  link              String
+  kreacjaPlikId     String?              @unique
+  kreacja           Plik?                @relation(fields: [kreacjaPlikId], references: [id])
+  tekstAlternatywny String?
+  limitWyswietlen   Int?
+  cenaGrosze        Int?
+  status            StatusKampanii       @default(SZKIC)
+  utworzyl          String
+  zaakceptowal      String?
+  zaakceptowano     DateTime?
+  powodOdrzucenia   String?
+  utworzono         DateTime             @default(now())
+  zmieniono         DateTime             @updatedAt
+  demo              Boolean              @default(false)
+  statystyki        StatystykaKampanii[]
+  faktury           Faktura[]
+
+  @@index([slot, status])
+}
+
+/**
+ * Zagregowane liczniki (dzień × kampania) – bez identyfikatorów użytkowników. Liczone tylko po zgodzie cookies.
+ */
+model StatystykaKampanii {
+  kampaniaId   String
+  kampania     KampaniaReklamowa @relation(fields: [kampaniaId], references: [id], onDelete: Cascade)
+  dzien        DateTime          @db.Date
+  wyswietlenia Int               @default(0)
+  klikniecia   Int               @default(0)
+
+  @@id([kampaniaId, dzien])
+}
+
+// ───────── Oferty dodatkowe (15f) ─────────
+
+/**
+ * Kategoria oferty dodatkowej z partnerem i sposobem przekazania zapytania. Domyślnie wyłączona.
+ */
+model KategoriaOferty {
+  id                     String             @id @default(cuid())
+  slug                   String             @unique
+  nazwa                  String
+  opis                   String?
+  partner                String?
+  kanal                  String // email | webhook
+  adres                  String? // e-mail albo URL webhooka partnera
+  sekret                 String? // zaszyfrowany (src/lib/sekrety.ts) – podpis webhooka
+  pokazPrzyKategoriach   String[] // reguła: kategorie doboru, przy których pokazujemy ofertę (pusta = przy każdej)
+  pokazGdyBrakOcieplenia Boolean            @default(false)
+  aktywna                Boolean            @default(false)
+  kolejnosc              Int                @default(0)
+  demo                   Boolean            @default(false)
+  utworzono              DateTime           @default(now())
+  zmieniono              DateTime           @updatedAt
+  zgloszenia             ZgloszenieOferty[]
+}
+
+/**
+ * Zapytanie klienta przekazywane partnerowi oferty dodatkowej – tylko po osobnej zgodzie (tabela Zgoda).
+ */
+model ZgloszenieOferty {
+  id             String          @id @default(cuid())
+  kategoriaId    String
+  kategoria      KategoriaOferty @relation(fields: [kategoriaId], references: [id])
+  zapytanieId    String?
+  zapytanie      Zapytanie?      @relation(fields: [zapytanieId], references: [id])
+  imie           String
+  telefon        String
+  email          String?
+  kodPocztowy    String?
+  kontekst       Json?
+  kanal          String
+  status         String // W_KOLEJCE | ATRAPA | DOSTARCZONE | BLAD
+  odpowiedz      String?
+  ip             String?
+  utworzono      DateTime        @default(now())
+  zanonimizowano DateTime?
+  demo           Boolean         @default(false)
+  zgody          Zgoda[]
+
+  @@index([kategoriaId, utworzono])
+  @@index([ip, utworzono])
+}
+
+// ───────── Faza D: obsługa klienta po zapytaniu (15b, 15c, 15d, 15e, 15h) ─────────
+
+/**
+ * Zamontowane urządzenie (15c). Powstaje, gdy instalator ustawi status „montaż zakończony”.
+ */
+model Instalacja {
+  id                     String                   @id @default(cuid())
+  zapytanieId            String                   @unique
+  zapytanie              Zapytanie                @relation(fields: [zapytanieId], references: [id])
+  instalatorId           String
+  instalator             Instalator               @relation(fields: [instalatorId], references: [id])
+  produktSlug            String?
+  urzadzenie             String // producent i model wpisany przez instalatora
+  numerSeryjny           String?
+  dataMontazu            DateTime
+  ostatniPrzeglad        DateTime? // data ostatniego wykonanego przeglądu (z zapytania serwisowego)
+  przypomnieniaWylaczone DateTime? // klient wyłączył przypomnienia jednym kliknięciem
+  zglosil                String
+  utworzono              DateTime                 @default(now())
+  demo                   Boolean                  @default(false)
+  przypomnienia          PrzypomnieniePrzegladu[]
+  zapytaniaSerwisowe     ZapytanieSerwisowe[]
+
+  @@index([instalatorId])
+}
+
+model PrzypomnieniePrzegladu {
+  id              String     @id @default(cuid())
+  instalacjaId    String
+  instalacja      Instalacja @relation(fields: [instalacjaId], references: [id], onDelete: Cascade)
+  terminPrzegladu DateTime
+  numer           Int // 1 = pierwsze przypomnienie przed terminem, kolejne = ponowienia bez potwierdzenia
+  kanal           String     @default("email")
+  wiadomoscId     String?
+  wyslano         DateTime   @default(now())
+
+  @@unique([instalacjaId, terminPrzegladu, numer])
+}
+
+enum StatusSerwisu {
+  NOWE
+  UMOWIONE
+  WYKONANE
+  ANULOWANE
+}
+
+/**
+ * Zapytanie serwisowe powstaje DOPIERO po potwierdzeniu klienta („potwierdzam, chcę umówić przegląd”).
+ */
+model ZapytanieSerwisowe {
+  id              String        @id @default(cuid())
+  instalacjaId    String
+  instalacja      Instalacja    @relation(fields: [instalacjaId], references: [id], onDelete: Cascade)
+  instalatorId    String
+  instalator      Instalator    @relation(fields: [instalatorId], references: [id])
+  terminPrzegladu DateTime
+  status          StatusSerwisu @default(NOWE)
+  umowiono        DateTime? // termin wizyty
+  wykonano        DateTime?
+  notatka         String?
+  utworzono       DateTime      @default(now())
+  zmieniono       DateTime      @updatedAt
+
+  @@unique([instalacjaId, terminPrzegladu])
+  @@index([instalatorId, status])
+}
+
+/**
+ * Wniosek o dotację (15d). Platforma porządkuje dokumenty i status – nie składa wniosku.
+ */
+model WniosekDotacji {
+  id                 String            @id @default(cuid())
+  zapytanieId        String            @unique
+  zapytanie          Zapytanie         @relation(fields: [zapytanieId], references: [id])
+  program            String            @default("Czyste Powietrze")
+  scenariusz         String? // klucz scenariusza z ustawień modułu (lista dokumentów zależy od scenariusza)
+  etap               String // klucz etapu z ustawień modułu
+  terminUzupelnienia DateTime? // termin na złożenie / uzupełnienie wniosku – podstawa przypomnień
+  odhaczone          Json? // { [kluczDokumentu]: { kto, kiedy } } – pozycje listy oznaczone jako gotowe
+  uwagi              String?
+  przypomnianoBraki  DateTime?
+  utworzono          DateTime          @default(now())
+  zmieniono          DateTime          @updatedAt
+  dokumenty          DokumentWniosku[]
+}
+
+model DokumentWniosku {
+  id        String         @id @default(cuid())
+  wniosekId String
+  wniosek   WniosekDotacji @relation(fields: [wniosekId], references: [id], onDelete: Cascade)
+  klucz     String // klucz pozycji z listy wymaganych dokumentów
+  plikId    String         @unique
+  plik      Plik           @relation(fields: [plikId], references: [id])
+  dodal     String // klient | e-mail instalatora / nadzoru
+  utworzono DateTime       @default(now())
+
+  @@index([wniosekId])
+}
+
+enum StatusOpinii {
+  OCZEKUJE
+  ZATWIERDZONA
+  ODRZUCONA
+}
+
+/**
+ * Opinia o instalatorze (15b). Zbierana od startu; publikacja i wpływ na rekomendacje tylko po włączeniu przez nadzór.
+ */
+model Opinia {
+  id              String       @id @default(cuid())
+  zapytanieId     String       @unique // jedna opinia na zrealizowane zlecenie
+  zapytanie       Zapytanie    @relation(fields: [zapytanieId], references: [id])
+  instalatorId    String
+  instalator      Instalator   @relation(fields: [instalatorId], references: [id])
+  ocena           Int // 1–5 gwiazdek
+  komentarz       String?
+  status          StatusOpinii @default(OCZEKUJE)
+  moderowal       String?
+  moderowano      DateTime?
+  powodOdrzucenia String?
+  odpowiedz       String? // odpowiedź instalatora
+  odpowiedziano   DateTime?
+  utworzono       DateTime     @default(now())
+  demo            Boolean      @default(false) // z zapytania demo – nie liczy się do ocen publicznych
+
+  @@index([instalatorId, status])
+}
+
+/**
+ * Wniosek o finansowanie przekazany partnerowi (15e) – tylko po osobnej zgodzie klienta.
+ */
+model WniosekFinansowania {
   id          String    @id @default(cuid())
   zapytanieId String
   zapytanie   Zapytanie @relation(fields: [zapytanieId], references: [id])
-  rodzaj      String
-  wersjaTresci Int
-  udzielona   Boolean
-  ip          String?
-  formularz   String
-  kiedy       DateTime  @default(now())
+  partner     String
+  kwotaGrosze Int
+  okresMies   Int
+  status      String // PRZEKAZANY | BLAD
+  idPartnera  String?
+  odpowiedz   String?
+  utworzono   DateTime  @default(now())
+
+  @@index([zapytanieId])
+}
+
+enum EtapSciezki {
+  START_DOBORU
+  WYNIK
+  ZAPYTANIE
+  PRZYJETE
+  MONTAZ
+  PRZEWODNIK_START
+  PRZEWODNIK_KROK
+  PRZEWODNIK_WYNIK
+  KLIK_GDZIE_KUPIC
+  ZAPYTANIE_START
+  KARTA_DOMU_PDF
+}
+
+/**
+ * Zdarzenia ścieżki do raportu konwersji (15h). Bez danych osobowych: bez IP, identyfikatorów, ciasteczek.
+ */
+model ZdarzenieSciezki {
+  id          String      @id @default(cuid())
+  etap        EtapSciezki
+  kategoria   String?
+  wojewodztwo String?
+  kiedy       DateTime    @default(now())
+  krok        Int? // numer kroku przewodnika (PRZEWODNIK_KROK)
+  przebieg    String? // losowy identyfikator przebiegu lejka (karta przeglądarki), bez IP i ciasteczek
+  kanal       String? // kategoria źródła pierwszego dotyku (bezposrednie, wyszukiwarka, platne, ...)
+
+  @@index([etap, kiedy])
+  @@index([przebieg])
+}
+
+// ───────── Treści prawne: zgody i umowa instalatora (sekcja 17) ─────────
+
+/**
+ * Wersjonowana treść prawna: zgoda (rodzaj = klucz zgody, np. „kontakt_telefoniczny”) albo umowa instalatora
+ * („umowa_instalatora”). Nowa treść = nowa wersja (bez nadpisywania). Obowiązuje najwyższa wersja z obowiazujeOd ≤ teraz.
+ * Log zgód (Zgoda.wersjaTresci) wskazuje wersję widzianą przez klienta.
+ */
+model TrescPrawna {
+  id           String            @id @default(cuid())
+  rodzaj       String
+  wersja       Int
+  tytul        String
+  tresc        String
+  obowiazujeOd DateTime          @default(now())
+  autor        String?
+  utworzono    DateTime          @default(now())
+  akceptacje   AkceptacjaUmowy[]
+
+  @@unique([rodzaj, wersja])
+}
+
+/**
+ * Log akceptacji umowy z Piecomatem przez instalatora: wersja, kto, kiedy, IP.
+ */
+model AkceptacjaUmowy {
+  id           String      @id @default(cuid())
+  trescId      String
+  tresc        TrescPrawna @relation(fields: [trescId], references: [id])
+  instalatorId String
+  instalator   Instalator  @relation(fields: [instalatorId], references: [id])
+  uzytkownik   String? // e-mail konta, które zaakceptowało
+  ip           String?
+  kiedy        DateTime    @default(now())
+
+  @@unique([trescId, instalatorId])
+  @@index([instalatorId])
+}
+
+// ───────── Etap 15: sprzedaż zestawów (sekcje 11 i 14) ─────────
+
+enum StatusZamowieniaKlienta {
+  OCZEKUJE_NA_PLATNOSC
+  ZALICZKA_OPLACONA
+  OPLACONE
+  ZAMOWIONE // zamówienie przekazane do hurtowni
+  WYSLANE // hurtownia wysłała towar do klienta
+  DOSTARCZONE
+  ODSTAPIENIE // konsument odstąpił od umowy (14 dni) – czeka na zwrot towaru i płatności
+  ZWROT
+  REKLAMACJA
+  ANULOWANE
+}
+
+enum RodzajPlatnosciKlienta {
+  ZALICZKA
+  CALOSC
+  DOPLATA
+}
+
+enum RodzajWpisuSprzedazy {
+  WPLATA
+  ZWROT
+}
+
+/**
+ * Zamówienie klienta na zatwierdzony zestaw (jedno na zapytanie; anulowane można przygotować ponownie).
+ * Kwoty w groszach (Int). Opłacona kwota = suma wpisów WpisSprzedazy (niezmienialnych).
+ */
+model ZamowienieKlienta {
+  id                     String                     @id @default(cuid())
+  numer                  String                     @unique
+  zapytanieId            String                     @unique
+  zapytanie              Zapytanie                  @relation(fields: [zapytanieId], references: [id], onDelete: Restrict)
+  status                 StatusZamowieniaKlienta    @default(OCZEKUJE_NA_PLATNOSC)
+  kwotaBruttoGrosze      Int
+  konsument              Boolean // prawo odstąpienia 14 dni
+  odbiorca               String?
+  ulica                  String?
+  kodPocztowy            String?
+  miejscowosc            String?
+  telefon                String?
+  email                  String?
+  regulaminWersja        Int
+  regulaminZaakceptowano DateTime
+  ip                     String?
+  dostarczono            DateTime?
+  odstapiono             DateTime?
+  historia               Json // { status, kto, kiedy, uwaga? }[]
+  demo                   Boolean                    @default(false)
+  utworzono              DateTime                   @default(now())
+  zmieniono              DateTime                   @updatedAt
+  pozycje                PozycjaZamowieniaKlienta[]
+  platnosci              PlatnoscKlienta[]
+  wpisy                  WpisSprzedazy[]
+  zamowieniaHurtowni     ZamowienieHurtowni[]
+  zdarzeniaCrm           ZdarzenieCrm[]
+  wplatyDoWyjasnienia    WplataDoWyjasnienia[]
+
+  @@index([status, utworzono])
+}
+
+/**
+ * Pozycja zamówienia klienta: migawka cen z chwili przygotowania zamówienia (Decimal).
+ */
+model PozycjaZamowieniaKlienta {
+  id              String            @id @default(cuid())
+  zamowienieId    String
+  zamowienie      ZamowienieKlienta @relation(fields: [zamowienieId], references: [id], onDelete: Cascade)
+  produktId       String?
+  slug            String?
+  nazwa           String
+  ilosc           Decimal
+  jednostka       String
+  cenaBrutto      Decimal // jednostkowa cena sprzedaży brutto
+  cenaNetto       Decimal? // jednostkowa netto ze źródła ceny (null = liczona z VAT albo do weryfikacji)
+  vatProc         Decimal? // stawka VAT z konfiguracji w chwili zamówienia (null = do ustalenia)
+  cenaZakupuNetto Decimal? // null = do weryfikacji
+  zrodloCeny      String
+}
+
+/**
+ * Płatność klienta u operatora płatności (na start wyłącznie atrapa w trybie testowym).
+ */
+model PlatnoscKlienta {
+  id           String                 @id @default(cuid())
+  zamowienieId String
+  zamowienie   ZamowienieKlienta      @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  rodzaj       RodzajPlatnosciKlienta
+  kwotaGrosze  Int
+  status       StatusPlatnosci        @default(OCZEKUJE)
+  operator     String
+  testowa      Boolean                @default(true)
+  zewnetrzneId String?                @unique
+  utworzono    DateTime               @default(now())
+  oplacono     DateTime?
+
+  @@index([zamowienieId, utworzono])
+}
+
+enum StatusWplatyDoWyjasnienia {
+  DO_WYJASNIENIA
+  ZWROCONA
+  WYJASNIONA
+}
+
+/**
+ * Wpłata, którą operator potwierdził dla płatności już anulowanej (np. zmiana konfiguracji w trakcie płacenia).
+ * Nie wchodzi do księgi ani salda zamówienia – nadzór dostaje alert i decyduje: zwrot klientowi albo wyjaśnienie.
+ * Jedna na płatność (powtórzone powiadomienie nie dubluje).
+ */
+model WplataDoWyjasnienia {
+  id           String                    @id @default(cuid())
+  platnoscId   String                    @unique
+  zamowienieId String
+  zamowienie   ZamowienieKlienta         @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  kwotaGrosze  Int
+  zewnetrzneId String?
+  zdarzenieId  String?
+  status       StatusWplatyDoWyjasnienia @default(DO_WYJASNIENIA)
+  powod        String
+  kto          String
+  demo         Boolean                   @default(false)
+  utworzono    DateTime                  @default(now())
+  rozpatrzono  DateTime?
+  rozpatrzyl   String?
+
+  @@index([status, utworzono])
+}
+
+/**
+ * Księga płatności klienta: każda wpłata i zwrot to nowy, niezmienialny wpis (trigger w bazie).
+ * kwotaGrosze: + wpłata, − zwrot. Saldo zamówienia = suma.
+ */
+model WpisSprzedazy {
+  id                String               @id @default(cuid())
+  zamowienieId      String
+  zamowienie        ZamowienieKlienta    @relation(fields: [zamowienieId], references: [id], onDelete: Restrict)
+  rodzaj            RodzajWpisuSprzedazy
+  kwotaGrosze       Int
+  kluczIdempotencji String               @unique
+  platnoscId        String?
+  opis              String?
+  kto               String
+  utworzono         DateTime             @default(now())
+  demo              Boolean              @default(false)
+
+  @@index([zamowienieId, utworzono])
+}
+
+/**
+ * Zdarzenia do CRM (outbox): zapis w transakcji zmiany, dostarczenie przez łącznik (mock) z ponawianiem.
+ */
+model ZdarzenieCrm {
+  id                String             @id @default(cuid())
+  rodzaj            String // np. zamowienie.status, zamowienie.platnosc
+  kanal             String // crm:mock
+  zamowienieId      String?
+  zamowienie        ZamowienieKlienta? @relation(fields: [zamowienieId], references: [id], onDelete: SetNull)
+  zapytanieId       String?
+  dane              Json
+  kluczIdempotencji String             @unique
+  status            StatusDostarczenia @default(W_KOLEJCE)
+  proby             Int                @default(0)
+  odpowiedz         String?
+  nastepnaProba     DateTime?
+  utworzono         DateTime           @default(now())
+  zmieniono         DateTime           @updatedAt
+
+  @@index([status, nastepnaProba])
+  @@index([zamowienieId])
+}
+
+/**
+ * Regulamin sprzedaży – wersjonowany (każda zmiana = nowa wersja). Szkic do uzupełnienia przez prawnika.
+ */
+model RegulaminSprzedazy {
+  id        String   @id @default(cuid())
+  wersja    Int      @unique
+  tresc     String
+  szkic     Boolean  @default(true)
+  utworzyl  String
+  utworzono DateTime @default(now())
+}
+
+// ───────── Zadania kontrolne i monitoring (sekcja 16, etap 16) ─────────
+
+enum RodzajKontroli {
+  LINK_DOKUMENTU
+  WIEK_CENY
+  LISTA_ZUM
+}
+
+enum StatusUwagi {
+  OTWARTA
+  ROZPATRZONA
+}
+
+/**
+ * Wynik okresowej kontroli (linki do dokumentów producentów, wiekowe ceny, lista ZUM) – trafia na listę „Do weryfikacji”.
+ * Kontrola NIGDY nie zmienia danych produktu sama: decyzję podejmuje nadzór.
+ * odcisk = stan, który wykryto (np. kod HTTP, id ceny); po rozpatrzeniu ten sam stan nie otwiera uwagi ponownie.
+ */
+model UwagaKontrolna {
+  id              String         @id @default(cuid())
+  rodzaj          RodzajKontroli
+  produktId       String?
+  produkt         Produkt?       @relation(fields: [produktId], references: [id])
+  obiekt          String // Link | Cena | Produkt
+  obiektId        String
+  opis            String
+  szczegoly       Json?
+  odcisk          String
+  status          StatusUwagi    @default(OTWARTA)
+  wykryto         DateTime       @default(now())
+  ostatnioWykryto DateTime       @default(now())
+  rozpatrzyl      String?
+  rozpatrzono     DateTime?
+  notatka         String?
+
+  @@unique([rodzaj, obiektId])
+  @@index([status, rodzaj])
+}
+
+/**
+ * Ostatnie sprawdzenie adresu dokumentu producenta (jeden wpis na adres, nawet gdy używa go kilka dokumentów).
+ */
+model SprawdzenieLinku {
+  url         String   @id
+  sprawdzono  DateTime
+  ok          Boolean
+  kodHttp     Int?
+  blad        String?
+  bledyZRzedu Int      @default(0)
+}
+
+/**
+ * Błędy serwera do podglądu w /panel/system – bez danych osobowych: wzorzec trasy (bez wartości parametrów), oczyszczony komunikat.
+ */
+model BladSerwera {
+  id        String   @id @default(cuid())
+  kiedy     DateTime @default(now())
+  idZadania String
+  trasa     String?
+  metoda    String?
+  rodzaj    String
+  komunikat String
+  skrot     String? // digest pokazywany użytkownikowi na stronie błędu
+
+  @@index([kiedy])
+}
+
+// ───────── „Gdzie kupić”: oferty sklepów z linkami partnerskimi (afiliacja) ─────────
+// Osobne źródło przychodu niż leady instalacyjne – nie łączyć z zapytaniami ani portfelem instalatorów.
+
+enum RodzajZrodlaOfert {
+  FEED_XML // feed sklepu: format Ceneo XML albo Google Merchant (RSS/Atom)
+  FEED_CSV // plik CSV z nagłówkiem (kolumny opisane w panelu)
+  CENEO_API // Ceneo Program Partnerski – adapter czeka na klucz API
+  RECZNE // oferty wpisywane ręcznie w panelu
+}
+
+enum DostepnoscOferty {
+  DOSTEPNY // wysyłka do 24 h
+  DO_3_DNI
+  DO_TYGODNIA
+  POWYZEJ_TYGODNIA
+  NA_ZAMOWIENIE
+  NIEDOSTEPNY
+  BRAK_INFORMACJI
+}
+
+/**
+ * Sklep (albo sieć partnerska) dostarczający oferty. Jeden sklep = jedno źródło.
+ */
+model ZrodloOfert {
+  id            String              @id @default(cuid())
+  sklep         String              @unique // nazwa sklepu pokazywana klientom
+  rodzaj        RodzajZrodlaOfert
+  adresFeedu    String? // https – pobieranie ręczne z panelu albo cronem
+  /**
+   * Szablon linku partnerskiego, np. https://siec.example/klik?url={url}; pusty = URL z feedu bez zmian (feed z już otagowanymi linkami).
+   */
+  szablonLinku  String?
+  program       String? // nazwa programu / sieci partnerskiej (informacyjnie)
+  /**
+   * Po ilu godzinach od ostatniej aktualizacji oferta znika ze strony. Ustawienie właściciela, nie parametr techniczny.
+   */
+  waznoscGodzin Int                 @default(72)
+  aktywne       Boolean             @default(true)
+  notatka       String?
+  demo          Boolean             @default(false)
+  ostatniImport DateTime?
+  utworzono     DateTime            @default(now())
+  oferty        OfertaSklepu[]
+  importy       ImportOfert[]
+  dopasowania   DopasowanieOferty[]
+  klikniecia    KlikniecieOferty[]
+}
+
+model OfertaSklepu {
+  id           String             @id @default(cuid())
+  zrodloId     String
+  zrodlo       ZrodloOfert        @relation(fields: [zrodloId], references: [id])
+  produktId    String
+  produkt      Produkt            @relation(fields: [produktId], references: [id])
+  klucz        String // identyfikator pozycji w feedzie sklepu (id oferty, EAN albo kod)
+  url          String // adres oferty w sklepie (z feedu); link partnerski budowany przy przekierowaniu
+  cenaBrutto   Decimal
+  kosztDostawy Decimal? // null = brak informacji w feedzie
+  dostawaOpis  String?
+  dostepnosc   DostepnoscOferty   @default(BRAK_INFORMACJI)
+  aktualizacja DateTime // kiedy sklep ostatnio potwierdził cenę (import feedu)
+  aktywna      Boolean            @default(true) // false = zniknęła z feedu albo wyłączona w panelu
+  demo         Boolean            @default(false)
+  utworzono    DateTime           @default(now())
+  klikniecia   KlikniecieOferty[]
+
+  @@unique([zrodloId, klucz])
+  @@index([produktId, aktywna])
+}
+
+/**
+ * Wczytanie feedu – raport bez danych osobowych.
+ */
+model ImportOfert {
+  id         String      @id @default(cuid())
+  zrodloId   String
+  zrodlo     ZrodloOfert @relation(fields: [zrodloId], references: [id])
+  plikNazwa  String
+  wierszy    Int         @default(0)
+  dopasowane Int         @default(0)
+  doKolejki  Int         @default(0)
+  wylaczone  Int         @default(0)
+  bledy      Int         @default(0)
+  raport     Json? // pierwsze błędy wierszy
+  utworzyl   String
+  utworzono  DateTime    @default(now())
+
+  @@index([zrodloId, utworzono])
+}
+
+enum StatusDopasowania {
+  OCZEKUJE // kolejka ręcznego dopasowania w panelu
+  POWIAZANE // nadzór wskazał produkt – używane w kolejnych importach
+  POMINIETE // pozycja nie dotyczy katalogu (np. części, akcesoria)
+}
+
+/**
+ * Pozycja feedu bez dopasowania po EAN / kodzie producenta + decyzja nadzoru (pamiętana dla kolejnych importów).
+ */
+model DopasowanieOferty {
+  id            String            @id @default(cuid())
+  zrodloId      String
+  zrodlo        ZrodloOfert       @relation(fields: [zrodloId], references: [id])
+  klucz         String
+  ean           String?
+  kodProducenta String?
+  nazwa         String?
+  cenaBrutto    Decimal?
+  url           String?
+  status        StatusDopasowania @default(OCZEKUJE)
+  produktId     String?
+  produkt       Produkt?          @relation(fields: [produktId], references: [id])
+  zdecydowal    String?
+  ostatnio      DateTime          @default(now()) // ostatni import, w którym pozycja wystąpiła
+  utworzono     DateTime          @default(now())
+
+  @@unique([zrodloId, klucz])
+  @@index([status])
+}
+
+/**
+ * Przejście do sklepu przez /idz/[id]. Bez danych osobowych: bez IP, ciasteczek i identyfikatora klienta.
+ * Do rozliczeń z partnerami i statystyk w panelu (kliknięcia per sklep).
+ */
+model KlikniecieOferty {
+  id         String       @id @default(cuid())
+  ofertaId   String
+  oferta     OfertaSklepu @relation(fields: [ofertaId], references: [id])
+  zrodloId   String
+  zrodlo     ZrodloOfert  @relation(fields: [zrodloId], references: [id])
+  produktId  String
+  miejsce    String? // karta | lista | dobor | pasek
+  cenaBrutto Decimal // cena w chwili kliknięcia
+  demo       Boolean      @default(false)
+  utworzono  DateTime     @default(now())
+
+  @@index([zrodloId, utworzono])
+  @@index([utworzono])
+}
+
+/** Rodzaj zapytania klienta (architekt, 12.12): wycena montażu, prośba o oględziny, sprawdzenie posiadanej oferty. */
+enum TypZapytania {
+  WYCENA
+  OGLEDZINY
+  SPRAWDZENIE_OFERTY
+}
+
+/// Karta domu PDF wysłana e-mailem z przewodnika (UX). Bez telefonu i bez przekazania instalatorowi – to nie jest lead.
+/// Parametry = odpowiedzi przewodnika (adres URL bez danych osobowych). Zgoda marketingowa opcjonalna, z wersją treści.
+model OdbiorcaKartyDomu {
+  id                  String    @id @default(cuid())
+  email               String
+  parametry           String
+  zgodaMarketing      Boolean   @default(false)
+  wersjaZgodyMarketing Int?
+  ip                  String?
+  utworzono           DateTime  @default(now())
+  wyslano             DateTime?
+  zanonimizowano      DateTime?
+
+  @@index([email])
+  @@index([ip, utworzono])
+}
+
+/**
+ * Historia ceny „Gdzie kupić”: najniższa aktualna cena brutto w sklepach partnerskich danego dnia (zapis przy imporcie
+ * feedu i odświeżeniu ofert). Bez relacji do Produkt (nie zmieniamy istniejącego modelu) – produktId jak w KlikniecieOferty.
+ */
+model CenaOfertDzienna {
+  id            String   @id @default(cuid())
+  produktId     String
+  dzien         DateTime @db.Date
+  najnizsza     Decimal
+  liczbaSklepow Int
+  demo          Boolean  @default(false)
+  aktualizacja  DateTime @default(now())
+
+  @@unique([produktId, dzien])
+}
+
+// ───────── Marka: ręczne sprawdzenie oferty instalatora (/sprawdz-oferte) ─────────
+// Klient prosi o ręczną weryfikację oferty (concierge). Docelowo: Zapytanie z polem typZapytania = „sprawdzenie oferty”
+// (model architekta) – do czasu scalenia osobny, minimalny model. Plik oferty na dysku (KATALOG_PLIKOW), nie w public/.
+model ProsbaSprawdzeniaOferty {
+  id             String    @id @default(cuid())
+  numer          String    @unique
+  status         String    @default("nowa") // nowa | w_trakcie | odpowiedziano | zamknieta
+  imie           String
+  email          String
+  telefon        String? // znormalizowany: 9 cyfr
+  kodPocztowy    String?
+  daneOferty     Json // to, co wpisał klient: rodzaj, model, moc, cena, zakres, opis
+  listaKontrolna Json // wynik automatycznej listy kontrolnej w chwili wysłania
+  plikKlucz      String?   @unique
+  plikNazwa      String?
+  plikTyp        String?
+  plikRozmiar    Int?
+  plikSha256     String?
+  zgodaTresc     String // treść zgody pokazana klientowi
+  ip             String?
+  demo           Boolean   @default(false)
+  utworzono      DateTime  @default(now())
+  odpowiedziano  DateTime?
+  zanonimizowano DateTime? // RODO: dane osobowe i plik usunięte
+
+  @@index([ip, utworzono])
+  @@index([status, utworzono])
 }

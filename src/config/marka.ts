@@ -14,14 +14,14 @@ export const marka = {
   zastrzezenie:
     "Piecomat to serwis prywatnej firmy. Nie jest związany z programem rządowym „Czyste Powietrze” ani z NFOŚiGW.",
   kolory: {
-    granatNocy: "#172033",
+    granatNocy: "#141A26",
     plomien: "#F97316",
     zar: "#C2410C",
-    cieplaBiel: "#FFF8F2",
+    cieplaBiel: "#F6F4EF",
     dotacja: "#15803D",
-    popiol: "#E2E8F0",
-    tekstPomocniczy: "#475569",
-    ramkaKarty: "#F1E4D8",
+    popiol: "#E4E0D7",
+    tekstPomocniczy: "#4A5263",
+    ramkaKarty: "#E2DED5",
   },
   callCenter: { od: "10:00", do: "18:00", dni: [1, 2, 3, 4, 5] },
 } as const;

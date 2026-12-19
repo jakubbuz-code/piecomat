@@ -259,12 +259,12 @@ export async function zdejmijBlokade(o: { instalatorId: string; kto: string; uza
 const skrotTokenu = (t: string) => createHash("sha256").update(t).digest("hex");
 
 /** Cron: pytanie do klienta kilka dni po terminie spotkania (tylko z e-mailem, raz na spotkanie). */
-export async function wyslijPytaniaOWizyte(teraz = new Date(), limit = 50): Promise<number> {
+export async function wyslijPytaniaOWizyte(teraz = new Date(), limit = 50, zapytanieId?: string): Promise<number> {
   const pom = await wczytajPomostowe(db());
   if (!pom.wlaczony || pom.dniDoAnkiety == null) return 0;
   const granica = new Date(teraz.getTime() - pom.dniDoAnkiety * 86_400_000);
   const lista = await db().wynikKontaktu.findMany({
-    where: { wynik: "SPOTKANIE_UMOWIONE", ankietaWyslano: null, terminSpotkania: { lte: granica }, zapytanie: { email: { not: null }, zanonimizowano: null } },
+    where: { wynik: "SPOTKANIE_UMOWIONE", ankietaWyslano: null, terminSpotkania: { lte: granica }, zapytanie: { email: { not: null }, zanonimizowano: null }, ...(zapytanieId ? { zapytanieId } : {}) },
     include: { zapytanie: { select: { id: true, numer: true, imie: true, email: true } }, instalator: { select: { nazwa: true } } }, take: limit,
   });
   let ile = 0;

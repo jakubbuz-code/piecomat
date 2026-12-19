@@ -16,6 +16,8 @@ const p = await polaczTestowo();
 const { przyjmijZapytanie } = await import("./przyjmij");
 const { zaleznosciProdukcyjne } = await import("./serwer");
 const { zmienStatus, BRAK_UMOWY } = await import("@/lib/zapytania/obsluga");
+// Dotychczasowe zasady (przyjęcie → opłata → kontakt): połączenia pomostowe wyłączone niezależnie od wpisu w bazie.
+(await import("@/lib/centralka/baza")).ustawPomostoweTestowo({ ...(await import("@/lib/centralka/pomostowe")).domyslnePomostowe, wlaczony: false });
 
 const odebrane: { body: string; zdarzenie: string }[] = [];
 let serwer: Server;

@@ -20,13 +20,26 @@ type Wynik<T = object> = ({ ok: true } & T) | { ok: false; blad: string };
 const audyt = (tx: Prisma.TransactionClient, akcja: string, obiektId: string, zmiany: Record<string, unknown>) =>
   tx.logAudytu.create({ data: { akcja, obiekt: "Zapytanie", obiektId, zmiany: zmiany as Prisma.InputJsonValue } });
 
+let nadpisanieCentralki: UstawieniaCentralki | null = null;
+/** Tylko testy: ustawienia centralki bez zapisu w bazie (jak ustawPomostoweTestowo). null = odczyt z bazy. */
+export const ustawCentralkeTestowo = (u: UstawieniaCentralki | null) => { nadpisanieCentralki = u; };
+
 export async function wczytajCentralke(p: PrismaClient | Prisma.TransactionClient): Promise<UstawieniaCentralki> {
+  if (nadpisanieCentralki) return nadpisanieCentralki;
   const k = await p.konfiguracja.findUnique({ where: { klucz: KLUCZ_CENTRALKI } });
   return scalCentralke(k?.wartosc);
 }
 
+let nadpisaniePomostowych: UstawieniaPomostowe | null = null;
+/**
+ * Tylko testy: ustawienia połączeń pomostowych bez zapisu w bazie (dotyczą jednego pliku testów – osobny proces),
+ * żeby równoległe testy bazodanowe nie zależały od globalnego wpisu w Konfiguracja. null = odczyt z bazy.
+ */
+export const ustawPomostoweTestowo = (u: UstawieniaPomostowe | null) => { nadpisaniePomostowych = u; };
+
 /** Ustawienia połączeń pomostowych (pomysł Kuby) – tabela Konfiguracja; brak zapisu = moduł wyłączony. */
 export async function wczytajPomostowe(p: PrismaClient | Prisma.TransactionClient): Promise<UstawieniaPomostowe> {
+  if (nadpisaniePomostowych) return nadpisaniePomostowych;
   const k = await p.konfiguracja.findUnique({ where: { klucz: KLUCZ_POMOSTOWYCH } });
   return scalPomostowe(k?.wartosc);
 }

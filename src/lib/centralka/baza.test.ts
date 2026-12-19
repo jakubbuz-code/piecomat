@@ -6,7 +6,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { polaczTestowo, zachowajKonfiguracje } from "@/lib/testy/baza";
 import { zaszyfruj } from "@/lib/sekrety";
-import { numerPosredniczacy, obsluzZdarzenie, zadzwon } from "./baza";
+import { numerPosredniczacy, obsluzZdarzenie, ustawPomostoweTestowo, zadzwon } from "./baza";
+import { domyslnePomostowe } from "./pomostowe";
 import { atrapaOperatora, NAGLOWEK_PODPISU, podpiszWebhookAtrapy } from "./operator";
 import { KLUCZ_CENTRALKI, type UstawieniaCentralki } from "./ustawienia";
 
@@ -40,6 +41,8 @@ async function zapytanie(instalatorId: string, status: "PRZYDZIELONE" | "PRZYJET
   return z;
 }
 
+// Testy dotychczasowej centralki – połączenia pomostowe wyłączone niezależnie od wpisu w bazie.
+ustawPomostoweTestowo({ ...domyslnePomostowe, wlaczony: false });
 beforeAll(async () => { if (p) przywroc = await zachowajKonfiguracje(p, KLUCZ_CENTRALKI); });
 afterAll(async () => {
   if (!p) return;

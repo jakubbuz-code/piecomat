@@ -6,6 +6,11 @@ import { dostarczZapytanie, type Zaleznosci } from "@/lib/leady/przyjmij";
 import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import { domyslneUstawieniaCzasu, terminPrzyjecia, type UstawieniaCzasuReakcji } from "./termin";
 import { wybierzNastepnego } from "./kolejnosc";
+import { wczytajCentralke, wczytajPomostowe } from "@/lib/centralka/baza";
+import { numerPiecomatu } from "@/lib/centralka/operator";
+import { terminSpotkania, trescSmsPrzydzialu } from "@/lib/centralka/pomostowe";
+import { nagrywajPolaczenie } from "@/lib/centralka/ustawienia";
+import { smsMock, type DostawcaSms } from "@/lib/antyspam/sms";
 
 export const KLUCZ_USTAWIEN = "czasReakcji.ustawienia";
 
@@ -14,20 +19,42 @@ export async function wczytajUstawienia(): Promise<UstawieniaCzasuReakcji> {
   return { ...domyslneUstawieniaCzasu, ...((k?.wartosc ?? {}) as Partial<UstawieniaCzasuReakcji>) };
 }
 
-/** Start odliczania: nowy przydział z terminem (albo bez terminu, gdy moduł wyłączony). */
-export async function rozpocznijPrzydzial(zapytanieId: string, instalatorId: string, teraz: Date) {
-  const u = await wczytajUstawienia();
-  const termin = u.wlaczony ? terminPrzyjecia(teraz, u) : null;
+/**
+ * Start odliczania: nowy przydział z terminem (albo bez terminu, gdy moduł wyłączony).
+ * Połączenia pomostowe włączone: termin na umówienie spotkania (domyślnie 48 h zegarowo od przydziału) zamiast terminu
+ * przyjęcia oraz SMS do klienta „zadzwoni do Ciebie firma X z numeru Piecomatu”.
+ */
+export async function rozpocznijPrzydzial(zapytanieId: string, instalatorId: string, teraz: Date, sms: DostawcaSms = smsMock) {
+  const [u, pom] = await Promise.all([wczytajUstawienia(), wczytajPomostowe(db())]);
+  const termin = pom.wlaczony ? terminSpotkania(teraz, pom) : u.wlaczony ? terminPrzyjecia(teraz, u) : null;
   const aktywny = await db().przydzialZapytania.findFirst({ where: { zapytanieId, instalatorId, wynik: "AKTYWNY" } });
   if (aktywny) return; // np. ponowne dostarczenie po kodzie SMS
   await db().$transaction([
     db().przydzialZapytania.create({ data: { zapytanieId, instalatorId, przydzielono: teraz, termin } }),
     db().zapytanie.update({ where: { id: zapytanieId }, data: { terminPrzyjecia: termin } }),
   ]);
+  if (pom.wlaczony) await smsPrzydzialu(zapytanieId, instalatorId, sms);
 }
 
-/** Zamknięcie aktywnego przydziału (przyjęcie, odrzucenie, wygaśnięcie). */
-export function zakonczPrzydzial(tx: Prisma.TransactionClient, zapytanieId: string, wynik: "PRZYJETY" | "ODRZUCONY" | "WYGASLY" | "COFNIETY", kiedy = new Date()) {
+/** SMS do klienta o firmie, która zadzwoni. Błąd bramki nie przerywa przydziału (zapis w logu audytu bez numeru telefonu). */
+async function smsPrzydzialu(zapytanieId: string, instalatorId: string, sms: DostawcaSms) {
+  const [z, inst, c] = await Promise.all([
+    db().zapytanie.findUnique({ where: { id: zapytanieId }, select: { telefon: true, zanonimizowano: true } }),
+    db().instalator.findUnique({ where: { id: instalatorId }, select: { nazwa: true } }),
+    wczytajCentralke(db()),
+  ]);
+  if (!z || z.zanonimizowano || !inst || !/^\d{9}$/.test(z.telefon)) return;
+  let wynik = "wysłano (bramka SMS – atrapa)";
+  try {
+    await sms.wyslij(`+48${z.telefon}`, trescSmsPrzydzialu(inst.nazwa, numerPiecomatu(), nagrywajPolaczenie(c)));
+  } catch (e) {
+    wynik = `błąd bramki SMS: ${e instanceof Error ? e.message.slice(0, 200) : "nieznany"}`;
+  }
+  await db().logAudytu.create({ data: { akcja: "pomostowe.sms", obiekt: "Zapytanie", obiektId: zapytanieId, zmiany: { kto: "system", instalatorId, firma: inst.nazwa, wynik } } });
+}
+
+/** Zamknięcie aktywnego przydziału (przyjęcie, odrzucenie, wygaśnięcie, spotkanie umówione, kontakt stracony). */
+export function zakonczPrzydzial(tx: Prisma.TransactionClient, zapytanieId: string, wynik: "PRZYJETY" | "ODRZUCONY" | "WYGASLY" | "COFNIETY" | "SPOTKANIE" | "STRACONY", kiedy = new Date()) {
   return tx.przydzialZapytania.updateMany({ where: { zapytanieId, wynik: "AKTYWNY" }, data: { wynik, zakonczono: kiedy } });
 }
 
@@ -35,9 +62,11 @@ export function zakonczPrzydzial(tx: Prisma.TransactionClient, zapytanieId: stri
  * Przekazanie zapytania dalej po wygaśnięciu albo odrzuceniu: kolejny instalator z regionu (wg kolejności przydziałów),
  * a po wyczerpaniu kandydatów lub limitu przekazań – kolejka ręczna nadzoru. Klient nie widzi przekazania.
  */
-export async function przekazDalej(zapytanieId: string, powod: "WYGASLY" | "ODRZUCONY", zal: Zaleznosci, kto = "system"): Promise<{ nowy: string | null }> {
+export async function przekazDalej(zapytanieId: string, powod: "WYGASLY" | "ODRZUCONY" | "STRACONY", zal: Zaleznosci, kto = "system"): Promise<{ nowy: string | null }> {
   const teraz = (zal.teraz ?? (() => new Date()))();
-  const u = await wczytajUstawienia();
+  const [u, pom] = await Promise.all([wczytajUstawienia(), wczytajPomostowe(db())]);
+  // Połączenia pomostowe: własny limit przekazań (potem kolejka konsultanta Piecomatu).
+  const maksPrzekazan = pom.wlaczony ? pom.maksPrzekazan : u.maksPrzekazan;
   const zp = await db().zapytanie.findUniqueOrThrow({ where: { id: zapytanieId } });
   const kolejka = await kolejkaZBazy(zp.wojewodztwo, zp.powiat, zp.kategoria);
   const nowy = await db().$transaction(async (tx) => {
@@ -51,12 +80,12 @@ export async function przekazDalej(zapytanieId: string, powod: "WYGASLY" | "ODRZ
         data: { status: "BLAD", odpowiedz: "anulowano: zapytanie przekazane dalej", nastepnaProba: null },
       });
     }
-    const kandydat = wybierzNastepnego(kolejka, poprzedni, Math.max(0, poprzedni.length - 1), u.maksPrzekazan);
+    const kandydat = wybierzNastepnego(kolejka, poprzedni, Math.max(0, poprzedni.length - 1), maksPrzekazan);
     await tx.zapytanie.update({
       where: { id: zapytanieId },
       data: { instalatorId: kandydat, status: kandydat ? "PRZYDZIELONE" : "DO_RECZNEGO_PRZYDZIALU", terminPrzyjecia: null, przyjeto: null },
     });
-    await tx.logAudytu.create({ data: { akcja: "zapytanie.przekazanie", obiekt: "Zapytanie", obiektId: zapytanieId, zmiany: { kto, powod, od: z.instalatorId, do: kandydat ?? "kolejka ręczna" } } });
+    await tx.logAudytu.create({ data: { akcja: "zapytanie.przekazanie", obiekt: "Zapytanie", obiektId: zapytanieId, zmiany: { kto, powod, od: z.instalatorId, do: kandydat ?? (pom.wlaczony ? "kolejka konsultanta" : "kolejka ręczna") } } });
     return kandydat;
   });
   const zapisane = await magazynPrisma().pobierzZapytanie(zapytanieId);
@@ -81,6 +110,7 @@ export async function przydzielRecznie(numer: string, instalatorId: string, kto:
   if (z.instalatorId === instalatorId) return { ok: false, blad: "Zapytanie jest już u tej firmy." };
   const inst = await db().instalator.findUnique({ where: { id: instalatorId } });
   if (!inst || !inst.aktywny || inst.wstrzymany) return { ok: false, blad: "Firma jest nieaktywna albo wstrzymana." };
+  if (inst.zablokowanoPrzydzialy) return { ok: false, blad: "Przydziały tej firmy są zablokowane (sprzeczności w oznaczeniach kontaktu). Najpierw zdejmij blokadę." };
   await db().$transaction(async (tx) => {
     await zakonczPrzydzial(tx, z.id, "COFNIETY");
     if (z.instalatorId) {

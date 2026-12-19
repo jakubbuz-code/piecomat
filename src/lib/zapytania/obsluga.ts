@@ -11,6 +11,8 @@ import { wczytajPortfel } from "@/lib/portfel/serwer";
 import { cenaZapytania } from "@/lib/portfel/ustawienia";
 import { trybDemo } from "@/lib/portfel/tryb";
 import { operatorVoip } from "@/lib/centralka/operator";
+import { wczytajPomostowe } from "@/lib/centralka/baza";
+import { bezPrzyjecia } from "@/lib/centralka/pomostowe";
 import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 import { BladSprzedazy, zablokujZamowienie } from "@/lib/sprzedaz/ksiega";
 import { zmienStatusKlientaTx } from "@/lib/sprzedaz/zmiany";
@@ -63,6 +65,10 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
   }
   // Przyjęcie zapytania (wyjście ze statusu PRZYDZIELONE) pobiera opłatę z portfela (15i), gdy rozliczenia są włączone.
   const przyjecie = z.status === "PRZYDZIELONE";
+  // Połączenia pomostowe (tryb za_spotkanie / za_rozmowe): zapytania się nie przyjmuje – instalator dzwoni przez centralkę
+  // i oznacza „spotkanie umówione” (opłata i kontakt) albo „kontakt stracony”. Panel i API – ta sama reguła.
+  const pom = await wczytajPomostowe(db());
+  if (przyjecie && bezPrzyjecia(pom)) return { ok: false, blad: "W trybie połączeń pomostowych zadzwoń do klienta przez centralkę i oznacz „Spotkanie umówione” albo „Kontakt stracony”." };
   // AUD-036: płatnego zapytania nie przyjmie firma bez zaakceptowanej, obowiązującej umowy (panel i API).
   if (przyjecie && nowy === "PRZYJETE" && (await cenaPrzyjecia(instalatorId)) != null && !(await stanUmowy(instalatorId)).zaakceptowana) {
     return { ok: false, blad: BRAK_UMOWY };
@@ -76,7 +82,8 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
         // Warunek na status chroni przed podwójnym przyjęciem (dwa kliknięcia, panel i API naraz).
         const n = await tx.zapytanie.updateMany({ where: { id: z.id, status: "PRZYDZIELONE", instalatorId }, data: { status: nowy, przyjeto } });
         if (!n.count) throw new BladPortfela("KONFLIKT_KLUCZA", "Zapytanie zostało już przyjęte albo przekazane dalej.");
-        await zakonczPrzydzial(tx, z.id, "PRZYJETY");
+        // Połączenia pomostowe w trybie „za_przyjecie”: przydział trwa dalej – termin dotyczy umówienia spotkania.
+        if (!pom.wlaczony) await zakonczPrzydzial(tx, z.id, "PRZYJETY");
         // Ustawienia i cena firmy czytane w tej samej transakcji co opłata (spójność ze zmianą ceny w trakcie).
         const u = await wczytajPortfel(tx);
         const inst = await tx.instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } });

@@ -27,6 +27,8 @@ export const schematZdarzenia = z.object({
   czasSekund: z.number().int().min(0).max(MAKS_SEKUND).optional(),
   /** Połączenie przychodzące na numer pośredniczący (klient oddzwania) – tworzy nowy wpis. */
   numerPosredniczacy: z.string().regex(/^\+48\d{9}$/).optional(),
+  /** Połączenia pomostowe: adres nagrania u operatora (https) albo znacznik atrapy – zwykle w zdarzeniu ZAKONCZONE. */
+  nagranieUrl: z.string().max(500).refine((u) => /^https:\/\/[^\s]+$/.test(u) || /^atrapa:nagranie\/[A-Za-z0-9._:-]+$/.test(u), "Nagranie: adres https.").optional(),
 }).strict();
 
 export type ZdarzenieOperatora = z.infer<typeof schematZdarzenia>;

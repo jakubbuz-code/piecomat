@@ -89,7 +89,8 @@ export function maskujTokeny(tekst: string): string {
   return tekst
     .replace(/(\/konto\/aktywuj\/)[A-Za-z0-9_-]+/g, `$1${ZAMASKOWANY_TOKEN}`)
     .replace(/(\/zdjecia\?(?:[^\s]*&)?t=)[A-Za-z0-9_.-]+/g, `$1${ZAMASKOWANY_TOKEN}`)
-    .replace(/(\/strefa-klienta\/)[A-Za-z0-9_.-]+/g, `$1${ZAMASKOWANY_TOKEN}`);
+    .replace(/(\/strefa-klienta\/)[A-Za-z0-9_.-]+/g, `$1${ZAMASKOWANY_TOKEN}`)
+    .replace(/(\/wizyta\/)[A-Za-z0-9_.-]+/g, `$1${ZAMASKOWANY_TOKEN}`);
 }
 
 export function zgloszenieInstalatoraPrzyjete(d: { firma: string }): TrescEmaila {
@@ -227,5 +228,81 @@ O sposobie odesłania towaru i zwrocie płatności poinformujemy osobno.
 
 Strefa klienta:
 ${d.link}${stopka}`,
+  };
+}
+
+// ───────── Połączenia pomostowe (spotkanie umówione, pytanie o wizytę, sprzeczności) ─────────
+
+/** Adres instalacji z zapytania: formularz nie zbiera ulicy – kod pocztowy, gmina, powiat (ulica do uzgodnienia w rozmowie). */
+const adresInstalacji = (d: { kodPocztowy: string; gmina: string | null; powiat: string | null; wojewodztwo: string | null }) =>
+  [linia(d.kodPocztowy), d.gmina ? `gm. ${linia(d.gmina)}` : null, d.powiat ? `pow. ${linia(d.powiat)}` : null, d.wojewodztwo ? `woj. ${linia(d.wojewodztwo)}` : null].filter(Boolean).join(", ");
+
+export interface DaneSpotkania {
+  numer: string; termin: string; imie: string; telefon: string; email: string | null;
+  kodPocztowy: string; gmina: string | null; powiat: string | null; wojewodztwo: string | null;
+  firma: string; telefonFirmy: string | null; emailFirmy: string | null;
+}
+
+export function spotkanieKlienta(d: DaneSpotkania): TrescEmaila {
+  return {
+    szablon: "spotkanie_klienta",
+    temat: bezpiecznyTemat(`Umówione oględziny – zapytanie ${d.numer}`),
+    tekst: `Dzień dobry ${linia(d.imie)},
+
+potwierdzamy umówione spotkanie (bezpłatne oględziny) w sprawie zapytania ${d.numer}.
+
+Termin: ${linia(d.termin)}
+Adres instalacji: ${adresInstalacji(d)} (dokładny adres ustalony w rozmowie)
+Firma: ${linia(d.firma)}
+${d.telefonFirmy ? `Telefon firmy: ${linia(d.telefonFirmy)}\n` : ""}${d.emailFirmy ? `E-mail firmy: ${linia(d.emailFirmy)}\n` : ""}
+Przekazaliśmy firmie Twoje imię, numer telefonu${d.email ? ", adres e-mail" : ""} i adres instalacji, żeby mogła potwierdzić wizytę.
+Po terminie zapytamy Cię krótko, czy instalator był – to pomaga nam dbać o jakość firm.
+
+Jeśli termin Ci nie pasuje, skontaktuj się bezpośrednio z firmą albo odpisz na tę wiadomość.${stopka}`,
+  };
+}
+
+export function spotkanieInstalatora(d: DaneSpotkania): TrescEmaila {
+  return {
+    szablon: "spotkanie_instalatora",
+    temat: bezpiecznyTemat(`Spotkanie umówione – zapytanie ${d.numer}`),
+    tekst: `Dzień dobry,
+
+oznaczyliście spotkanie umówione w sprawie zapytania ${d.numer}.
+
+Termin: ${linia(d.termin)}
+Klient: ${linia(d.imie)}
+Telefon klienta: ${linia(d.telefon)}
+${d.email ? `E-mail klienta: ${linia(d.email)}\n` : ""}Adres instalacji: ${adresInstalacji(d)} (ulica i numer – według ustaleń z rozmowy)
+
+Dane klienta są też w panelu instalatora. Po terminie zapytamy klienta, czy wizyta się odbyła.${stopka}`,
+  };
+}
+
+export function pytanieOWizyte(d: { numer: string; imie: string; firma: string; termin: string; link: string }): TrescEmaila {
+  return {
+    szablon: "pytanie_o_wizyte",
+    temat: bezpiecznyTemat(`Czy instalator był? – zapytanie ${d.numer}`),
+    tekst: `Dzień dobry ${linia(d.imie)},
+
+${linia(d.termin)} miało się odbyć spotkanie z firmą ${linia(d.firma)} (zapytanie ${d.numer}).
+Czy instalator był u Ciebie? Odpowiedz jednym kliknięciem (link jednorazowy, nie przekazuj go innym):
+${d.link}
+
+Dziękujemy – Twoja odpowiedź pomaga nam sprawdzać wiarygodność firm.${stopka}`,
+  };
+}
+
+export function sprzecznoscInstalatora(d: { numer: string; liczba: number; blokada: boolean; linkPanelu: string }): TrescEmaila {
+  return {
+    szablon: d.blokada ? "blokada_przydzialow" : "ostrzezenie_sprzecznosc",
+    temat: bezpiecznyTemat(d.blokada ? "Przydziały zapytań wstrzymane – Piecomat" : `Ostrzeżenie: sprzeczność przy zapytaniu ${d.numer}`),
+    tekst: `Dzień dobry,
+
+po odsłuchu rozmowy przy zapytaniu ${d.numer} nadzór Piecomatu stwierdził sprzeczność: kontakt oznaczono jako stracony, a rozmowa wskazuje umówienie spotkania.
+Liczba stwierdzonych sprzeczności: ${d.liczba}.
+${d.blokada ? "Zgodnie z zasadami współpracy nowe przydziały zapytań dla Waszej firmy zostały wstrzymane do wyjaśnienia. Skontaktujcie się z nami." : "Kolejna sprzeczność może spowodować wstrzymanie przydziałów zapytań."}
+
+Szczegóły w panelu: ${d.linkPanelu}${stopka}`,
   };
 }

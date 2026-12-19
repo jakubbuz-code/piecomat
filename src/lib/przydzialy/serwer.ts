@@ -12,13 +12,14 @@ export async function kolejkaZBazy(woj: string | null, powiat: string | null, ka
   if (!woj) return [];
   const [przydzialy, instalatorzy, bezSrodkow] = await Promise.all([
     db().przydzial.findMany({ include: { wojewodztwo: true } }),
-    db().instalator.findMany({ select: { id: true, aktywny: true, wstrzymany: true, kategorie: true } }),
+    db().instalator.findMany({ select: { id: true, aktywny: true, wstrzymany: true, kategorie: true, zablokowanoPrzydzialy: true } }),
     firmyBezSrodkow(),
   ]);
   // Portfel (15i): firma bez środków na płatne zapytanie nie dostaje nowych – zapytanie trafia do kolejnej.
   return ulozKolejke(
     przydzialy.map((p) => ({ instalatorId: p.instalatorId, woj: p.wojewodztwo.nazwa, powiat: p.powiatId, kolejnosc: p.kolejnosc })),
-    instalatorzy.filter((i) => !bezSrodkow.has(i.id)), woj, powiat, kategoria,
+    // Połączenia pomostowe: firma zablokowana po sprzecznościach nie dostaje nowych przydziałów (jak wstrzymana).
+    instalatorzy.filter((i) => !bezSrodkow.has(i.id)).map((i) => ({ ...i, wstrzymany: i.wstrzymany || !!i.zablokowanoPrzydzialy })), woj, powiat, kategoria,
   );
 }
 

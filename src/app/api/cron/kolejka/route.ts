@@ -8,6 +8,7 @@ import { wyslijPrzypomnieniaPrzegladow } from "@/lib/przeglady/serwer";
 import { przypomnieniaWnioskow } from "@/lib/wnioski/serwer";
 import { dostarczCrm } from "@/lib/sprzedaz/serwer";
 import { cronAutoryzowany } from "@/lib/system/cron";
+import { usunStareNagrania, wyslijPytaniaOWizyte } from "@/lib/centralka/pomostoweBaza";
 
 export const dynamic = "force-dynamic";
 
@@ -22,5 +23,7 @@ export async function POST(req: Request) {
   const przeglady = await wyslijPrzypomnieniaPrzegladow(); // 15c – tylko przy włączonym module i ustawionych parametrach
   const wnioski = await przypomnieniaWnioskow(); // 15d – przypomnienia o brakach przed terminem
   const zdarzeniaCrm = await dostarczCrm(); // etap 15 – zdarzenia zamówień (kolejka z ponawianiem)
-  return NextResponse.json({ przetworzono: wyniki.length, statusy: wyniki.map((w) => w.status), wygasle: przekazane.length, rodo, przeglady, wnioski, zdarzeniaCrm: zdarzeniaCrm.length });
+  const pytaniaOWizyte = await wyslijPytaniaOWizyte(); // połączenia pomostowe: „Czy instalator był?”
+  const nagrania = await usunStareNagrania(); // okres przechowywania nagrań (pusty = bez kasowania)
+  return NextResponse.json({ przetworzono: wyniki.length, statusy: wyniki.map((w) => w.status), wygasle: przekazane.length, rodo, przeglady, wnioski, zdarzeniaCrm: zdarzeniaCrm.length, pytaniaOWizyte, nagrania });
 }

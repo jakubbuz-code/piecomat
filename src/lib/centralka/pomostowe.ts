@@ -5,8 +5,8 @@ import { z } from "zod";
  * i nie widzi numeru klienta. Ma termin (domyślnie 48 h od przydziału) na „spotkanie umówione”; „kontakt stracony”
  * przekazuje zapytanie kolejnej firmie. Tu: ustawienia (tabela Konfiguracja) i czyste reguły – testowane bez bazy.
  *
- * WARTOŚCI DOMYŚLNE DO POTWIERDZENIA PRZEZ KUBĘ: termin 48 h, min. 3 próby co ≥ 2 h, limit 3 przekazań, tryb rozliczenia
- * „za_spotkanie”, ankieta 3 dni po spotkaniu, progi sprzeczności 1 (ostrzeżenie) i 2 (blokada). Okres przechowywania nagrań
+ * Tryb rozliczenia „za_spotkanie” – decyzja Kuby 19.12.2026 (opłata przy „spotkanie umówione”).
+ * WARTOŚCI DOMYŚLNE DO POTWIERDZENIA PRZEZ KUBĘ: termin 48 h, min. 3 próby co ≥ 2 h, limit 3 przekazań, ankieta 3 dni po spotkaniu, progi sprzeczności 1 (ostrzeżenie) i 2 (blokada). Okres przechowywania nagrań
  * celowo pusty (null) – do ustalenia z IOD; dopóki pusty, nagrania nie są kasowane automatycznie.
  */
 

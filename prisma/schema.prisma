@@ -616,47 +616,47 @@ enum StatusKontaInstalatora {
 }
 
 model Instalator {
-  id                  String                   @id @default(cuid())
-  nazwa               String
-  nip                 String                   @unique
-  aktywny             Boolean                  @default(false) // przyjmuje zapytania (przydziały); true tylko przy statusKonta = AKTYWNY
-  statusKonta         StatusKontaInstalatora   @default(ZGLOSZONY)
-  adres               String?
-  obszarUwagi         String? // powiaty wpisane w zgłoszeniu – nadzór ustawia obszar ręcznie
-  odbiorZgloszony     String? // email | webhook | crm – deklaracja z formularza
-  nipSprawdzono       DateTime? // ręczne sprawdzenie NIP przez nadzór (biała lista VAT / CEIDG / KRS – bez łączenia z API)
-  nipSprawdzil        String?
-  notatkaWeryfikacji  String?
-  powodOdrzucenia     String?
-  umowaZaakceptowano  DateTime?
-  ipZgloszenia        String?
-  zgloszono           DateTime                 @default(now())
-  certyfikaty         Certyfikat[]
-  pliki               Plik[]
-  wstrzymany          Boolean                  @default(false)
-  kategorie           String[]
-  osobaKontaktowa     String?
-  telefon             String?
-  email               String?
-  demo                Boolean                  @default(false)
-  uzytkownicy         Uzytkownik[]
-  obszary             ObszarDzialania[]
-  przydzialy          Przydzial[]
-  polaczenia          PolaczenieCrm[]
-  zapytania           Zapytanie[]
-  kluczeApi           KluczApi[]
-  zgloszenia          ZgloszenieNiepoprawne[]
-  przydzialyZapytan   PrzydzialZapytania[]
-  stawkiPrac          StawkaPrac[]
-  cenaZapytaniaGrosze Int? // cena zapytania dla tej firmy (nadpisuje cenę ogólną z Konfiguracja); null = cena ogólna
-  wpisyPortfela       WpisPortfela[]
-  platnosci           PlatnoscPortfela[]
-  faktury             Faktura[]
-  polaczeniaTel       PolaczenieTelefoniczne[]
-  instalacje          Instalacja[]
-  opinie              Opinia[]
-  zapytaniaSerwisowe  ZapytanieSerwisowe[]
-  akceptacjeUmowy     AkceptacjaUmowy[]
+  id                    String                   @id @default(cuid())
+  nazwa                 String
+  nip                   String                   @unique
+  aktywny               Boolean                  @default(false) // przyjmuje zapytania (przydziały); true tylko przy statusKonta = AKTYWNY
+  statusKonta           StatusKontaInstalatora   @default(ZGLOSZONY)
+  adres                 String?
+  obszarUwagi           String? // powiaty wpisane w zgłoszeniu – nadzór ustawia obszar ręcznie
+  odbiorZgloszony       String? // email | webhook | crm – deklaracja z formularza
+  nipSprawdzono         DateTime? // ręczne sprawdzenie NIP przez nadzór (biała lista VAT / CEIDG / KRS – bez łączenia z API)
+  nipSprawdzil          String?
+  notatkaWeryfikacji    String?
+  powodOdrzucenia       String?
+  umowaZaakceptowano    DateTime?
+  ipZgloszenia          String?
+  zgloszono             DateTime                 @default(now())
+  certyfikaty           Certyfikat[]
+  pliki                 Plik[]
+  wstrzymany            Boolean                  @default(false)
+  kategorie             String[]
+  osobaKontaktowa       String?
+  telefon               String?
+  email                 String?
+  demo                  Boolean                  @default(false)
+  uzytkownicy           Uzytkownik[]
+  obszary               ObszarDzialania[]
+  przydzialy            Przydzial[]
+  polaczenia            PolaczenieCrm[]
+  zapytania             Zapytanie[]
+  kluczeApi             KluczApi[]
+  zgloszenia            ZgloszenieNiepoprawne[]
+  przydzialyZapytan     PrzydzialZapytania[]
+  stawkiPrac            StawkaPrac[]
+  cenaZapytaniaGrosze   Int? // cena zapytania dla tej firmy (nadpisuje cenę ogólną z Konfiguracja); null = cena ogólna
+  wpisyPortfela         WpisPortfela[]
+  platnosci             PlatnoscPortfela[]
+  faktury               Faktura[]
+  polaczeniaTel         PolaczenieTelefoniczne[]
+  instalacje            Instalacja[]
+  opinie                Opinia[]
+  zapytaniaSerwisowe    ZapytanieSerwisowe[]
+  akceptacjeUmowy       AkceptacjaUmowy[]
   // Połączenia pomostowe: blokada przydziałów po sprzecznościach (nagranie przeczy oznaczeniu „kontakt stracony”).
   zablokowanoPrzydzialy DateTime?
   powodBlokady          String?
@@ -1101,24 +1101,24 @@ enum StatusPolaczenia {
  * Bez numerów telefonów – numery są w zapytaniu i u instalatora.
  */
 model PolaczenieTelefoniczne {
-  id           String           @id @default(cuid())
-  zapytanieId  String
-  zapytanie    Zapytanie        @relation(fields: [zapytanieId], references: [id])
-  instalatorId String
-  instalator   Instalator       @relation(fields: [instalatorId], references: [id])
-  kierunek     String // z_panelu | przez_numer (klient/instalator dzwoni na numer pośredniczący)
-  operator     String // "atrapa" – dostawca VoIP do wyboru
-  zewnetrzneId String           @unique
-  status       StatusPolaczenia @default(ZAINICJOWANE)
-  odebrane     Boolean          @default(false)
-  rozpoczeto   DateTime         @default(now())
-  odebrano     DateTime?
-  zakonczono   DateTime?
-  czasSekund   Int?
-  nagrywane    Boolean          @default(false)
-  kto          String
-  demo         Boolean          @default(false)
-  zmieniono    DateTime         @updatedAt
+  id               String                 @id @default(cuid())
+  zapytanieId      String
+  zapytanie        Zapytanie              @relation(fields: [zapytanieId], references: [id])
+  instalatorId     String
+  instalator       Instalator             @relation(fields: [instalatorId], references: [id])
+  kierunek         String // z_panelu | przez_numer (klient/instalator dzwoni na numer pośredniczący)
+  operator         String // "atrapa" – dostawca VoIP do wyboru
+  zewnetrzneId     String                 @unique
+  status           StatusPolaczenia       @default(ZAINICJOWANE)
+  odebrane         Boolean                @default(false)
+  rozpoczeto       DateTime               @default(now())
+  odebrano         DateTime?
+  zakonczono       DateTime?
+  czasSekund       Int?
+  nagrywane        Boolean                @default(false)
+  kto              String
+  demo             Boolean                @default(false)
+  zmieniono        DateTime               @updatedAt
   // Połączenia pomostowe: przydział, w ramach którego wykonano próbę, i nagranie u operatora (URL z webhooka).
   przydzialId      String?
   nagranieUrl      String?
@@ -1867,7 +1867,9 @@ model KlikniecieOferty {
   @@index([utworzono])
 }
 
-/** Rodzaj zapytania klienta (architekt, 12.12): wycena montażu, prośba o oględziny, sprawdzenie posiadanej oferty. */
+/**
+ * Rodzaj zapytania klienta (architekt, 12.12): wycena montażu, prośba o oględziny, sprawdzenie posiadanej oferty.
+ */
 enum TypZapytania {
   WYCENA
   OGLEDZINY
@@ -1877,15 +1879,15 @@ enum TypZapytania {
 /// Karta domu PDF wysłana e-mailem z przewodnika (UX). Bez telefonu i bez przekazania instalatorowi – to nie jest lead.
 /// Parametry = odpowiedzi przewodnika (adres URL bez danych osobowych). Zgoda marketingowa opcjonalna, z wersją treści.
 model OdbiorcaKartyDomu {
-  id                  String    @id @default(cuid())
-  email               String
-  parametry           String
-  zgodaMarketing      Boolean   @default(false)
+  id                   String    @id @default(cuid())
+  email                String
+  parametry            String
+  zgodaMarketing       Boolean   @default(false)
   wersjaZgodyMarketing Int?
-  ip                  String?
-  utworzono           DateTime  @default(now())
-  wyslano             DateTime?
-  zanonimizowano      DateTime?
+  ip                   String?
+  utworzono            DateTime  @default(now())
+  wyslano              DateTime?
+  zanonimizowano       DateTime?
 
   @@index([email])
   @@index([ip, utworzono])
@@ -1945,7 +1947,9 @@ enum WynikKontaktuPomostowego {
   KONTAKT_STRACONY
 }
 
-/** Wynik obsługi zapytania przez instalatora w ramach jednego przydziału (podstawa wskaźników wiarygodności). */
+/**
+ * Wynik obsługi zapytania przez instalatora w ramach jednego przydziału (podstawa wskaźników wiarygodności).
+ */
 model WynikKontaktu {
   id                   String                   @id @default(cuid())
   zapytanieId          String
@@ -1966,13 +1970,16 @@ model WynikKontaktu {
   ankietaOdpowiedziano DateTime?
   demo                 Boolean                  @default(false)
   sprzecznosci         SprzecznoscPolaczenia[]
+  potwierdzenie        PotwierdzenieKlienta?
 
   @@index([instalatorId, utworzono])
   @@index([wynik, terminSpotkania])
   @@index([zapytanieId])
 }
 
-/** Sprzeczność stwierdzona przez nadzór po odsłuchu: instalator oznaczył „kontakt stracony”, a rozmowa wskazuje umówienie. */
+/**
+ * Sprzeczność stwierdzona przez nadzór po odsłuchu: instalator oznaczył „kontakt stracony”, a rozmowa wskazuje umówienie.
+ */
 model SprzecznoscPolaczenia {
   id              String                 @id @default(cuid())
   polaczenieId    String                 @unique
@@ -1987,4 +1994,34 @@ model SprzecznoscPolaczenia {
   demo            Boolean                @default(false)
 
   @@index([instalatorId, utworzono])
+}
+
+/**
+ * Potwierdzenie przez klienta wyniku kontaktu oznaczonego przez instalatora (SMS + e-mail z linkiem jednorazowym).
+ * Po „spotkanie umówione”: czy klient potwierdza termin oględzin. Po „kontakt stracony”: czy firma się kontaktowała.
+ * Token w bazie wyłącznie jako skrót SHA-256; wygasa (stała w src/lib/centralka/potwierdzenie.ts).
+ */
+model PotwierdzenieKlienta {
+  id                  String        @id @default(cuid())
+  wynikKontaktuId     String        @unique
+  wynikKontaktu       WynikKontaktu @relation(fields: [wynikKontaktuId], references: [id])
+  zapytanieId         String
+  instalatorId        String
+  rodzaj              String // spotkanie | stracony
+  tokenSkrot          String        @unique
+  wyslano             DateTime      @default(now())
+  wygasa              DateTime
+  smsWyslano          Boolean       @default(false)
+  emailWyslano        Boolean       @default(false)
+  odpowiedz           String? // tak_termin | inny_termin | nikt_nie_dzwonil | umowilismy_sie | rozmawialismy | brak_kontaktu
+  odpowiedziano       DateTime?
+  spor                Boolean       @default(false)
+  podejrzenieObejscia Boolean       @default(false)
+  oplataWstrzymana    Boolean       @default(false)
+  rozpatrzono         DateTime?
+  rozpatrzyl          String?
+  demo                Boolean       @default(false)
+
+  @@index([instalatorId, odpowiedziano])
+  @@index([zapytanieId])
 }

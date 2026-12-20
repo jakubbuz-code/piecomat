@@ -28,6 +28,7 @@ vi.mock("@/lib/email/serwer", async (oryg) => ({
 const p = await polaczTestowo();
 const baza = await import("./baza");
 const pb = await import("./pomostoweBaza");
+const pk = await import("./potwierdzenieBaza");
 const { domyslnePomostowe } = await import("./pomostowe");
 const { atrapaOperatora, podpiszWebhookAtrapy, NAGLOWEK_PODPISU } = await import("./operator");
 const { przyjmijZapytanie } = await import("@/lib/leady/przyjmij");
@@ -66,6 +67,7 @@ afterAll(async () => {
   if (!p) return;
   const w = { zapytanieId: { in: zapytania } };
   await p.sprzecznoscPolaczenia.deleteMany({ where: { instalatorId: { in: firmy } } });
+  await p.potwierdzenieKlienta.deleteMany({ where: w });
   await p.wynikKontaktu.deleteMany({ where: w });
   // Księga jest niezmienialna (trigger); sprzątanie wyłącza trigger tylko wewnątrz tej transakcji (jak portfel/ksiega.test.ts).
   await p.$transaction(async (tx) => {
@@ -297,6 +299,46 @@ describe.skipIf(!p)("połączenia pomostowe – baza", () => {
     expect(await pb.odpowiedzOWizyte(link, false)).toEqual({ ok: true });
     expect(await pb.odpowiedzOWizyte(link, true)).toMatchObject({ ok: false });
     expect(await p!.wynikKontaktu.findFirstOrThrow({ where: { zapytanieId: z.id } })).toMatchObject({ wizytaPotwierdzona: false });
+  });
+
+  it("potwierdzenie przez klienta: po spotkaniu NIE = spór i wstrzymana opłata; po „stracony” „umówiliśmy się” = podejrzenie obejścia; token jednorazowy i wygasa", async () => {
+    baza.ustawPomostoweTestowo(U);
+    const a = await firma({ kolejnosc: 71, cena: 5000 });
+    const b = await firma({ kolejnosc: 72 });
+    const { z, zal } = await noweZapytanie(a, new Date());
+    await rozmowa(a, z.numer, new Date(), 60);
+    wyslane.length = 0;
+    expect(await pb.oznaczSpotkanie({ instalatorId: a, numer: z.numer, termin: godz(new Date(), 24), kto: "a@test", zal })).toEqual({ ok: true });
+    const email = wyslane.find((x) => x.szablon === "potwierdzenie_spotkania");
+    expect(email?.do).toBe("halina@example.com");
+    const token = email!.tekst.match(/\/potwierdz\/([A-Za-z0-9_-]+)/)![1];
+    expect(await pk.odpowiedzNaPotwierdzenie(token, "umowilismy_sie")).toMatchObject({ ok: false, blad: "Wybierz odpowiedź." });
+    expect(await pk.odpowiedzNaPotwierdzenie(token, "nikt_nie_dzwonil")).toEqual({ ok: true });
+    expect(await pk.odpowiedzNaPotwierdzenie(token, "tak_termin")).toMatchObject({ ok: false });
+    const pot = await p!.potwierdzenieKlienta.findFirstOrThrow({ where: { zapytanieId: z.id } });
+    expect(pot).toMatchObject({ rodzaj: "spotkanie", odpowiedz: "nikt_nie_dzwonil", spor: true, oplataWstrzymana: true, emailWyslano: true, smsWyslano: true });
+    expect(await pk.rozpatrzPotwierdzenie({ id: pot.id, kto: "nadzor@test", uzasadnienie: "Rozmowa z klientem i firmą." })).toEqual({ ok: true });
+    expect(await pk.rozpatrzPotwierdzenie({ id: pot.id, kto: "nadzor@test", uzasadnienie: "Drugi raz." })).toMatchObject({ ok: false });
+
+    // „Kontakt stracony” → pytanie do klienta; „umówiliśmy się” = podejrzenie obejścia, widoczne we wskaźnikach.
+    const { z: z2, zal: zal2 } = await noweZapytanie(a, new Date());
+    await rozmowa(a, z2.numer, new Date(), 40);
+    wyslane.length = 0;
+    expect(await pb.oznaczStracony({ instalatorId: a, numer: z2.numer, powod: "rezygnacja_klienta", opis: "", kto: "a@test", zal: zal2 })).toMatchObject({ ok: true });
+    const t2 = wyslane.find((x) => x.szablon === "potwierdzenie_kontaktu")!.tekst.match(/\/potwierdz\/([A-Za-z0-9_-]+)/)![1];
+    expect(await pk.odpowiedzNaPotwierdzenie(t2, "umowilismy_sie")).toEqual({ ok: true });
+    expect(await p!.potwierdzenieKlienta.findFirstOrThrow({ where: { zapytanieId: z2.id } })).toMatchObject({ rodzaj: "stracony", podejrzenieObejscia: true, spor: false });
+    const [w] = await pb.wskaznikiZBazy(godz(new Date(), -1), a);
+    expect(w).toMatchObject({ spory: 1, podejrzeniaObejscia: 1, spotkaniaZOdpowiedzia: 1, spotkaniaPotwierdzone: 0, odsetekPotwierdzonychSpotkan: 0 });
+
+    // Wygasły link: odpowiedź odrzucona.
+    const { z: z3, zal: zal3 } = await noweZapytanie(b, new Date());
+    await rozmowa(b, z3.numer, new Date(), 40);
+    wyslane.length = 0;
+    expect(await pb.oznaczSpotkanie({ instalatorId: b, numer: z3.numer, termin: godz(new Date(), 24), kto: "b@test", zal: zal3 })).toEqual({ ok: true });
+    const t3 = wyslane.find((x) => x.szablon === "potwierdzenie_spotkania")!.tekst.match(/\/potwierdz\/([A-Za-z0-9_-]+)/)![1];
+    expect(await pk.odpowiedzNaPotwierdzenie(t3, "tak_termin", godz(new Date(), 24 * 8))).toMatchObject({ ok: false, blad: expect.stringMatching(/wygasł/) });
+    expect(await pk.odpowiedzNaPotwierdzenie(t3, "tak_termin")).toEqual({ ok: true });
   });
 
   it("RODO: usunięcie danych klienta usuwa nagrania (w bazie i u operatora) i opis wyniku", async () => {

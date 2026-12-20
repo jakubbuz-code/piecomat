@@ -9,6 +9,7 @@ import { wczytajCentralke } from "@/lib/centralka/baza";
 import { KLUCZ_CENTRALKI, sprawdzCentralke, type UstawieniaCentralki } from "@/lib/centralka/ustawienia";
 import { zapiszUstawieniaModulu } from "@/lib/moduly/zapis";
 import { oznaczSprzecznosc, zapiszPomostowe, zdejmijBlokade } from "@/lib/centralka/pomostoweBaza";
+import { rozpatrzPotwierdzenie } from "@/lib/centralka/potwierdzenieBaza";
 
 async function nadzor() {
   const s = await wymagajRoli("nadzor", "admin");
@@ -88,4 +89,13 @@ export async function zdejmijBlokadeAkcja(instalatorId: string, _: StanAkcji, f:
   if (!w.ok) return { blad: w.blad };
   revalidatePath("/panel/centralka");
   return { ok: "Blokada zdjęta." };
+}
+
+export async function rozpatrzPotwierdzenieAkcja(id: string, _: StanAkcji, f: FormData): Promise<StanAkcji> {
+  const s = await nadzor();
+  const w = await rozpatrzPotwierdzenie({ id, kto: s.email, uzasadnienie: String(f.get("uzasadnienie") ?? "").slice(0, 2000) });
+  if (!w.ok) return { blad: w.blad };
+  revalidatePath("/panel/centralka");
+  revalidatePath("/panel/zapytania");
+  return { ok: "Zgłoszenie rozpatrzone." };
 }

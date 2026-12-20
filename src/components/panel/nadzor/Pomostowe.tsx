@@ -11,6 +11,8 @@ import { formatNumeru, numerPiecomatu, operatorPolaczen, sekretOperatoraZeSrodow
 import { ETYKIETY_TRYBU, POWODY_STRACONEGO, TRYBY_ROZLICZENIA, type PowodStraconego } from "@/lib/centralka/pomostowe";
 import { wskaznikiZBazy } from "@/lib/centralka/pomostoweBaza";
 import { czasRozmowy, ETYKIETY_POLACZENIA } from "@/lib/centralka/zdarzenia";
+import { TabelaPotwierdzen } from "@/components/panel/nadzor/PotwierdzeniaKlientow";
+import { WAZNOSC_POTWIERDZENIA_GODZ } from "@/lib/centralka/potwierdzenie";
 import { sprzecznoscAkcja, zapiszPomostoweAkcja, zdejmijBlokadeAkcja } from "@/app/(panele)/panel/centralka/akcje";
 
 const KIERUNEK: Record<string, string> = { z_panelu: "instalator → klient", przychodzace: "klient oddzwonił", przez_numer: "numer pośredniczący" };
@@ -26,6 +28,12 @@ async function dane() {
     db().zapytanie.findMany({ where: { status: "DO_RECZNEGO_PRZYDZIALU" }, orderBy: { utworzono: "asc" }, take: 50, include: { wynikiKontaktu: { select: { wynik: true, powod: true, instalatorId: true } }, przydzialy: { select: { instalatorId: true, wynik: true } } } }),
     db().instalator.findMany({ select: { id: true, nazwa: true, zablokowanoPrzydzialy: true, powodBlokady: true } }),
     wskaznikiZBazy(od),
+    db().potwierdzenieKlienta.findMany({
+      where: { OR: [{ spor: true, rozpatrzono: null }, { podejrzenieObejscia: true, rozpatrzono: null }, { wyslano: { gte: new Date(Date.now() - 14 * 86_400_000) } }] },
+      orderBy: [{ odpowiedziano: { sort: "desc", nulls: "last" } }, { wyslano: "desc" }], take: 60,
+      include: { wynikKontaktu: { select: { zapytanie: { select: { numer: true } }, instalator: { select: { nazwa: true } } } } },
+    }),
+    new Date(),
   ]);
 }
 
@@ -33,7 +41,8 @@ const pole = "pole min-h-10";
 
 /** Panel nadzoru – połączenia pomostowe: ustawienia, kolejka konsultanta, wskaźniki, odsłuch i sprzeczności. */
 export async function SekcjePomostowe() {
-  const [u, wpis, polaczenia, straconeWyniki, kolejka, firmy, wsk] = await dane();
+  const [u, wpis, polaczenia, straconeWyniki, kolejka, firmy, wsk, potwierdzenia, teraz] = await dane();
+  const zgloszenia = potwierdzenia.filter((p) => (p.spor || p.podejrzenieObejscia) && !p.rozpatrzono).length;
   const nazwa = new Map(firmy.map((f) => [f.id, f.nazwa]));
   const stracone = new Set(straconeWyniki.map((w) => `${w.zapytanieId}:${w.instalatorId}`));
   const zablokowane = firmy.filter((f) => f.zablokowanoPrzydzialy);
@@ -103,6 +112,10 @@ export async function SekcjePomostowe() {
             ))}
           </div>
         )}
+      </Sekcja>
+
+      <Sekcja tytul={`Potwierdzenia klientów – zgłoszenia do rozpatrzenia: ${zgloszenia}`} opis={`Po „spotkanie umówione” klient potwierdza termin oględzin (NIE = spór, opłata wstrzymana do rozpatrzenia). Po „kontakt stracony” klient odpowiada, czy firma się kontaktowała („umówiliśmy się” = podejrzenie obejścia). Link jednorazowy, ważny ${WAZNOSC_POTWIERDZENIA_GODZ} h (do potwierdzenia przez Kubę). Lista: otwarte zgłoszenia i pytania z 14 dni.`}>
+        <TabelaPotwierdzen teraz={teraz} lista={potwierdzenia.map((p) => ({ ...p, numer: p.wynikKontaktu.zapytanie.numer, firma: p.wynikKontaktu.instalator.nazwa }))} />
       </Sekcja>
 
       <Sekcja tytul="Połączenia – odsłuch i sprzeczności" opis="Sprzeczność: firma oznaczyła „kontakt stracony”, a nagranie wskazuje umówienie spotkania. Od progu ostrzeżenia firma dostaje e-mail, od progu blokady – nie dostaje nowych przydziałów. Każdy odsłuch zapisuje się w logu audytu.">

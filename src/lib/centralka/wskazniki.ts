@@ -2,13 +2,16 @@
  * Wskaźniki wiarygodności instalatora w trybie połączeń pomostowych (panel nadzoru i panel instalatora). Czyste funkcje.
  * Podstawa: przydziały zakończone wynikiem (spotkanie / stracony / wygasły), próby połączeń z panelu, sprzeczności
  * stwierdzone przez nadzór i odpowiedzi klientów na pytanie „Czy instalator był?”.
+ * Potwierdzenia klientów (SMS/e-mail po wyniku kontaktu): odsetek potwierdzonych spotkań, spory, podejrzenia obejścia.
  */
+
+import { wskaznikiPotwierdzen, type PotwierdzenieDoWskaznikow, type WskaznikiPotwierdzen } from "./potwierdzenie";
 
 export interface PrzydzialDoWskaznikow { id: string; instalatorId: string; przydzielono: Date; wynik: string }
 export interface PolaczenieDoWskaznikow { instalatorId: string; przydzialId: string | null; rozpoczeto: Date; kierunek: string }
 export interface WynikDoWskaznikow { instalatorId: string; wynik: "SPOTKANIE_UMOWIONE" | "KONTAKT_STRACONY"; wizytaPotwierdzona: boolean | null }
 
-export interface Wskazniki {
+export interface Wskazniki extends WskaznikiPotwierdzen {
   instalatorId: string;
   /** Przydziały zakończone (spotkanie, stracony, wygasły) – mianownik odsetków. */
   zakonczone: number;
@@ -36,8 +39,9 @@ export function wskaznikiWiarygodnosci(
   polaczenia: PolaczenieDoWskaznikow[],
   wyniki: WynikDoWskaznikow[],
   sprzecznosci: { instalatorId: string }[],
+  potwierdzenia: PotwierdzenieDoWskaznikow[] = [],
 ): Wskazniki[] {
-  const ids = new Set([...przydzialy.map((p) => p.instalatorId), ...wyniki.map((w) => w.instalatorId), ...sprzecznosci.map((s) => s.instalatorId)]);
+  const ids = new Set([...przydzialy.map((p) => p.instalatorId), ...wyniki.map((w) => w.instalatorId), ...sprzecznosci.map((s) => s.instalatorId), ...potwierdzenia.map((p) => p.instalatorId)]);
   return [...ids].map((instalatorId) => {
     const prz = przydzialy.filter((p) => p.instalatorId === instalatorId);
     const spotkania = prz.filter((p) => p.wynik === "SPOTKANIE").length;
@@ -65,6 +69,7 @@ export function wskaznikiWiarygodnosci(
       sredniaProb: srednia(liczby),
       sprzecznosci: sprzecznosci.filter((s) => s.instalatorId === instalatorId).length,
       wizytyPotwierdzone: tak, wizytyZaprzeczone: nie, odsetekPotwierdzen: proc(tak, tak + nie),
+      ...wskaznikiPotwierdzen(potwierdzenia, instalatorId),
     };
   }).sort((a, b) => b.zakonczone - a.zakonczone);
 }

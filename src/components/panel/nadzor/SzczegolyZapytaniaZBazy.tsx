@@ -4,6 +4,7 @@ import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { Demo, Odznaka } from "@/components/ui/Odznaka";
 import { dataGodzina, kwota } from "@/lib/format";
+import { TabelaPotwierdzen } from "@/components/panel/nadzor/PotwierdzeniaKlientow";
 
 const kolor = { DOSTARCZONE: "ok", MAIL_AWARYJNY: "blad", BLAD: "blad", PONAWIANE: "weryfikacja", W_KOLEJCE: "neutralna" } as const;
 const etykieta = (s: string) => s.toLowerCase().replaceAll("_", " ");
@@ -37,6 +38,8 @@ export async function SzczegolyZapytaniaZBazy({ numer }: { numer: string }) {
     },
   });
   if (!z) return null;
+  const potwierdzenia = await db().potwierdzenieKlienta.findMany({ where: { zapytanieId: z.id }, orderBy: { wyslano: "asc" }, include: { wynikKontaktu: { select: { instalator: { select: { nazwa: true } } } } } });
+  const teraz = new Date();
   const log = await db().logAudytu.findMany({ where: { obiekt: "Zapytanie", obiektId: { in: [z.id, z.numer] } }, orderBy: { kiedy: "desc" }, take: 30 });
   const wynik = (z.wynikDoboru ?? null) as { mocKw?: number | null; doWeryfikacji?: boolean; powodyWeryfikacji?: string[] } | null;
   const wycena = (z.wycena ?? null) as { suma?: number | null; cennik?: string } | null;
@@ -105,6 +108,11 @@ export async function SzczegolyZapytaniaZBazy({ numer }: { numer: string }) {
           ))}
         </Tabela>
       </Sekcja>
+      {potwierdzenia.length > 0 && (
+        <Sekcja tytul="Potwierdzenia klienta" opis="Odpowiedzi klienta na pytania po oznaczeniu wyniku kontaktu przez firmę.">
+          <TabelaPotwierdzen teraz={teraz} zZapytaniem={false} lista={potwierdzenia.map((p) => ({ ...p, firma: p.wynikKontaktu.instalator.nazwa }))} />
+        </Sekcja>
+      )}
       <Sekcja tytul="Log dostarczenia">
         <Tabela naglowki={["Kanał", "Status", "Próby", "Czas", "Kiedy", "Odpowiedź"]}>
           {z.dostarczenia.map((d) => (

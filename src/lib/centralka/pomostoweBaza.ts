@@ -23,6 +23,7 @@ import { nagrywajPolaczenie } from "./ustawienia";
 import { KONCOWE } from "./zdarzenia";
 import { usunNagraniaUOperatora } from "./nagrania";
 import { wskaznikiWiarygodnosci, type Wskazniki } from "./wskazniki";
+import { wyslijPotwierdzenie } from "./potwierdzenieBaza";
 
 /**
  * Połączenia pomostowe – operacje na bazie: wynik kontaktu (spotkanie umówione / kontakt stracony), połączenia
@@ -88,6 +89,7 @@ export async function oznaczSpotkanie(o: { instalatorId: string; numer: string; 
       return { ok: false, blad: "Aby oznaczać płatne spotkania, zaakceptuj aktualną umowę z Piecomatem (menu „Umowa z Piecomatem”)." };
     }
   }
+  let wynikId = "";
   try {
     await db().$transaction(async (tx) => {
       await zablokuj(tx, z.id);
@@ -98,7 +100,7 @@ export async function oznaczSpotkanie(o: { instalatorId: string; numer: string; 
       if (!proby.some((p) => p.odebrane)) throw new BladPortfela("NIEDOSTEPNE", "„Spotkanie umówione” wymaga odebranej rozmowy z klientem przez centralkę Piecomatu.");
       await tx.zapytanie.update({ where: { id: z.id }, data: { status: "OGLEDZINY", przyjeto: q.przyjeto ?? teraz } });
       if (przydzial) await zakonczPrzydzial(tx, z.id, "SPOTKANIE", teraz);
-      await tx.wynikKontaktu.create({ data: { zapytanieId: z.id, instalatorId: o.instalatorId, przydzialId: przydzial?.id ?? null, wynik: "SPOTKANIE_UMOWIONE", terminSpotkania: o.termin, kto: o.kto, demo: z.demo || trybDemo() } });
+      wynikId = (await tx.wynikKontaktu.create({ data: { zapytanieId: z.id, instalatorId: o.instalatorId, przydzialId: przydzial?.id ?? null, wynik: "SPOTKANIE_UMOWIONE", terminSpotkania: o.termin, kto: o.kto, demo: z.demo || trybDemo() } })).id;
       if (oplata) {
         const u = await wczytajPortfel(tx);
         const inst = await tx.instalator.findUnique({ where: { id: o.instalatorId }, select: { cenaZapytaniaGrosze: true } });
@@ -115,6 +117,8 @@ export async function oznaczSpotkanie(o: { instalatorId: string; numer: string; 
   // Po zatwierdzeniu: statystyka ścieżki, e-maile i pełny lead do integracji. Błędy nie cofają oznaczenia.
   await zapiszZdarzenie("PRZYJETE", { kategoria: z.kategoria, wojewodztwo: z.wojewodztwo, przebieg: z.przebiegLejka });
   await emaileSpotkania(z.id, o.termin).catch((e) => console.error("Pomostowe: e-maile spotkania:", (e as Error).message));
+  // Potwierdzenie terminu przez klienta (SMS + e-mail z linkiem jednorazowym).
+  await wyslijPotwierdzenie(wynikId, { teraz }).catch((e) => console.error("Pomostowe: potwierdzenie klienta:", (e as Error).message));
   try {
     const zapisane = await magazynPrisma().pobierzZapytanie(z.id);
     if (zapisane) await dostarczKontakt(zapisane, o.zal ?? zaleznosciProdukcyjne());
@@ -150,6 +154,7 @@ export async function oznaczStracony(o: { instalatorId: string; numer: string; p
   if (!z) return { ok: false, blad: "Nie znaleziono zapytania." };
   if (!PRZED_SPOTKANIEM.includes(z.status)) return { ok: false, blad: "„Kontakt stracony” można oznaczyć tylko przed umówieniem spotkania." };
   const opis = o.opis.trim();
+  let wynikId = "";
   try {
     await db().$transaction(async (tx) => {
       await zablokuj(tx, z.id);
@@ -158,7 +163,7 @@ export async function oznaczStracony(o: { instalatorId: string; numer: string; p
       const przydzial = await tx.przydzialZapytania.findFirst({ where: { zapytanieId: z.id, instalatorId: o.instalatorId, wynik: "AKTYWNY" } });
       const m = mozeStracony(await probyFirmy(tx, z.id, o.instalatorId, przydzial?.id ?? null), o.powod, opis, pom);
       if (!m.ok) throw new BladPortfela("NIEDOSTEPNE", m.blad);
-      await tx.wynikKontaktu.create({ data: { zapytanieId: z.id, instalatorId: o.instalatorId, przydzialId: przydzial?.id ?? null, wynik: "KONTAKT_STRACONY", powod: o.powod, opis: opis || null, kto: o.kto, demo: z.demo || trybDemo() } });
+      wynikId = (await tx.wynikKontaktu.create({ data: { zapytanieId: z.id, instalatorId: o.instalatorId, przydzialId: przydzial?.id ?? null, wynik: "KONTAKT_STRACONY", powod: o.powod, opis: opis || null, kto: o.kto, demo: z.demo || trybDemo() } })).id;
       await log(tx, "pomostowe.stracony", z.id, { kto: o.kto, instalatorId: o.instalatorId, powod: POWODY_STRACONEGO[o.powod as keyof typeof POWODY_STRACONEGO] });
     }, OPCJE_TX);
   } catch (e) {
@@ -167,6 +172,8 @@ export async function oznaczStracony(o: { instalatorId: string; numer: string; p
     if ((e as { code?: string }).code === "P2002") return { ok: false, blad: "Wynik kontaktu został już zapisany." };
     throw e;
   }
+  // Pytanie do klienta „Czy firma kontaktowała się z Tobą?” (SMS + e-mail z linkiem jednorazowym).
+  await wyslijPotwierdzenie(wynikId, { teraz }).catch((e) => console.error("Pomostowe: potwierdzenie klienta:", (e as Error).message));
   const { nowy } = await przekazDalej(z.id, "STRACONY", o.zal ?? zaleznosciProdukcyjne(), o.kto);
   return { ok: true, nowy };
 }
@@ -313,13 +320,14 @@ export async function usunStareNagrania(teraz = new Date(), limit = 500): Promis
 
 export async function wskaznikiZBazy(od: Date, instalatorId?: string): Promise<Wskazniki[]> {
   const gdzie = instalatorId ? { instalatorId } : {};
-  const [przydzialy, polaczenia, wyniki, sprzecznosci] = await Promise.all([
+  const [przydzialy, polaczenia, wyniki, sprzecznosci, potwierdzenia] = await Promise.all([
     db().przydzialZapytania.findMany({ where: { ...gdzie, przydzielono: { gte: od } }, select: { id: true, instalatorId: true, przydzielono: true, wynik: true } }),
     db().polaczenieTelefoniczne.findMany({ where: { ...gdzie, rozpoczeto: { gte: od } }, select: { instalatorId: true, przydzialId: true, rozpoczeto: true, kierunek: true } }),
     db().wynikKontaktu.findMany({ where: { ...gdzie, utworzono: { gte: od } }, select: { instalatorId: true, wynik: true, wizytaPotwierdzona: true } }),
     db().sprzecznoscPolaczenia.findMany({ where: { ...gdzie, utworzono: { gte: od } }, select: { instalatorId: true } }),
+    db().potwierdzenieKlienta.findMany({ where: { ...gdzie, wyslano: { gte: od } }, select: { instalatorId: true, rodzaj: true, odpowiedz: true, spor: true, podejrzenieObejscia: true } }),
   ]);
-  return wskaznikiWiarygodnosci(przydzialy, polaczenia, wyniki, sprzecznosci);
+  return wskaznikiWiarygodnosci(przydzialy, polaczenia, wyniki, sprzecznosci, potwierdzenia);
 }
 
 export type { UstawieniaPomostowe };

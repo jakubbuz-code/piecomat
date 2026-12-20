@@ -188,11 +188,12 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
       </section>
 
       {/* 4. Co się opłaca po latach */}
-      <section className="border-y border-ramka bg-white py-12 md:py-20" id="koszty">
+      <section className="border-y border-ramka bg-arkusz py-16 md:py-24" id="koszty">
         <Kontener>
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <GlowaSekcji nr="04" dzial="Koszty" rubryka="Rachunek w latach" />
+          <div className="mt-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <h2 className={naglowekSekcji}>Co się opłaca po latach?</h2>
+              <h2 className={`tytul-magazyn ${naglowekSekcji}`}>Co się opłaca <em>po latach?</em></h2>
               <p className="mt-3 max-w-2xl text-pomocniczy md:text-lg">Tańszy kocioł na start nie zawsze jest tańszy po kilkunastu latach. Przesuń suwak i zobacz, jak zmienia się łączny koszt.</p>
             </div>
             <Link href="/porownaj/zrodla-ciepla" className="link inline-flex items-center gap-1.5">Pełne porównanie i założenia <Ikona nazwa="strzalka" className="h-4 w-4" /></Link>
@@ -206,11 +207,14 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
       </section>
 
       {/* 5. Obietnica kontaktu + ranking */}
-      <section className="py-12 md:py-20">
-        <Kontener className="grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:gap-12">
-          <div className="rounded-[24px] bg-granat p-6 text-biel md:p-8">
+      <section className="py-16 md:py-24">
+        <Kontener>
+          <GlowaSekcji nr="05" dzial="Kontakt i ranking" rubryka="Jeden instalator" />
+        </Kontener>
+        <Kontener className="mt-10 grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:gap-14">
+          <div className="bg-granat p-6 text-biel md:p-9">
             <Ikona nazwa="telefon" className="h-8 w-8 text-plomien" />
-            <h2 className="mt-3 text-2xl text-biel md:text-3xl">Jeden instalator, nie pięć telefonów</h2>
+            <h2 className="tytul-magazyn mt-4 text-[clamp(2rem,1.4rem+2vw,2.8rem)] text-biel">Jeden instalator, <em>nie pięć telefonów</em></h2>
             <ul className="mt-5 space-y-3">
               {obietnica.map((t) => (
                 <li key={t} className="flex items-start gap-3">
@@ -223,21 +227,21 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
             <a href="#przewodnik" className="przycisk mt-6 w-full sm:w-auto">Umów oględziny po 6 pytaniach</a>
           </div>
           <div>
-            <h2 className={naglowekSekcji}>{rankingOcen ? "Ranking urządzeń" : "Najczęściej oferowane"}</h2>
+            <h2 className={`tytul-magazyn ${naglowekSekcji}`}>{rankingOcen ? <>Ranking <em>urządzeń</em></> : <>Najczęściej <em>oferowane</em></>}</h2>
             <p className="mt-2 text-pomocniczy">{rankingOcen ? "Według oceny z jawnych kryteriów." : "Modele z największą liczbą ofert w sklepach. Ranking ocen pojawi się po zatwierdzeniu kryteriów."}</p>
             {ranking.length > 0 ? (
-              <ol className="mt-6 divide-y divide-ramka border-y border-ramka">
+              <ol className="mt-7 divide-y divide-ramka border-t border-t-granat border-b border-b-ramka">
                 {ranking.map((p, i) => {
                   const o = oferty[p.slug];
                   return (
                     <li key={p.slug}>
                       <Link href={`/produkty/${p.slug}`} className="flex items-center gap-4 py-4 hover:underline underline-offset-[3px]">
-                        <span className="w-8 font-naglowek text-2xl font-extrabold text-pomocniczy liczba">{i + 1}</span>
+                        <span className="w-10 font-naglowek text-4xl leading-none font-light text-zar italic liczba">{i + 1}</span>
                         <span className="mr-auto">
                           <span className="block font-semibold leading-tight">{p.producent} {p.model}{(p.demo || o?.demo) && <> <Demo /></>}</span>
                           <span className="text-sm text-pomocniczy">{katalog.kategoria(p.kategoria)?.nazwa ?? p.kategoria}{o ? ` · ${o.liczba} ${o.liczba === 1 ? "oferta" : "ofert"}` : ""}</span>
                         </span>
-                        <span className="text-right font-naglowek font-extrabold whitespace-nowrap">{o?.od != null ? <><span className="text-sm font-medium text-pomocniczy">od </span>{kwota(o.od)}</> : <span className="text-sm font-medium text-pomocniczy">wycena po kontakcie</span>}</span>
+                        <span className="text-right font-mono text-sm font-medium whitespace-nowrap">{o?.od != null ? <><span className="text-sm font-medium text-pomocniczy">od </span>{kwota(o.od)}</> : <span className="text-sm font-medium text-pomocniczy">wycena po kontakcie</span>}</span>
                       </Link>
                     </li>
                   );
@@ -250,12 +254,13 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
       </section>
 
       {/* 6. Pas dotacji */}
-      <section className="pb-12 md:pb-20">
+      <section className="pb-16 md:pb-24" id="dotacje">
         <Kontener>
-          <div className="grid gap-6 rounded-karta border border-ramka border-l-[6px] border-l-dotacja bg-white p-6 text-granat md:grid-cols-[auto_1fr_auto] md:items-center md:gap-10 md:p-12">
+          <GlowaSekcji nr="06" dzial="Dotacje" rubryka="Czyste Powietrze" />
+          <div className="mt-10 grid gap-6 border border-ramka border-l-[6px] border-l-dotacja bg-arkusz p-6 text-granat md:grid-cols-[auto_1fr_auto] md:items-center md:gap-10 md:p-12">
             <span className="hidden h-16 w-16 items-center justify-center rounded-full border-[1.5px] border-dotacja/40 text-dotacja md:flex"><Ikona nazwa="dotacja" className="h-8 w-8" /></span>
             <div>
-              <p className="font-naglowek text-[clamp(1.6rem,1.1rem+2vw,2.5rem)] leading-tight font-extrabold text-granat">Sprawdź, ile dotacji możesz dostać</p>
+              <p className="tytul-magazyn text-[clamp(1.9rem,1.2rem+2.4vw,3.2rem)] text-granat">Sprawdź, ile dotacji <em>możesz dostać</em></p>
               <p className="mt-3 max-w-xl text-pomocniczy md:text-lg">Kalkulator według zasad programu Czyste Powietrze wpisanych do serwisu. Wynik to szacunek, decyzję podejmuje fundusz.</p>
             </div>
             <Link href="/dotacje" className="inline-flex min-h-14 items-center justify-center gap-2 rounded-przycisk border-[1.5px] border-dotacja bg-white px-7 text-lg font-semibold text-dotacja hover:bg-dotacja/5">Policz dotację <Ikona nazwa="strzalka" /></Link>
@@ -265,17 +270,18 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
 
       {/* 7. Poradniki */}
       {listaPoradnikow.length > 0 && (
-        <section className="border-t border-ramka bg-white py-12 md:py-20">
+        <section className="border-t border-ramka bg-arkusz py-16 md:py-24" id="poradniki">
           <Kontener>
-            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-              <h2 className={naglowekSekcji}>Poradniki</h2>
+            <GlowaSekcji nr="07" dzial="Poradniki" rubryka="Do czytania" />
+            <div className="mt-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+              <h2 className={`tytul-magazyn ${naglowekSekcji}`}>Poradniki <em>redakcji</em></h2>
               <Link href="/poradniki" className="link inline-flex items-center gap-1.5">Wszystkie poradniki <Ikona nazwa="strzalka" className="h-4 w-4" /></Link>
             </div>
-            <div className="mt-8 grid gap-4 md:grid-cols-3">
-              {listaPoradnikow.map((p) => (
-                <Link key={p.slug} href={`/poradniki/${p.slug}`} className="karta flex flex-col gap-2 p-6 transition hover:border-granat">
-                  <Ikona nazwa="dokument" className="h-6 w-6 text-granat" />
-                  <span className="font-naglowek text-xl leading-tight font-extrabold">{p.tytul}</span>
+            <div className="mt-9 grid border-t border-granat md:grid-cols-3">
+              {listaPoradnikow.map((p, i) => (
+                <Link key={p.slug} href={`/poradniki/${p.slug}`} className={`group flex flex-col gap-3 border-b border-ramka py-7 md:border-b-0 md:pr-8 ${i > 0 ? "md:border-l md:pl-8" : ""}`}>
+                  <span className="font-mono text-xs text-akcent-tekst">7.{i + 1} · Poradnik</span>
+                  <span className="font-naglowek text-[1.6rem] leading-[1.12] tracking-[-0.01em] group-hover:underline group-hover:decoration-1 group-hover:underline-offset-[6px]">{p.tytul}</span>
                   <span className="text-pomocniczy">{p.opis}</span>
                 </Link>
               ))}
@@ -285,16 +291,19 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
       )}
 
       {/* 8. FAQ – krótko, pełna lista na /faq */}
-      <section className="border-t border-ramka py-12 md:py-20">
-        <Kontener className="grid gap-8 lg:grid-cols-[1fr_1.6fr] lg:gap-12">
+      <section className="border-t border-ramka py-16 md:py-24">
+        <Kontener>
+          <GlowaSekcji nr="08" dzial="Pytania" rubryka="FAQ" />
+        </Kontener>
+        <Kontener className="mt-8 grid gap-8 lg:grid-cols-[1fr_1.6fr] lg:gap-12">
           <div>
-            <h2 className={naglowekSekcji}>Częste pytania</h2>
+            <h2 className={`tytul-magazyn ${naglowekSekcji}`}>Częste <em>pytania</em></h2>
             <Link href="/faq" className="link mt-4 inline-flex items-center gap-1.5">Wszystkie pytania i odpowiedzi <Ikona nazwa="strzalka" className="h-4 w-4" /></Link>
           </div>
-          <div className="divide-y divide-ramka border-y border-ramka">
+          <div className="divide-y divide-ramka border-t border-t-granat border-b border-b-ramka">
             {faq.map((f) => (
               <details key={f.p} className="group py-1">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-semibold">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 font-naglowek text-xl">
                   {f.p}
                   <span className="text-2xl leading-none text-granat transition group-open:rotate-45" aria-hidden="true">+</span>
                 </summary>
@@ -306,10 +315,13 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
       </section>
 
       {/* 9. Dla instalatorów */}
-      <section className="bg-granat py-14 text-biel md:py-24">
-        <Kontener className="grid gap-10 md:grid-cols-[1.3fr_1fr] md:items-center">
+      <section className="bg-granat py-16 text-biel md:py-24">
+        <Kontener>
+          <GlowaSekcji nr="09" dzial="Dla instalatorów" rubryka="Współpraca" jasna />
+        </Kontener>
+        <Kontener className="mt-10 grid gap-10 md:grid-cols-[1.3fr_1fr] md:items-center">
           <div>
-            <h2 className={`${naglowekSekcji} text-biel`}>Jesteś instalatorem?</h2>
+            <h2 className={`tytul-magazyn ${naglowekSekcji} text-biel`}>Jesteś <em>instalatorem?</em></h2>
             <p className="mt-4 max-w-xl text-biel/80 md:text-lg">Otrzymuj zapytania od klientów, którzy wiedzą już, czego potrzebują. Każde zapytanie dostaje tylko jedna firma.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/dla-instalatorow/rejestracja" className="przycisk px-7">Zarejestruj firmę</Link>
@@ -318,7 +330,7 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
           </div>
           <ul className="space-y-3">
             {zysk.map((t) => (
-              <li key={t} className="flex items-start gap-3 rounded-[18px] border border-white/10 bg-white/5 p-4 text-biel">
+              <li key={t} className="flex items-start gap-3 border-t border-white/20 py-4 text-biel">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/30 text-biel"><Ikona nazwa="check" className="h-4 w-4" /></span>
                 <span className="pt-1 font-medium">{t}</span>
               </li>
@@ -330,7 +342,7 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
       {/* Miejsce partnera */}
       <section className="pt-12">
         <Kontener>
-          <div className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border border-dashed border-popiol bg-white px-6 py-5 text-pomocniczy">
+          <div className="flex min-h-28 items-center justify-between gap-4 border border-dashed border-ramka-pola/60 bg-arkusz px-6 py-5 text-pomocniczy">
             <div>
               <Partner />
               <p className="mt-2 text-sm">Miejsce partnera. Widoczne tylko, gdy trwa zatwierdzona kampania. Reklamy nie wpływają na dobór ani ranking.</p>

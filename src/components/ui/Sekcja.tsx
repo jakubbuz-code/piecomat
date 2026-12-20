@@ -1,10 +1,10 @@
 export function Kontener({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`mx-auto max-w-6xl px-4 ${className}`}>{children}</div>;
+  return <div className={`mx-auto max-w-[1240px] px-5 md:px-10 ${className}`}>{children}</div>;
 }
 
 export function NaglowekStrony({ nadtytul, tytul, opis, children }: { nadtytul?: string; tytul: string; opis?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-10 pb-6 md:pt-14">
+    <div className="mx-auto max-w-[1240px] px-5 pt-10 pb-6 md:px-10 md:pt-16">
       {nadtytul && <p className="nadtytul mb-4">{nadtytul}</p>}
       <h1 className="tytul-magazyn text-[clamp(2.4rem,1.6rem+3vw,4.5rem)]">{tytul}</h1>
       {opis && <div className="mt-5 max-w-2xl font-naglowek text-xl leading-normal text-[#2a2f45] text-pretty">{opis}</div>}

@@ -320,7 +320,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
             <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm">
               <Ikona nazwa="dom" className="h-4 w-4 text-granat" />
               {miejsce ? <span><b>{miejsce.gmina}</b>, pow. {miejsce.powiat}{miejsce.demo && <> <Demo /></>}</span>
-                : odp.kod ? <span>Kod {odp.kod} – nie rozpoznaliśmy go. Wynik bez cen montażu i instalatora.</span>
+                : odp.kod ? <span>Kodu {odp.kod} nie mamy jeszcze w bazie – na następnym ekranie możesz podać gminę lub powiat. Wynik na razie bez cen montażu i instalatora.</span>
                 : <span>Bez lokalizacji – wynik bez cen montażu i instalatora. <button type="button" className="link" onClick={() => setKrok(KROKI.length - 1)}>Dodaj kod pocztowy</button></span>}
             </p>
             {miejsce && (

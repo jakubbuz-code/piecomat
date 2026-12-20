@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { etykietaRokuBudowy, etykietaTerminu, etykietaWersji } from "@/lib/etykiety";
 import { notFound } from "next/navigation";
 import { Demo, Odznaka } from "@/components/ui/Odznaka";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
@@ -33,8 +34,8 @@ export default async function SzczegolyZapytania({ params }: { params: Promise<{
             <dt className="text-pomocniczy">Klient</dt><dd>{z.klient.imie}, {z.klient.telefon}{z.klient.email ? `, ${z.klient.email}` : ""}</dd>
             <dt className="text-pomocniczy">Lokalizacja</dt><dd>{z.kodPocztowy}, {z.gmina}, powiat {z.powiat}, {z.wojewodztwo}</dd>
             <dt className="text-pomocniczy">Metraż</dt><dd>{z.metraz} m²</dd>
-            <dt className="text-pomocniczy">Rok budowy</dt><dd>{z.rokBudowy}</dd>
-            <dt className="text-pomocniczy">Termin</dt><dd>{z.termin}</dd>
+            <dt className="text-pomocniczy">Rok budowy</dt><dd>{etykietaRokuBudowy(z.rokBudowy)}</dd>
+            <dt className="text-pomocniczy">Termin</dt><dd>{etykietaTerminu(z.termin)}</dd>
             <dt className="text-pomocniczy">Zdjęcia</dt><dd>{z.zdjecia}</dd>
             <dt className="text-pomocniczy">Źródło</dt><dd>{z.zrodlo}</dd>
           </dl>
@@ -44,7 +45,7 @@ export default async function SzczegolyZapytania({ params }: { params: Promise<{
           <dl className="mt-3 grid grid-cols-[150px_1fr] gap-y-2 text-sm">
             <dt className="text-pomocniczy">Kategoria</dt><dd>{kategoria(z.kategoria)?.nazwa ?? z.kategoria}</dd>
             <dt className="text-pomocniczy">Zapotrzebowanie</dt><dd>{kw(z.zapotrzebowanieKw)}</dd>
-            <dt className="text-pomocniczy">Wersja zestawu</dt><dd>{z.wersja ?? "—"}</dd>
+            <dt className="text-pomocniczy">Wersja zestawu</dt><dd>{etykietaWersji(z.wersja, "—")}</dd>
             <dt className="text-pomocniczy">Produkt</dt><dd>{p ? <Link className="link" href={`/panel/produkty/${p.slug}`}>{p.producent} {p.model}</Link> : "brak – do doboru po kontakcie"}</dd>
             <dt className="text-pomocniczy">Użyty cennik</dt><dd>{z.cennik}</dd>
             <dt className="text-pomocniczy">Wycena brutto</dt><dd className="font-semibold">{kwota(z.wycenaBrutto)}</dd>

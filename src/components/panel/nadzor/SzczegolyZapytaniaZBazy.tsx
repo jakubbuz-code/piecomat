@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { etykietaKategorii, etykietaWersji } from "@/lib/etykiety";
 import { db } from "@/lib/db";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
@@ -66,8 +67,8 @@ export async function SzczegolyZapytaniaZBazy({ numer }: { numer: string }) {
         <section className="karta p-5">
           <h2 className="text-lg">Wynik doboru i wycena</h2>
           <dl className="mt-3 grid grid-cols-[150px_1fr] gap-y-2 text-sm">
-            <dt className="text-pomocniczy">Kategoria</dt><dd>{z.kategoria ?? "brak danych"}</dd>
-            <dt className="text-pomocniczy">Produkt / wersja</dt><dd>{z.produktSlug ? <Link className="link" href={`/produkty/${z.produktSlug}`}>{z.produktSlug}</Link> : "brak"}{z.wersja ? ` · ${z.wersja}` : ""}</dd>
+            <dt className="text-pomocniczy">Kategoria</dt><dd>{etykietaKategorii(z.kategoria)}</dd>
+            <dt className="text-pomocniczy">Produkt / wersja</dt><dd>{z.produktSlug ? <Link className="link" href={`/produkty/${z.produktSlug}`}>{z.produktSlug}</Link> : "brak"}{z.wersja ? ` · ${etykietaWersji(z.wersja)}` : ""}</dd>
             <dt className="text-pomocniczy">Zapotrzebowanie</dt><dd>{wynik?.mocKw != null ? `${wynik.mocKw} kW` : "do weryfikacji"}</dd>
             <dt className="text-pomocniczy">Wycena</dt><dd>{kwota(wycena?.suma ?? null)}{wycena?.cennik ? ` (${wycena.cennik})` : ""}</dd>
           </dl>

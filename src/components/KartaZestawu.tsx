@@ -97,7 +97,8 @@ export function KartaZestawu({ z, linkZapytania }: { z: Zestaw; linkZapytania: s
         </div>
       </div>
       <div className="border-t border-ramka p-5">
-        <Link href={linkZapytania} className="przycisk min-h-14 w-full text-base md:text-lg">Zamów wycenę od instalatora <Ikona nazwa="strzalka" /></Link>
+        {/* Drugorzędny: główny (pomarańczowy) przycisk wyniku to „Umów bezpłatne oględziny” w kolumnie „Co dalej?”. */}
+        <Link href={linkZapytania} className="przycisk-drugi min-h-12 w-full text-base">Zamów wycenę od instalatora <Ikona nazwa="strzalka" /></Link>
         <p className="mt-2 text-center text-xs text-pomocniczy">* Szacunek. Wiążąca cena po weryfikacji instalatora.</p>
       </div>
     </article>

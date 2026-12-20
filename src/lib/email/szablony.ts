@@ -1,4 +1,5 @@
 import { marka } from "@/config/marka";
+import { etykietaKategorii } from "@/lib/etykiety";
 
 /**
  * Szablony e-maili (tekst, bez HTML – nic do wstrzyknięcia). Dane osobowe minimalnie:
@@ -36,7 +37,7 @@ export function noweZapytanieInstalatora(d: { numer: string; kategoria: string |
 
 w panelu instalatora czeka nowe zapytanie ${d.numer}.
 Lokalizacja: ${miejsce}
-Kategoria: ${linia(d.kategoria) || "brak danych"}
+Kategoria: ${linia(d.kategoria ? etykietaKategorii(d.kategoria) : null) || "brak danych"}
 ${d.terminPrzyjecia ? `Przyjmij do: ${d.terminPrzyjecia}. Potem zapytanie przejdzie do kolejnej firmy.\n` : ""}
 Dane kontaktowe klienta zobaczysz w panelu po przyjęciu zapytania:
 ${d.linkPanelu}${stopka}`,

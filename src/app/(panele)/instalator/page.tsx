@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { etykietaTerminu } from "@/lib/etykiety";
 import { TytulPanelu } from "@/components/panel/Powloka";
 import { Odznaka, Demo } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
@@ -71,7 +72,7 @@ export default async function SkrzynkaZapytan({ searchParams }: { searchParams: 
                   <div><dt className="text-pomocniczy">Kategoria</dt><dd className="font-semibold">{kat?.nazwa ?? z.kategoria}</dd></div>
                   <div><dt className="text-pomocniczy">Moc</dt><dd className="font-semibold">{kw(z.zapotrzebowanieKw)}</dd></div>
                   <div><dt className="text-pomocniczy">Wycena</dt><dd className="font-semibold">{kwota(z.wycenaBrutto)}</dd></div>
-                  <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{z.termin}</dd></div>
+                  <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{etykietaTerminu(z.termin)}</dd></div>
                   <div><dt className="text-pomocniczy">Zdjęcia</dt><dd className="flex items-center gap-1 font-semibold"><Ikona nazwa="zdjecie" className="h-4 w-4" /> {z.zdjecia}</dd></div>
                 </dl>
                 {doPrzyjecia && (

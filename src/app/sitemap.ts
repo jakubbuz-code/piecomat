@@ -22,6 +22,7 @@ const statyczne = [
   "/o-nas",
   "/dla-gmin",
   "/jak-zarabiamy",
+  "/numer",
   "/dla-instalatorow",
   "/dla-instalatorow/rejestracja",
   "/polityka-prywatnosci",

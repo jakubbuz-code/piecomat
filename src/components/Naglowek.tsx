@@ -45,7 +45,7 @@ export const grupyMenu: { tytul: string; pozycje: PozycjaMenu[] }[] = [
   },
 ];
 
-export const CTA_ZAPYTANIA = { href: "/zapytanie", etykieta: "Zapytaj o montaż" };
+export const CTA_ZAPYTANIA = { href: "/zapytanie", etykieta: "Umów bezpłatne oględziny" };
 
 export function PasekDemo() {
   return (

@@ -17,7 +17,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const p = poradnik(slug);
-  return p ? { title: p.tytul, description: p.metaOpis } : {};
+  return p ? { title: p.tytul, description: p.metaOpis, alternates: { canonical: `/poradniki/${p.slug}` }, openGraph: { type: "article", title: p.tytul, description: p.metaOpis } } : {};
 }
 
 export default async function StronaPoradnika({ params }: { params: Promise<{ slug: string }> }) {
@@ -27,10 +27,10 @@ export default async function StronaPoradnika({ params }: { params: Promise<{ sl
   const sciezka = `/poradniki/${p.slug}`;
   return (
     <Kontener className="max-w-3xl py-10 md:py-14">
-      <JsonLd dane={artykulJsonLd({ tytul: p.tytul, opis: p.opis, sciezka })} />
+      <JsonLd dane={artykulJsonLd({ tytul: p.tytul, opis: p.opis, sciezka, aktualizacja: p.aktualizacja })} />
       <JsonLd dane={breadcrumbJsonLd([{ nazwa: "Strona główna", url: "/" }, { nazwa: "Poradniki", url: "/poradniki" }, { nazwa: p.tytul }])} />
       <p className="mb-4 text-sm"><Link href="/poradniki" className="link">Wszystkie poradniki</Link></p>
-      <div className="flex flex-wrap items-center gap-2">{p.status !== "zaakceptowany" && <Odznaka rodzaj="weryfikacja">{p.status}</Odznaka>}<span className="text-xs text-pomocniczy">Data aktualizacji: {p.aktualizacja}</span></div>
+      <div className="flex flex-wrap items-center gap-2">{p.status !== "zaakceptowany" && <Odznaka rodzaj="weryfikacja">{p.status}</Odznaka>}<span className="text-xs text-pomocniczy">Data aktualizacji: {p.aktualizacja} · <Link href="/redakcja" className="link">Redakcja Piecomat</Link></span></div>
       <h1 className="mt-3 text-3xl leading-tight md:text-5xl">{p.tytul}</h1>
       <p className="mt-3 text-lg text-pomocniczy">{p.opis}</p>
 

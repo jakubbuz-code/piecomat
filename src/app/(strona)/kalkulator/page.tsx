@@ -22,6 +22,7 @@ import { sprawdzKod } from "@/components/strona/akcjePrzewodnika";
 import { daneZParametrow } from "@/lib/parametry";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/kalkulator" },
   title: "Kalkulator mocy i kosztu ogrzewania",
   description: "Policz zapotrzebowanie domu na moc grzewczą (metraż, rok budowy, ocieplenie, domownicy) z wyjaśnieniem, jak liczymy. Potem złóż koszt z montażem pozycja po pozycji.",
 };

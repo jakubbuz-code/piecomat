@@ -4,6 +4,7 @@ import { Kreator } from "./Kreator";
 import { ZdarzenieSciezki } from "@/components/ZdarzenieSciezki";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/dobor" },
   title: "Dobór ogrzewania",
   description: "Odpowiedz na kilka pytań o swój dom, a dobierzemy źródło ciepła i pokażemy zestaw. Każde pytanie ma opcję „nie wiem”, a założenia są jawne.",
 };

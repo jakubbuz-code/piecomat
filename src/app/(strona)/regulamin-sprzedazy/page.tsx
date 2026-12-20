@@ -6,7 +6,7 @@ import { regulaminAktualny } from "@/lib/sprzedaz/serwer";
 import { regulaminDomyslny } from "@/lib/sprzedaz/ustawienia";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Regulamin sprzedaży", description: "Regulamin sprzedaży zestawów grzewczych w serwisie Piecomat.", robots: { index: false, follow: true } };
+export const metadata: Metadata = { alternates: { canonical: "/regulamin-sprzedazy" }, title: "Regulamin sprzedaży", description: "Regulamin sprzedaży zestawów grzewczych w serwisie Piecomat.", robots: { index: false, follow: true } };
 
 /** Regulamin sprzedaży – wersjonowany w panelu; do czasu wgrania treści przez prawnika pokazujemy szkic. */
 export default async function RegulaminSprzedazy() {

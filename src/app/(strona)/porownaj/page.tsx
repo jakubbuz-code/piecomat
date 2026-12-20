@@ -13,6 +13,7 @@ import { PasekPorownania } from "@/components/porownaj/Schowek";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/porownaj" },
   title: "Porównywarka źródeł ciepła i urządzeń",
   description: "Porównaj urządzenia tej samej kategorii albo różne technologie ogrzewania dla swojego domu. Ranking nie zależy od reklam.",
 };

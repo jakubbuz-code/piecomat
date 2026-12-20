@@ -8,6 +8,7 @@ import { nagrywajPolaczenie } from "@/lib/centralka/ustawienia";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/polityka-prywatnosci" },
   title: "Polityka prywatności",
   description: "Jak Piecomat przetwarza dane osobowe w doborze ogrzewania, zapytaniach o wycenę i formularzach. Zasady ochrony danych i prawa osób, których dane dotyczą.",
 };

@@ -20,6 +20,7 @@ const statyczne = [
   "/asystent",
   "/sprawdz-oferte",
   "/o-nas",
+  "/redakcja",
   "/dla-gmin",
   "/jak-zarabiamy",
   "/numer",

@@ -18,6 +18,7 @@ import { PasekPorownania, UstawSchowek } from "@/components/porownaj/Schowek";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/porownaj/modele" },
   title: "Porównanie modeli obok siebie",
   description: "Porównaj do 4 modeli tej samej kategorii: moc, efektywność, hałas, ceny w sklepach i dotacja. Brak danych oznaczamy „do weryfikacji”.",
   // Dowolne zestawy modeli w adresie – nie indeksujemy (treść powiela karty produktów).

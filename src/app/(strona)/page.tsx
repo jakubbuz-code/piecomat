@@ -14,12 +14,13 @@ import { poradniki } from "@/lib/tresci/poradniki";
 import { kwota } from "@/lib/format";
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/JsonLd";
-import { organizacjaJsonLd } from "@/lib/seo";
+import { organizacjaJsonLd, serwisJsonLd } from "@/lib/seo";
 
 /** Strona czyta dane z bazy (współczynniki, katalog, oferty) – renderowana na żądanie, nie przy budowie obrazu. */
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/" },
   description: "Dobierz pompę ciepła, pellet, drewno lub gaz do swojego domu. Zobacz zestaw według schematu producenta, koszt z montażem i szacunek dotacji.",
 };
 
@@ -89,6 +90,7 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
   return (
     <>
       <JsonLd dane={organizacjaJsonLd()} />
+      <JsonLd dane={serwisJsonLd()} />
       {/* 1. Pierwszy ekran: przewodnik + karta domu (kierunek A2) */}
       <section className="bg-granat text-biel">
         <div className="mx-auto max-w-[1240px] px-4 pt-6 pb-10 md:pt-14 lg:pb-16">

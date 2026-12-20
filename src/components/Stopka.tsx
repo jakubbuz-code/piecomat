@@ -6,6 +6,7 @@ import { grupyMenu } from "@/components/Naglowek";
 
 const prawne = [
   { href: "/numer", etykieta: "Numer Piecomatu – kto dzwoni?" },
+  { href: "/redakcja", etykieta: "Redakcja i metodologia" },
   { href: "/polityka-prywatnosci", etykieta: "Polityka prywatności" },
   { href: "/regulamin", etykieta: "Regulamin" },
   { href: "/regulamin-sprzedazy", etykieta: "Regulamin sprzedaży" },

@@ -5,6 +5,7 @@ import { UstawieniaCookies } from "@/components/BannerCookies";
 import { grupyMenu } from "@/components/Naglowek";
 
 const prawne = [
+  { href: "/redakcja", etykieta: "Redakcja i metodologia" },
   { href: "/polityka-prywatnosci", etykieta: "Polityka prywatności" },
   { href: "/regulamin", etykieta: "Regulamin" },
   { href: "/regulamin-sprzedazy", etykieta: "Regulamin sprzedaży" },

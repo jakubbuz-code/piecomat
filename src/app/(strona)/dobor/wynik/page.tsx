@@ -64,7 +64,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
               </>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 md:flex-nowrap">
             <label htmlFor="wynik-kod" className="sr-only">Kod pocztowy</label>
             <input id="wynik-kod" name="kod" className="pole w-36" inputMode="numeric" autoComplete="postal-code" placeholder="00-000" pattern="\d{2}-\d{3}" required={bezKodu} defaultValue={bezKodu ? "" : dane.kodPocztowy} />
             {!bezKodu && (powiaty.length > 0 ? (
@@ -118,7 +118,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
               {[
-                ["Lokalizacja", lok ? `${lok.gmina}, pow. ${lok.powiat}` : bezKodu ? "nie podano – dodaj kod powyżej" : "kod nierozpoznany"],
+                ["Lokalizacja", lok ? `${lok.gmina}, pow. ${lok.powiat}` : bezKodu ? "nie podano – dodaj kod powyżej" : "kod spoza bazy"],
                 ["Metraż", dane.metraz ? `${dane.metraz} m²` : "nie wiem"],
                 ["Rok budowy", rok],
                 ["Ocieplenie", etykietyDomu.ocieplenie[dane.ocieplenie]],

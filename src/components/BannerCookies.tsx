@@ -70,7 +70,7 @@ export function BannerCookies() {
           {szczegoly
             ? <button type="button" className="przycisk-drugi min-h-10 px-2 text-xs sm:min-h-11 sm:px-4 sm:text-sm" onClick={() => zapisz(zgody)}>Zapisz wybór</button>
             : <button type="button" className="przycisk-drugi min-h-10 px-2 text-xs sm:min-h-11 sm:px-4 sm:text-sm" onClick={() => ustawSzczegoly(true)}>Ustawienia</button>}
-          <button type="button" className="przycisk-drugi min-h-10 bg-granat px-2 text-xs text-white hover:bg-granat/90 sm:min-h-11 sm:px-4 sm:text-sm" onClick={() => zapisz({ statystyczne: true, marketingowe: true })}>Akceptuj<span className="hidden sm:inline">&nbsp;wszystkie</span></button>
+          <button type="button" className="przycisk-drugi min-h-10 bg-granat px-2 text-xs text-white hover:bg-granat/90 sm:min-h-11 sm:px-4 sm:text-sm" onClick={() => zapisz({ statystyczne: true, marketingowe: true })}><span className="sm:hidden">Akceptuj</span><span className="hidden sm:inline">Akceptuj wszystkie</span></button>
         </div>
       </div>
     </div>

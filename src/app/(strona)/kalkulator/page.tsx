@@ -128,7 +128,7 @@ export default async function StronaKalkulatora({ searchParams }: { searchParams
           </div>
           <button type="submit" className="przycisk">Zastosuj</button>
         </form>
-        {kod && !lok && <div className="mt-4"><Uwaga rodzaj="ostrzezenie">Kod pocztowy nierozpoznany. Bez lokalizacji nie znamy cennika, więc montaż wyceniamy po kontakcie.</Uwaga></div>}
+        {kod && !lok && <div className="mt-4"><Uwaga rodzaj="ostrzezenie">Nie mamy jeszcze tego kodu pocztowego w bazie. Bez lokalizacji nie znamy cennika, więc montaż wyceniamy po kontakcie.</Uwaga></div>}
         {lok && <p className="mt-3 text-sm text-pomocniczy">Lokalizacja: {lok.gmina}, pow. {lok.powiat}, woj. {lok.wojewodztwo} {lok.demo && <Demo />}</p>}
       </Kontener>
       <Kontener className="pb-10">

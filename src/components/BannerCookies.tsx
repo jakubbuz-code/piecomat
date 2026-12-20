@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BRAK_ZGOD, NAZWA_CIASTKA_ZGOD, ZDARZENIE_ZGOD, ciasteczkoZNaglowka, odczytajZgody, zapiszZgody, type ZgodyCookies } from "@/lib/zgodyCookies";
 
 export const ZDARZENIE_USTAWIEN = "pcm:ustawienia-cookies";
@@ -16,6 +16,19 @@ export function BannerCookies() {
   const [widoczny, ustawWidoczny] = useState(false);
   const [szczegoly, ustawSzczegoly] = useState(false);
   const [zgody, ustawZgody] = useState<ZgodyCookies>(BRAK_ZGOD);
+  const pasek = useRef<HTMLDivElement>(null);
+
+  // Baner nie może przykrywać treści (np. pierwszego pytania przewodnika na telefonie):
+  // dopóki jest widoczny, strona dostaje dolny odstęp równy jego wysokości.
+  useEffect(() => {
+    const el = pasek.current;
+    if (!widoczny || !el) return;
+    const ustaw = () => { document.body.style.paddingBottom = `${el.offsetHeight}px`; };
+    ustaw();
+    const obs = new ResizeObserver(ustaw);
+    obs.observe(el);
+    return () => { obs.disconnect(); document.body.style.paddingBottom = ""; };
+  }, [widoczny, szczegoly]);
 
   useEffect(() => {
     const z = odczytajZgody(ciasteczkoZNaglowka(document.cookie, NAZWA_CIASTKA_ZGOD));
@@ -38,11 +51,10 @@ export function BannerCookies() {
 
   if (!widoczny) return null;
   return (
-    <div role="dialog" aria-modal="false" aria-labelledby="cookies-tytul" className="fixed inset-x-0 bottom-0 z-50 max-h-[60dvh] overflow-y-auto border-t border-ramka bg-white px-4 py-3 shadow-[0_-8px_24px_rgb(20_26_38/0.08)] md:max-h-[40dvh]">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
+    <div ref={pasek} role="dialog" aria-modal="false" aria-labelledby="cookies-tytul" className="fixed inset-x-0 bottom-0 z-50 max-h-[60dvh] overflow-y-auto border-t border-ramka bg-white px-3 py-2 shadow-[0_-8px_24px_rgb(20_26_38/0.08)] md:max-h-[40dvh] md:px-4 md:py-3">
+      <div className="mx-auto flex max-w-6xl flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-6">
         <div className="min-w-0">
-          <p id="cookies-tytul" className="text-sm font-semibold">Pliki cookies</p>
-          <p className="text-sm text-pomocniczy">Używamy plików niezbędnych do działania strony. Za Twoją zgodą także statystycznych<span className="hidden md:inline"> (np. zbiorcze liczniki wyświetleń reklam partnerów, bez profilowania)</span> i marketingowych. Szczegóły w <Link className="link" href="/polityka-prywatnosci">polityce prywatności</Link>.</p>
+          <p className="text-xs text-pomocniczy md:text-sm"><span id="cookies-tytul" className="font-semibold text-granat">Pliki cookies. </span><span className="md:hidden">Niezbędne zawsze, statystyczne i marketingowe tylko za zgodą. </span><span className="hidden md:inline">Używamy plików niezbędnych do działania strony. Za Twoją zgodą także statystycznych (np. zbiorcze liczniki wyświetleń reklam partnerów, bez profilowania) i marketingowych. </span><Link className="link" href="/polityka-prywatnosci">Polityka prywatności</Link>.</p>
           {szczegoly && (
             <fieldset className="mt-3 space-y-2 text-sm">
               <legend className="sr-only">Rodzaje plików cookies</legend>
@@ -53,12 +65,12 @@ export function BannerCookies() {
           )}
         </div>
         {/* Trzy przyciski o równej wadze (bez pomarańczu – ten jest zarezerwowany dla zapytania o montaż). */}
-        <div className="grid shrink-0 grid-cols-[1fr_1fr] gap-2 sm:flex">
-          <button type="button" className="przycisk-drugi min-h-11 px-4 text-sm" onClick={() => zapisz(BRAK_ZGOD)}>Tylko niezbędne</button>
+        <div className="grid shrink-0 grid-cols-3 gap-1.5 sm:flex sm:gap-2">
+          <button type="button" className="przycisk-drugi min-h-10 px-2 text-xs sm:min-h-11 sm:px-4 sm:text-sm" onClick={() => zapisz(BRAK_ZGOD)}>Tylko niezbędne</button>
           {szczegoly
-            ? <button type="button" className="przycisk-drugi min-h-11 px-4 text-sm" onClick={() => zapisz(zgody)}>Zapisz wybór</button>
-            : <button type="button" className="przycisk-drugi min-h-11 px-4 text-sm" onClick={() => ustawSzczegoly(true)}>Ustawienia</button>}
-          <button type="button" className="przycisk-drugi col-span-2 min-h-11 bg-granat px-4 text-sm text-white hover:bg-granat/90" onClick={() => zapisz({ statystyczne: true, marketingowe: true })}>Akceptuj wszystkie</button>
+            ? <button type="button" className="przycisk-drugi min-h-10 px-2 text-xs sm:min-h-11 sm:px-4 sm:text-sm" onClick={() => zapisz(zgody)}>Zapisz wybór</button>
+            : <button type="button" className="przycisk-drugi min-h-10 px-2 text-xs sm:min-h-11 sm:px-4 sm:text-sm" onClick={() => ustawSzczegoly(true)}>Ustawienia</button>}
+          <button type="button" className="przycisk-drugi min-h-10 bg-granat px-2 text-xs text-white hover:bg-granat/90 sm:min-h-11 sm:px-4 sm:text-sm" onClick={() => zapisz({ statystyczne: true, marketingowe: true })}>Akceptuj<span className="hidden sm:inline">&nbsp;wszystkie</span></button>
         </div>
       </div>
     </div>

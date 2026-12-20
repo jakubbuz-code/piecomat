@@ -95,3 +95,10 @@ export async function statystykiRegionow() {
   ]);
   return { kody, gminy, bezStrefy, powiaty };
 }
+
+/** Słownik powiatów (TERYT) do ręcznego wyboru, gdy kodu nie ma w bazie. Pusty, dopóki słownik nie jest wgrany. */
+export const listaPowiatow = cache(async (): Promise<{ id: string; nazwa: string; wojewodztwo: string }[]> => {
+  if (!bazaDostepna()) return [];
+  const p = await db().powiat.findMany({ orderBy: [{ wojewodztwo: { nazwa: "asc" } }, { nazwa: "asc" }], select: { id: true, nazwa: true, wojewodztwo: { select: { nazwa: true } } } });
+  return p.map((x) => ({ id: x.id, nazwa: x.nazwa, wojewodztwo: x.wojewodztwo.nazwa }));
+});

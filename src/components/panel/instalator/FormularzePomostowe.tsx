@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { akcjaSpotkanie, akcjaStracony, akcjaZadzwon, type Stan } from "@/app/(panele)/instalator/zapytania/[id]/akcje";
 import { FormularzBezResetu } from "@/components/formularze/FormularzBezResetu";
+import { dniSpotkania, godzinySpotkania, polaczTermin } from "@/lib/terminSpotkania";
 
 const Komunikat = ({ s }: { s: Stan }) =>
   s?.blad ? <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{s.blad}</p>
@@ -37,10 +38,26 @@ export function ZadzwonDoKlienta({ numer, aktywny, powod }: { numer: string; akt
 
 export function SpotkanieUmowione({ numer, mozna, minTermin }: { numer: string; mozna: boolean; minTermin: string }) {
   const [s, akcja, trwa] = useActionState(akcjaSpotkanie.bind(null, numer), undefined);
+  const [dzien, ustawDzien] = useState("");
+  const [godzina, ustawGodzine] = useState("");
+  // minTermin: „RRRR-MM-DDTGG:MM” (dziś w czasie polskim) – lista dni zaczyna się od tego dnia.
+  const dni = dniSpotkania(minTermin.slice(0, 10));
   return (
     <FormularzBezResetu action={akcja} stan={s} className="space-y-2">
-      <label className="etykieta" htmlFor="termin-spotkania">Data i godzina spotkania</label>
-      <input id="termin-spotkania" name="termin" type="datetime-local" required min={minTermin} className="pole min-h-12" disabled={!mozna} />
+      <fieldset className="space-y-2" disabled={!mozna}>
+        <legend className="etykieta">Data i godzina spotkania</legend>
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <select id="termin-spotkania" aria-label="Dzień spotkania (dd.mm.rrrr)" lang="pl" className="pole min-h-12" required value={dzien} onChange={(e) => ustawDzien(e.target.value)}>
+            <option value="" disabled>Dzień (dd.mm.rrrr)…</option>
+            {dni.map(([w, e]) => <option key={w} value={w}>{e}</option>)}
+          </select>
+          <select aria-label="Godzina spotkania (gg:mm)" lang="pl" className="pole min-h-12" required value={godzina} onChange={(e) => ustawGodzine(e.target.value)}>
+            <option value="" disabled>gg:mm</option>
+            {godzinySpotkania().map((g) => <option key={g} value={g}>{g}</option>)}
+          </select>
+        </div>
+      </fieldset>
+      <input type="hidden" name="termin" value={polaczTermin(dzien, godzina)} />
       <button className="przycisk min-h-12 w-full text-base" disabled={trwa || !mozna}>{trwa ? "Zapisuję…" : "Spotkanie umówione"}</button>
       {!mozna && <p className="text-xs text-pomocniczy">Aktywne po odebranej rozmowie z klientem przez centralkę.</p>}
       <Komunikat s={s} />

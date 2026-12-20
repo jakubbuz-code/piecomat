@@ -17,6 +17,7 @@ import { ZdarzenieSciezki } from "@/components/ZdarzenieSciezki";
 import { OfertyWDoborze } from "@/components/gdzieKupic/GdzieKupic";
 import { ofertyDoKarty } from "@/lib/gdzieKupic/serwer";
 import { aktualneTresci } from "@/lib/zgody/serwer";
+import { listaPowiatow } from "@/lib/regiony/serwer";
 import { FormularzKartyDomu } from "@/components/formularze/FormularzKartyDomu";
 import { odpowiedziZParametrow, parametryZOdpowiedzi } from "@/components/strona/przewodnikLogika";
 
@@ -40,21 +41,47 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
   const odp = odpowiedziZParametrow(sp);
   const zgodaMarketing = (await aktualneTresci(["marketing_email"])).marketing_email;
   const bezKodu = !dane.kodPocztowy;
+  // Kod spoza bazy: nie zgadujemy mapowania – prosimy o powiat (słownik TERYT, jeśli wgrany) i nie blokujemy wyniku.
+  const powiaty = !bezKodu && !lok ? await listaPowiatow() : [];
+  const powWybrany = typeof sp.pow === "string" ? sp.pow : "";
 
   return (
     <Kontener className="pt-6 md:pt-10 lg:pb-4">
       <ZdarzenieSciezki etap="WYNIK" kategoria={rekomendowana} wojewodztwo={lok?.wojewodztwo ?? null} />
       {(bezKodu || !lok) && (
         <form method="get" className="mb-5 flex flex-col gap-3 rounded-[20px] border-2 border-plomien/60 bg-white p-4 md:flex-row md:items-end md:p-5">
-          {Object.entries(parametryPubliczne(sp)).filter(([k]) => k !== "kod").map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          {Object.entries(parametryPubliczne(sp)).filter(([k]) => k !== "kod" && k !== "pow").map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
           <div className="md:mr-auto">
-            <p className="font-semibold">{bezKodu ? "Dodaj kod pocztowy – wynik będzie pełny" : `Nie rozpoznaliśmy kodu ${dane.kodPocztowy}`}</p>
-            <p className="text-sm text-pomocniczy">Pokażemy cenę montażu w Twoim powiecie, przepisy antysmogowe gminy i instalatora, który tam działa. Bez imienia i telefonu.</p>
+            {bezKodu ? (
+              <>
+                <p className="font-semibold">Dodaj kod pocztowy – wynik będzie pełny</p>
+                <p className="text-sm text-pomocniczy">Pokażemy cenę montażu w Twoim powiecie, przepisy antysmogowe gminy i instalatora, który tam działa. Bez imienia i telefonu.</p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold">Nie mamy jeszcze kodu {dane.kodPocztowy} w naszej bazie – podaj gminę lub powiat</p>
+                <p className="text-sm text-pomocniczy">Baza kodów pocztowych jest jeszcze uzupełniana. Wynik poniżej możesz oglądać dalej i zamówić oględziny – instalatora z Twojej okolicy dobierzemy ręcznie.</p>
+              </>
+            )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <label htmlFor="wynik-kod" className="sr-only">Kod pocztowy</label>
-            <input id="wynik-kod" name="kod" className="pole w-36" inputMode="numeric" autoComplete="postal-code" placeholder="00-000" pattern="\d{2}-\d{3}" required defaultValue={bezKodu ? "" : dane.kodPocztowy} />
-            <button className="przycisk shrink-0 px-5">Pokaż</button>
+            <input id="wynik-kod" name="kod" className="pole w-36" inputMode="numeric" autoComplete="postal-code" placeholder="00-000" pattern="\d{2}-\d{3}" required={bezKodu} defaultValue={bezKodu ? "" : dane.kodPocztowy} />
+            {!bezKodu && (powiaty.length > 0 ? (
+              <>
+                <label htmlFor="wynik-pow" className="sr-only">Powiat</label>
+                <select id="wynik-pow" name="pow" className="pole w-56" defaultValue={powWybrany}>
+                  <option value="">Wybierz powiat…</option>
+                  {powiaty.map((p) => <option key={p.id} value={p.nazwa}>{p.nazwa} (woj. {p.wojewodztwo})</option>)}
+                </select>
+              </>
+            ) : (
+              <>
+                <label htmlFor="wynik-pow" className="sr-only">Gmina lub powiat</label>
+                <input id="wynik-pow" name="pow" className="pole w-56" placeholder="gmina lub powiat" maxLength={80} defaultValue={powWybrany} />
+              </>
+            ))}
+            <button className="przycisk-drugi shrink-0 px-5">{bezKodu ? "Pokaż" : "Zapisz"}</button>
           </div>
         </form>
       )}
@@ -65,7 +92,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
             <h1 className="mt-3 text-lg font-semibold tracking-normal text-biel/85 font-sans">Zapotrzebowanie na moc grzewczą</h1>
             {wynik.mocKw != null ? (
               <p className="mt-1 font-naglowek text-[clamp(4.5rem,3rem+5vw,7rem)] leading-[0.95] font-extrabold tracking-[-0.05em] text-biel">
-                {wynik.mocKw.toLocaleString("pl-PL")}<span className="ml-2 text-[0.42em] tracking-[-0.02em] text-plomien">kW</span>
+                {wynik.mocKw.toLocaleString("pl-PL")}<span className="ml-2 text-[0.42em] tracking-[-0.02em]">kW</span>
               </p>
             ) : null}
             {wynik.mocKw != null && zakres && <p className="mt-2 text-biel/85">Zakres: <b className="text-biel">{zakres[0]}–{zakres[1]} kW</b> · liczba w środku to szacunek, wiążącą moc ustala instalator</p>}
@@ -147,7 +174,7 @@ export default async function Wynik({ searchParams }: { searchParams: Promise<SP
             <div className="karta p-6">
               <DoWeryfikacji />
               <p className="mt-3">{wynik.mocKw == null ? "Moc do weryfikacji – nie dobieramy zestawu automatycznie. Instalator przygotuje zestaw po oględzinach lub rozmowie." : `Brak urządzenia w tej wersji z mocą od ${wynik.mocKw} kW w naszej bazie. Instalator przygotuje zestaw po kontakcie.`}</p>
-              <Link href={linkZapytania} className="przycisk mt-4 w-full">Zamów wycenę od instalatora</Link>
+              <Link href={linkZapytania} className="przycisk-drugi mt-4 w-full">Zamów wycenę od instalatora</Link>
             </div>
           )}
           <a href={`/api/wycena/pdf?${zParametrami(sp, { kat: wybrana, wersja: klasa })}`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-zar hover:text-zar-ciemny" download>

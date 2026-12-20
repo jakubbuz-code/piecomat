@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { etykietaKategorii, etykietaPaliwa, etykietaOcieplenia, etykietaOgrzewania, etykietaRokuBudowy, etykietaTerminu, etykietaWersji } from "@/lib/etykiety";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { TytulPanelu, Tabela } from "@/components/panel/Powloka";
@@ -74,11 +75,11 @@ export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
             <td className="px-4 py-3 font-semibold"><Link className="link" href={`/instalator/zapytania/${z.numer}`}>{z.numer}</Link></td>
             <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(z.utworzono)}</td>
             <td className="px-4 py-3">{ETYKIETY_TYPU[z.typZapytania]}</td>
-            <td className="px-4 py-3">{czytelnie(z.kategoria)}</td>
+            <td className="px-4 py-3">{etykietaKategorii(z.kategoria)}</td>
             <td className="px-4 py-3 whitespace-nowrap">{mocTekst(z)}</td>
             <td className="px-4 py-3 whitespace-nowrap">{sumaWyceny(z.wycena)}</td>
             <td className="px-4 py-3">{widocznyKontakt(z.status) && z.instalatorId === instalatorId ? `${z.kodPocztowy}, ` : ""}{z.gminaId ? `${z.gminaId}, ` : ""}{z.powiat ? `pow. ${z.powiat}` : "—"}</td>
-            <td className="px-4 py-3">{czytelnie(z.termin)}</td>
+            <td className="px-4 py-3">{etykietaTerminu(z.termin)}</td>
             <td className="px-4 py-3"><div className="flex flex-wrap gap-1">
               {z.instalatorId !== instalatorId ? <Odznaka rodzaj="blad">Przekazane dalej</Odznaka> : <Odznaka rodzaj={odznaka(z.status)}>{z.status === "PRZYDZIELONE" && trybBezPrzyjecia(pom) ? "Do kontaktu" : ETYKIETY_STATUSU[z.status]}</Odznaka>}
               {z.instalatorId === instalatorId && z.status === "PRZYDZIELONE" && z.terminPrzyjecia && <Odznaka rodzaj="weryfikacja">{pom.wlaczony ? "umów spotkanie do" : "przyjmij do"} {dataGodzina(z.terminPrzyjecia)}</Odznaka>}
@@ -138,8 +139,8 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
               <div><dt className="text-pomocniczy">Telefon</dt><dd className="font-semibold">{kontakt ? z.telefon.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3") : <>••• ••• ••• <span className="font-normal text-pomocniczy">(widoczny {poCzym})</span></>}</dd></div>
               <div><dt className="text-pomocniczy">E-mail</dt><dd className="font-semibold">{kontakt ? (z.email ?? "nie podano") : `widoczny ${poCzym}`}</dd></div>
               <div><dt className="text-pomocniczy">Lokalizacja</dt><dd className="font-semibold">{kontakt ? `${z.kodPocztowy}, ` : ""}{z.gminaId ? `gm. ${z.gminaId}, ` : ""}{z.powiat ? `pow. ${z.powiat}` : ""}{z.wojewodztwo ? `, woj. ${z.wojewodztwo}` : ""}{!kontakt && <span className="block font-normal text-pomocniczy">kod pocztowy {poCzym}</span>}</dd></div>
-              <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{czytelnie(z.termin)}</dd></div>
-              <div><dt className="text-pomocniczy">Urządzenie</dt><dd className="font-semibold">{czytelnie(z.produktSlug ?? z.kategoria)}{z.wersja ? ` (wersja: ${z.wersja})` : ""}</dd></div>
+              <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{etykietaTerminu(z.termin)}</dd></div>
+              <div><dt className="text-pomocniczy">Urządzenie</dt><dd className="font-semibold">{z.produktSlug ? czytelnie(z.produktSlug) : etykietaKategorii(z.kategoria)}{z.wersja ? ` (wersja: ${etykietaWersji(z.wersja)})` : ""}</dd></div>
             </dl>
           </section>
           <WartoscZapytania z={z} kontakt={kontakt} />
@@ -147,10 +148,10 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
             <h2 className="mb-3 text-lg">Dane domu</h2>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div><dt className="text-pomocniczy">Metraż</dt><dd className="font-semibold">{dom.metraz != null ? `${dom.metraz} m²` : "brak danych"}</dd></div>
-              <div><dt className="text-pomocniczy">Rok budowy</dt><dd className="font-semibold">{czytelnie(dom.rokBudowy)}</dd></div>
-              <div><dt className="text-pomocniczy">Ocieplenie</dt><dd className="font-semibold">{czytelnie(dom.ocieplenie)}</dd></div>
-              <div><dt className="text-pomocniczy">Obecne ogrzewanie</dt><dd className="font-semibold">{czytelnie(dom.ogrzewanie)}</dd></div>
-              <div><dt className="text-pomocniczy">Paliwo</dt><dd className="font-semibold">{czytelnie(dom.paliwo)}</dd></div>
+              <div><dt className="text-pomocniczy">Rok budowy</dt><dd className="font-semibold">{etykietaRokuBudowy(dom.rokBudowy as string | null)}</dd></div>
+              <div><dt className="text-pomocniczy">Ocieplenie</dt><dd className="font-semibold">{etykietaOcieplenia(dom.ocieplenie as string | null)}</dd></div>
+              <div><dt className="text-pomocniczy">Obecne ogrzewanie</dt><dd className="font-semibold">{etykietaOgrzewania(dom.ogrzewanie as string | null)}</dd></div>
+              <div><dt className="text-pomocniczy">Paliwo</dt><dd className="font-semibold">{etykietaPaliwa(dom.paliwo as string | null)}</dd></div>
               <div><dt className="text-pomocniczy">Osoby</dt><dd className="font-semibold">{czytelnie(dom.osoby)}</dd></div>
             </dl>
           </section>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { etykietaRokuBudowy, etykietaTerminu } from "@/lib/etykiety";
 import { notFound } from "next/navigation";
 import { TytulPanelu } from "@/components/panel/Powloka";
 import { Odznaka, Demo, DoWeryfikacji } from "@/components/ui/Odznaka";
@@ -62,7 +63,7 @@ export default async function SzczegolyZapytania({ params }: { params: Promise<{
                 <dd className="font-semibold">{doPrzyjecia ? <>+48 ••• ••• ••• <span className="font-normal text-pomocniczy">(widoczny po przyjęciu)</span></> : z.klient.telefon}</dd></div>
               <div><dt className="text-pomocniczy">E-mail</dt><dd className="font-semibold">{doPrzyjecia ? "widoczny po przyjęciu" : wartosc(z.klient.email)}</dd></div>
               <div><dt className="text-pomocniczy">Lokalizacja</dt><dd className="font-semibold">{z.kodPocztowy} {z.gmina}, pow. {z.powiat}, woj. {z.wojewodztwo}</dd></div>
-              <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{z.termin}</dd></div>
+              <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{etykietaTerminu(z.termin)}</dd></div>
             </dl>
           </section>
 
@@ -70,7 +71,7 @@ export default async function SzczegolyZapytania({ params }: { params: Promise<{
             <h2 className="mb-3 text-lg">Dane domu i wynik doboru</h2>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div><dt className="text-pomocniczy">Metraż</dt><dd className="font-semibold">{z.metraz} m²</dd></div>
-              <div><dt className="text-pomocniczy">Rok budowy</dt><dd className="font-semibold">{z.rokBudowy}</dd></div>
+              <div><dt className="text-pomocniczy">Rok budowy</dt><dd className="font-semibold">{etykietaRokuBudowy(z.rokBudowy)}</dd></div>
               <div><dt className="text-pomocniczy">Kategoria</dt><dd className="font-semibold">{kat?.nazwa ?? z.kategoria}</dd></div>
               <div><dt className="text-pomocniczy">Zapotrzebowanie mocy</dt><dd className="font-semibold">{kw(z.zapotrzebowanieKw)}</dd></div>
               <div><dt className="text-pomocniczy">Wybrana wersja</dt><dd className="font-semibold">{z.wersja ? etykietaKlasy[z.wersja] : "brak"}</dd></div>

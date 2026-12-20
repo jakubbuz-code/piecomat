@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { etykietaKategorii, etykietaWersji } from "@/lib/etykiety";
 import { aktualneTresci } from "@/lib/zgody/serwer";
 import Link from "next/link";
 import { Kontener, NaglowekStrony, Uwaga } from "@/components/ui/Sekcja";
@@ -207,7 +208,7 @@ export default async function StrefaKlienta({ params }: { params: Promise<{ toke
           <section className="karta p-5">
             <p className="text-xs font-semibold tracking-wide text-pomocniczy uppercase">Twój zestaw</p>
             <p className="mt-2 font-semibold">{z.produktSlug ? czytelnie(z.produktSlug) : "Zestaw w trakcie ustalania"}</p>
-            <p className="text-sm text-pomocniczy">{czytelnie(z.kategoria)}{z.wersja ? ` · wersja: ${z.wersja}` : ""}</p>
+            <p className="text-sm text-pomocniczy">{etykietaKategorii(z.kategoria)}{z.wersja ? ` · wersja: ${etykietaWersji(z.wersja)}` : ""}</p>
             <p className="mt-2 text-xs text-pomocniczy">Kwoty są szacunkiem. Wiążąca cena po weryfikacji instalatora.</p>
           </section>
           <section className="karta p-5">

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { adresObrazkaDoboru, zakresDoObrazka } from "@/lib/og/dobor";
 import { KATEGORIE_WYNIKU, wycenaZParametrow } from "@/lib/wycenaZParametrow";
 import { przedzialyRokuBudowy } from "@/lib/konfiguracja";
 import { etykietyDomu, parametryPubliczne, zParametrami } from "@/lib/parametry";
@@ -20,9 +21,28 @@ import { aktualneTresci } from "@/lib/zgody/serwer";
 import { FormularzKartyDomu } from "@/components/formularze/FormularzKartyDomu";
 import { odpowiedziZParametrow, parametryZOdpowiedzi } from "@/components/strona/przewodnikLogika";
 
-export const metadata: Metadata = { title: "Wynik doboru", robots: { index: false } };
-
 type SP = Record<string, string | string[] | undefined>;
+
+/** Podgląd przy udostępnianiu (Facebook, WhatsApp): zakres mocy „ok. X–Y kW”, gdy parametry w adresie na to pozwalają. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
+  let zakres: [number, number] | null = null;
+  try {
+    const { wynik } = await wycenaZParametrow(await searchParams);
+    const cwuKw = wynik.cwu.mocKw ?? 0;
+    if (wynik.mocKw != null && wynik.zakresWskaznikowyKw) {
+      zakres = zakresDoObrazka(String(Math.floor(wynik.zakresWskaznikowyKw[0] + cwuKw)), String(Math.ceil(wynik.zakresWskaznikowyKw[1] + cwuKw)));
+    }
+  } catch {
+    zakres = null;
+  }
+  const opis = zakres ? `Szacowane zapotrzebowanie na moc: ok. ${zakres[0]}–${zakres[1]} kW. Wiążącą moc ustala instalator.` : "Dobór ogrzewania w Piecomacie.";
+  return {
+    title: "Wynik doboru",
+    description: opis,
+    robots: { index: false },
+    openGraph: { title: "Wynik doboru ogrzewania – Piecomat", description: opis, images: [{ url: adresObrazkaDoboru(zakres), width: 1200, height: 630 }] },
+  };
+}
 
 
 export default async function Wynik({ searchParams }: { searchParams: Promise<SP> }) {

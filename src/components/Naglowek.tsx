@@ -56,27 +56,36 @@ export function PasekDemo() {
   );
 }
 
+/** Nagłówek w stylu „Magazyn ekspertów”: pasek redakcyjny (mono), logo, menu, podwójna linia pod spodem. */
 export function Naglowek() {
   return (
-    <header className="sticky top-0 z-40 border-b border-ramka bg-biel/95 backdrop-blur supports-[backdrop-filter]:bg-biel/85">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 lg:h-[4.5rem]">
-        <Link href="/" aria-label="Piecomat – strona główna" className="-ml-1 shrink-0 rounded-md p-1">
-          <Logo />
-        </Link>
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="Menu główne">
-          {menu.map((m) => (
-            <LinkMenu key={m.href} href={m.href} className="rounded-md px-3 py-2 text-[0.95rem] font-medium text-granat/85 hover:bg-white hover:text-granat aria-[current=page]:text-granat aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-[6px]">
-              {m.etykieta}
-            </LinkMenu>
-          ))}
-        </nav>
-        <div className="flex items-center gap-2">
-          <Link href={CTA_ZAPYTANIA.href} className="przycisk hidden min-h-11 px-4 text-[0.95rem] sm:inline-flex">
-            {CTA_ZAPYTANIA.etykieta}
-          </Link>
-          <MenuMobilne grupy={grupyMenu} cta={CTA_ZAPYTANIA} />
+    <>
+      <div className="hidden border-b border-ramka bg-biel md:block">
+        <div className="mx-auto flex min-h-9 max-w-[1240px] items-center justify-between gap-4 px-5 font-mono text-[0.72rem] font-medium tracking-[0.06em] text-pomocniczy uppercase md:px-10">
+          <span>Niezależny przewodnik po źródłach ciepła dla domu</span>
+          <span>Dane: lista ZUM · EPREL · karty producentów</span>
         </div>
       </div>
-    </header>
+      <header className="sticky top-0 z-40 border-b-[3px] border-double border-granat bg-biel/95 backdrop-blur supports-[backdrop-filter]:bg-biel/90">
+        <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-5 md:px-10 lg:h-[5.25rem]">
+          <Link href="/" aria-label="Piecomat – strona główna" className="-ml-1 shrink-0 p-1">
+            <Logo />
+          </Link>
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Menu główne">
+            {menu.map((m) => (
+              <LinkMenu key={m.href} href={m.href} className="px-3 py-2 text-[0.92rem] font-medium text-granat underline-offset-[6px] hover:underline hover:decoration-1 aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:decoration-zar">
+                {m.etykieta}
+              </LinkMenu>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2">
+            <Link href={CTA_ZAPYTANIA.href} className="przycisk hidden min-h-11 px-5 text-[0.95rem] sm:inline-flex">
+              {CTA_ZAPYTANIA.etykieta}
+            </Link>
+            <MenuMobilne grupy={grupyMenu} cta={CTA_ZAPYTANIA} />
+          </div>
+        </div>
+      </header>
+    </>
   );
 }

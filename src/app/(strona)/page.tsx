@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Ikona } from "@/components/ui/Ikona";
-import { Kontener } from "@/components/ui/Sekcja";
+import { Kontener, GlowaSekcji } from "@/components/ui/Sekcja";
+import { RysunekPompyMonoblok, RysunekTechnologii, type KluczRysunku } from "@/components/rysunki/Rysunki";
 import { Partner } from "@/components/ui/Odznaka";
 import { Demo } from "@/components/ui/Odznaka";
 import { Przewodnik } from "@/components/strona/Przewodnik";
@@ -23,12 +24,12 @@ export const metadata: Metadata = {
   description: "Dobierz pompę ciepła, pellet, drewno lub gaz do swojego domu. Zobacz zestaw według schematu producenta, koszt z montażem i szacunek dotacji.",
 };
 
-const kafelki = [
-  { href: "/porownaj/pompa-ciepla-powietrze-woda", ikona: "pompa", nazwa: "Pompa ciepła" },
-  { href: "/porownaj/kociol-pellet", ikona: "plomien", nazwa: "Kocioł na pellet" },
-  { href: "/porownaj/kociol-zgazowujacy-drewno", ikona: "drewno", nazwa: "Kocioł na drewno" },
-  { href: "/porownaj/kociol-gazowy", ikona: "gaz", nazwa: "Kocioł gazowy" },
-  { href: "/porownaj/klimatyzacja-split", ikona: "klima", nazwa: "Klimatyzacja z grzaniem" },
+const kafelki: { href: string; rysunek: KluczRysunku; kolor: string; nazwa: string; opis: string }[] = [
+  { href: "/porownaj/pompa-ciepla-powietrze-woda", rysunek: "pompa", kolor: "bg-tech-pompa", nazwa: "Pompa ciepła powietrze–woda", opis: "Odbiera ciepło z powietrza na zewnątrz i oddaje je do instalacji grzewczej oraz wody użytkowej." },
+  { href: "/porownaj/kociol-pellet", rysunek: "pellet", kolor: "bg-tech-pellet", nazwa: "Kocioł na pellet", opis: "Automatyczny kocioł z zasobnikiem paliwa. Wymaga kotłowni, komina i miejsca na zapas pelletu." },
+  { href: "/porownaj/kociol-zgazowujacy-drewno", rysunek: "drewno", kolor: "bg-tech-drewno", nazwa: "Kocioł zgazowujący drewno", opis: "Spala drewno w dwóch etapach. Zwykle pracuje z buforem ciepła i wymaga ręcznego załadunku." },
+  { href: "/porownaj/kociol-gazowy", rysunek: "gaz", kolor: "bg-tech-gaz", nazwa: "Kocioł gazowy kondensacyjny", opis: "Odzyskuje ciepło ze spalin. Potrzebne przyłącze gazu albo zbiornik i odprowadzenie spalin." },
+  { href: "/porownaj/klimatyzacja-split", rysunek: "pompa", kolor: "bg-tech-klima", nazwa: "Klimatyzacja z grzaniem", opis: "Pompa ciepła powietrze–powietrze: grzeje i chłodzi pomieszczenia, nie podgrzewa wody w grzejnikach." },
 ];
 
 /** Narzędzia dla tych, którzy wolą sprawdzić sami (strony /asystent i /sprawdz-oferte buduje zespół marki). */
@@ -72,7 +73,7 @@ const zysk = [
   "Ty ustalasz obszar działania i swój cennik prac",
 ];
 
-const naglowekSekcji = "text-[clamp(2rem,1.2rem+2.6vw,3rem)] leading-[1.05] tracking-[-0.03em]";
+const naglowekSekcji = "text-[clamp(2.2rem,1.4rem+3vw,4.1rem)] leading-[1.02] tracking-[-0.03em]";
 
 export default async function StronaGlowna({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -89,75 +90,101 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
   return (
     <>
       <JsonLd dane={organizacjaJsonLd()} />
-      {/* 1. Pierwszy ekran: przewodnik + karta domu (kierunek A2) */}
-      <section className="bg-granat text-biel">
-        <div className="mx-auto max-w-[1240px] px-4 pt-6 pb-10 md:pt-14 lg:pb-16">
-          <div className="max-w-3xl">
-            <h1 className="text-[clamp(2rem,1.2rem+3vw,3.4rem)] leading-[1.03] tracking-[-0.04em] text-biel">Dobierz ogrzewanie do swojego domu</h1>
-            <p className="mt-2 max-w-xl text-biel/75 md:mt-3 md:text-lg">Sześć prostych pytań, bez podawania telefonu. Zobaczysz zakres mocy, pasujące urządzenia i co się opłaca po latach.</p>
+      {/* 1. Okładka: tytuł wydania, rysunek techniczny i przewodnik (kierunek „Magazyn ekspertów”) */}
+      <section className="pt-10 pb-14 md:pt-16 md:pb-20">
+        <div className="mx-auto max-w-[1240px] px-5 md:px-10">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16">
+            <div className="min-w-0">
+              <p className="nadtytul">Temat wydania — Ogrzewanie domu</p>
+              <h1 className="tytul-magazyn mt-6 text-[clamp(3rem,1.6rem+5.4vw,6.6rem)] leading-[0.94]">Ciepło na następne lata. <em>Bez zgadywania</em><span className="text-zar">.</span></h1>
+              <p className="mt-7 max-w-[38rem] font-naglowek text-[clamp(1.15rem,1rem+0.6vw,1.4rem)] leading-[1.48] text-[#2a2f45]">Odpowiedz na 6 pytań o swój dom. Policzymy zakres mocy, pokażemy koszty w latach i pasujące modele – ze źródłem przy liczbach. A gdy będziesz gotów, umówimy oględziny u&nbsp;jednego instalatora.</p>
+              <ul className="mt-7 flex flex-wrap gap-x-7 gap-y-2 border-t border-ramka pt-4 font-mono text-xs font-medium tracking-[0.04em] text-pomocniczy">
+                {zaufanie.map((z) => <li key={z.t}>{z.t}</li>)}
+              </ul>
+              <figure className="mt-10 hidden md:block">
+                <RysunekPompyMonoblok className="block w-full max-w-[640px]" />
+                <figcaption className="mt-3 grid gap-x-6 gap-y-1.5 border-t border-granat pt-3 text-[0.8125rem] leading-normal text-pomocniczy sm:grid-cols-2">
+                  <span><b className="font-semibold text-granat">Rys. 1.</b> Jednostka zewnętrzna pompy ciepła powietrze–woda (monoblok). Rysunek poglądowy.</span>
+                  <span className="font-mono text-xs">1 wentylator · 2 wymiennik lamelowy · 3 przyłącza hydrauliczne · 4 stopy. Wymiary A, B – wg karty producenta.</span>
+                </figcaption>
+              </figure>
+            </div>
+            <div className="min-w-0 lg:pt-2">
+              <Przewodnik wsp={wsp} produkty={produkty} zgodaMarketing={zgodaMarketing} poczatkowe={poczatkowe} />
+            </div>
           </div>
-          <div className="mt-5 md:mt-8">
-            <Przewodnik wsp={wsp} produkty={produkty} zgodaMarketing={zgodaMarketing} poczatkowe={poczatkowe} />
-          </div>
-          <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-2 text-sm text-biel/75 md:flex md:flex-wrap">
-            {zaufanie.map((z) => (
-              <li key={z.t} className="flex items-center gap-2"><Ikona nazwa={z.ikona} className="h-4 w-4 text-biel/70" /> {z.t}</li>
-            ))}
-          </ul>
         </div>
       </section>
 
-      {/* 2. Jak to działa – z obietnicą kontaktu */}
-      <section className="border-b border-ramka bg-white py-12 md:py-20">
-        <Kontener>
-          <h2 className={`${naglowekSekcji} max-w-2xl`}>Od opisu domu do oględzin – na Twoich warunkach</h2>
-          <ol className="mt-8 grid gap-8 md:mt-10 md:grid-cols-3">
-            {kroki.map((k) => (
-              <li key={k.n} className="relative border-t-4 border-granat pt-5">
-                <span className="absolute -top-1 left-0 h-1 w-16 bg-granat" aria-hidden="true" />
-                <span className="font-naglowek text-4xl leading-none font-extrabold tracking-[-0.05em] text-granat md:text-6xl">{k.n}</span>
-                <p className="mt-3 font-naglowek text-xl font-extrabold tracking-[-0.02em] md:text-2xl">{k.t}</p>
-                <p className="mt-2 leading-relaxed text-pomocniczy md:text-lg">{k.o}</p>
-              </li>
-            ))}
-          </ol>
-          <a href="#przewodnik" className="przycisk mt-8 w-full sm:w-auto">Zacznij od pytań <Ikona nazwa="strzalka" /></a>
-        </Kontener>
-      </section>
-
-      {/* 3. Narzędzia: kalkulator, porównywarka, sprawdzenie oferty, asystent */}
-      <section className="py-12 md:py-20">
-        <Kontener>
-          <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
-            <div>
-              <h2 className={naglowekSekcji}>Wolisz sprawdzić sam?</h2>
-              <p className="mt-2 max-w-2xl text-pomocniczy md:text-lg">Te same dane i założenia co w przewodniku – bez zostawiania kontaktu.</p>
-            </div>
+      {/* 2. 01 Dobór – technologie z rysunkami */}
+      <section className="pb-16 md:pb-28" id="dobor">
+        <div className="mx-auto max-w-[1240px] px-5 md:px-10">
+          <GlowaSekcji nr="01" dzial="Dobór" rubryka="Technologie" />
+          <div className="mt-8 mb-10 grid gap-6 md:mt-9 md:mb-12 lg:grid-cols-2 lg:items-end lg:gap-12">
+            <h2 className={`tytul-magazyn ${naglowekSekcji}`}>Pięć technologii. <em>Jedna</em> pasuje do Twojego domu najlepiej.</h2>
+            <p className="font-naglowek text-lg leading-[1.55] text-[#2a2f45] lg:border-l lg:border-ramka lg:pl-8">Nie zaczynamy od marki, tylko od budynku. Każda technologia ma warunki, w których ma sens – przewodnik sprawdzi je na podstawie odpowiedzi o domu.</p>
           </div>
-          <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4 md:gap-4">
-            {narzedzia.map((n) => (
-              <Link key={n.href} href={n.href} className="group flex flex-col gap-2 rounded-[22px] border border-ramka bg-white p-4 transition md:gap-3 md:p-5 hover:-translate-y-1 hover:border-granat hover:shadow-[0_18px_40px_-24px_rgba(23,32,51,0.45)] md:p-6">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-granat text-biel md:h-12 md:w-12 md:rounded-2xl"><Ikona nazwa={n.ikona} className="h-5 w-5 md:h-6 md:w-6" /></span>
-                <span className="font-naglowek text-lg leading-tight font-extrabold md:text-xl">{n.nazwa}</span>
-                <span className="hidden text-pomocniczy sm:block">{n.opis}</span>
-                <span className="mt-auto hidden items-center gap-1.5 font-semibold text-granat sm:inline-flex">Otwórz <Ikona nazwa="strzalka" className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
+          <div className="grid grid-cols-1 border-t border-l border-t-granat border-l-ramka sm:grid-cols-2 lg:grid-cols-5">
+            {kafelki.map((k, i) => (
+              <Link key={k.href} href={k.href} className="group flex flex-col border-r border-b border-ramka p-5 transition-colors hover:bg-arkusz md:p-6">
+                <span className="flex items-center justify-between font-mono text-xs text-pomocniczy"><span>1.{i + 1}</span><span aria-hidden="true" className={`h-3 w-3 ${k.kolor}`} /></span>
+                <RysunekTechnologii klucz={k.rysunek} className="mt-4 mb-3 block w-full max-w-[220px]" />
+                <span className="font-naglowek text-[1.4rem] leading-[1.12] tracking-[-0.01em] group-hover:underline group-hover:decoration-1 group-hover:underline-offset-[6px]">{k.nazwa}</span>
+                <span className="mt-2.5 mb-4 flex-1 text-sm text-pomocniczy">{k.opis}</span>
+                <span className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold">Porównaj modele <Ikona nazwa="strzalka" className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
               </Link>
             ))}
           </div>
-          <div className="mt-8">
-            <p className="text-sm font-semibold text-pomocniczy">Wiesz już, czego szukasz?</p>
-            <ul className="mt-3 flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible">
-              {kafelki.map((k) => (
-                <li key={k.href} className="shrink-0">
-                  <Link href={k.href} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-ramka bg-white px-4 font-semibold hover:border-granat">
-                    <Ikona nazwa={k.ikona} className="h-5 w-5 text-granat" /> {k.nazwa}
-                  </Link>
-                </li>
-              ))}
-              <li className="shrink-0"><Link href="/porownaj" className="inline-flex min-h-12 items-center gap-1.5 rounded-full px-4 font-semibold text-granat underline-offset-4 hover:underline">Wszystkie porównania <Ikona nazwa="strzalka" className="h-4 w-4" /></Link></li>
-            </ul>
+        </div>
+      </section>
+
+      {/* 3. 02 Metoda – trzy kroki i zasada jednego instalatora */}
+      <section className="border-y border-ramka bg-[#f4efe3] py-16 md:py-28" id="metoda">
+        <div className="mx-auto max-w-[1240px] px-5 md:px-10">
+          <GlowaSekcji nr="02" dzial="Metoda" rubryka="Jak to działa" />
+          <h2 className={`tytul-magazyn mt-8 mb-10 max-w-4xl md:mb-14 ${naglowekSekcji}`}>Trzy kroki od pytania <em>do oględzin.</em></h2>
+          <ol className="grid border-t border-granat md:grid-cols-3">
+            {kroki.map((k, i) => (
+              <li key={k.n} className={`py-7 md:pr-8 ${i > 0 ? "border-t border-ramka md:border-t-0 md:border-l md:pl-8" : ""}`}>
+                <span aria-hidden="true" className="block font-naglowek text-[clamp(4.5rem,3rem+4vw,7rem)] leading-[0.9] font-light tracking-[-0.04em] text-zar italic">{i + 1}</span>
+                <h3 className="mt-4 mb-2.5 text-[1.6rem] leading-[1.15]">{k.t}</h3>
+                <p className="text-pomocniczy">{k.o}</p>
+              </li>
+            ))}
+          </ol>
+          <figure className="mt-14 grid grid-cols-[auto_minmax(0,1fr)] gap-4 border-t border-granat pt-8 md:mt-20 md:gap-10 md:pt-12">
+            <span aria-hidden="true" className="font-naglowek text-[clamp(5rem,3rem+8vw,11rem)] leading-[0.7] font-light text-zar italic">„</span>
+            <div>
+              <blockquote className="font-naglowek text-[clamp(1.9rem,1.2rem+3vw,3.6rem)] leading-[1.08] font-light tracking-[-0.02em] italic">Twoje dane dostaje tylko jeden instalator. Nie pięciu, którzy zadzwonią jutro rano.</blockquote>
+              <figcaption className="mono-etykieta mt-5">— Zasada pierwsza, Redakcja Piecomat</figcaption>
+            </div>
+          </figure>
+          <div className="mt-12 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <a href="#przewodnik" className="przycisk">Zacznij od 6 pytań <Ikona nazwa="strzalka" /></a>
+            <span className="text-sm text-pomocniczy">Bez rejestracji. Telefon podajesz dopiero, gdy chcesz oględzin.</span>
           </div>
-        </Kontener>
+        </div>
+      </section>
+
+      {/* 4. Narzędzia – spis treści dla samodzielnych */}
+      <section className="py-16 md:py-24">
+        <div className="mx-auto max-w-[1240px] px-5 md:px-10">
+          <GlowaSekcji nr="03" dzial="Narzędzia" rubryka="Sprawdź sam" />
+          <h2 className={`tytul-magazyn mt-8 ${naglowekSekcji}`}>Wolisz sprawdzić <em>sam?</em></h2>
+          <p className="mt-4 max-w-2xl text-pomocniczy md:text-lg">Te same dane i założenia co w przewodniku – bez zostawiania kontaktu.</p>
+          <ol className="mt-9 border-t border-granat">
+            {narzedzia.map((n, i) => (
+              <li key={n.href} className="border-b border-ramka">
+                <Link href={n.href} className="group grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-baseline gap-x-4 py-5 md:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.4fr)_auto] md:gap-x-8">
+                  <span className="font-mono text-sm text-akcent-tekst">3.{i + 1}</span>
+                  <span className="font-naglowek text-[1.45rem] leading-tight group-hover:underline group-hover:decoration-1 group-hover:underline-offset-[6px]">{n.nazwa}</span>
+                  <span className="col-start-2 text-pomocniczy md:col-start-auto">{n.opis}</span>
+                  <Ikona nazwa="strzalka" className="row-start-1 h-5 w-5 self-center transition group-hover:translate-x-1 md:row-start-auto" />
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
       {/* 4. Co się opłaca po latach */}

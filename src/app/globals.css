@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/plus-jakarta-sans";
 
 /*
  * Tokeny marki – styl „dokumentacja techniczna”.
@@ -18,21 +16,25 @@
  */
 @theme {
   /* Nazwy historyczne – wartości nowe. */
-  --color-granat: #141a26;
+  --color-granat: #14182b;
   --color-plomien: #f97316;
   --color-zar: #c2410c;
   --color-zar-ciemny: #9a3412;
-  --color-biel: #f6f4ef;
+  --color-biel: #fbf8f1;
   --color-dotacja: #15803d;
   --color-popiol: #e4e0d7;
   --color-pomocniczy: #4a5263;
-  --color-ramka: #e2ded5;
+  --color-ramka: #d8d0bf;
 
   /* Nazwy z rady ekspertów (aliasy). */
-  --color-atrament: #141a26;
-  --color-papier: #f6f4ef;
+  --color-atrament: #14182b;
+  --color-papier: #fbf8f1;
   --color-karta: #ffffff;
-  --color-linia: #e2ded5;
+  /* Papier karty (formularze, tabele testu) – odrobinę jaśniejszy od tła. */
+  --color-arkusz: #fffdf8;
+  /* Akcent tekstowy na jasnym tle (etykiety działów, numeracja) – ciemny pomarańcz. */
+  --color-akcent-tekst: #b4460c;
+  --color-linia: #d8d0bf;
   /* Obrys pól formularza – min. 3:1 do białego (WCAG 1.4.11). */
   --color-ramka-pola: #857f74;
   --color-weryfikacja: #b45309;
@@ -48,9 +50,9 @@
   --color-tech-prad: #6b46c1;
   --color-tech-obecne: #27272a;
 
-  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
-  --font-naglowek: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-sans: var(--font-inter), Inter, system-ui, sans-serif;
+  --font-naglowek: var(--font-fraunces), Fraunces, Georgia, serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 
   /* Skala tekstu: bazowy 17 px, pomocniczy min. 15 px, 13 px tylko podpisy i etykiety. */
   --text-xs: 0.8125rem;
@@ -73,10 +75,10 @@
   --text-5xl--line-height: calc(60 / 56);
 
   /* Nagłówki 700 zamiast 800 – ciężar 800 zlewał słowa (rada, pkt 9). */
-  --font-weight-extrabold: 700;
+  --font-weight-extrabold: 560;
 
-  --radius-karta: 16px;
-  --radius-przycisk: 10px;
+  --radius-karta: 2px;
+  --radius-przycisk: 0px;
 }
 
 html {
@@ -103,9 +105,9 @@ body {
   }
   h1, h2, h3, h4 {
     font-family: var(--font-naglowek);
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    word-spacing: 0.04em;
+    font-weight: 440;
+    font-optical-sizing: auto;
+    letter-spacing: -0.02em;
     color: var(--color-granat);
     text-wrap: balance;
   }
@@ -175,6 +177,63 @@ footer :focus-visible {
     text-decoration-thickness: 1px;
     text-underline-offset: 4px;
   }
+}
+
+/* Styl „Magazyn ekspertów” – elementy redakcyjne. */
+@layer components {
+  /* Etykieta działu / nadtytuł: mono, wersaliki, ciemny pomarańcz. */
+  .nadtytul {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-akcent-tekst);
+  }
+  .mono-etykieta {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-pomocniczy);
+  }
+  /* Nagłówek sekcji z numerem „01”. */
+  .numer-sekcji {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--color-akcent-tekst);
+  }
+  .tytul-magazyn {
+    font-family: var(--font-naglowek);
+    font-weight: 380;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .tytul-magazyn em {
+    font-style: italic;
+    font-weight: 300;
+  }
+  /* Ramka „arkusza” – gruby obrys + cienki pierścień (formularz przewodnika, karty testu). */
+  .arkusz {
+    background: var(--color-arkusz);
+    border: 1.5px solid var(--color-granat);
+    box-shadow: 0 0 0 6px var(--color-biel), 0 0 0 7px var(--color-granat);
+  }
+  .przypis {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--color-pomocniczy);
+  }
+  .rysunek-kreska {
+    stroke-dasharray: 1;
+    animation: rysuj 2.8s cubic-bezier(.6,0,.2,1) both;
+  }
+}
+@keyframes rysuj {
+  from { stroke-dashoffset: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

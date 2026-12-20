@@ -98,9 +98,9 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16">
             <div className="min-w-0">
               <p className="nadtytul">Temat wydania — Ogrzewanie domu</p>
-              <h1 className="tytul-magazyn mt-6 text-[clamp(3rem,1.6rem+5.4vw,6.6rem)] leading-[0.94]">Ciepło na następne lata. <em>Bez zgadywania</em><span className="text-zar">.</span></h1>
-              <p className="mt-7 max-w-[38rem] font-naglowek text-[clamp(1.15rem,1rem+0.6vw,1.4rem)] leading-[1.48] text-[#2a2f45]">Odpowiedz na 6 pytań o swój dom. Policzymy zakres mocy, pokażemy koszty w latach i pasujące modele – ze źródłem przy liczbach. A gdy będziesz gotów, umówimy oględziny u&nbsp;jednego instalatora.</p>
-              <ul className="mt-7 flex flex-wrap gap-x-7 gap-y-2 border-t border-ramka pt-4 font-mono text-xs font-medium tracking-[0.04em] text-pomocniczy">
+              <h1 className="tytul-magazyn mt-4 text-[clamp(2.4rem,1.4rem+5.4vw,6.6rem)] md:mt-6 leading-[0.94]">Ciepło na następne lata. <em>Bez zgadywania</em><span className="text-zar">.</span></h1>
+              <p className="mt-5 max-w-[38rem] font-naglowek text-[1.05rem] md:mt-7 md:text-[clamp(1.15rem,1rem+0.6vw,1.4rem)] leading-[1.48] text-[#2a2f45]">Odpowiedz na 6 pytań o swój dom. Policzymy zakres mocy, pokażemy koszty w latach i pasujące modele – ze źródłem przy liczbach. A gdy będziesz gotów, umówimy oględziny u&nbsp;jednego instalatora.</p>
+              <ul className="mt-7 hidden flex-wrap gap-x-7 gap-y-2 border-t border-ramka pt-4 font-mono md:flex text-xs font-medium tracking-[0.04em] text-pomocniczy">
                 {zaufanie.map((z) => <li key={z.t}>{z.t}</li>)}
               </ul>
               <figure className="mt-10 hidden md:block">

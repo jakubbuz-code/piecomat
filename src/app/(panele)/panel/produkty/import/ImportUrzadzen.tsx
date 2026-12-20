@@ -19,7 +19,7 @@ function TabelaPozycji({ pozycje, aktualizacja }: { pozycje: Pozycja[]; aktualiz
   return (
     <div className="karta overflow-x-auto">
       <table className="w-full min-w-[720px] text-left text-sm">
-        <thead><tr className="border-b border-linia">{["Wiersz", "Producent", "Model", "Kategoria", "Moc kW", "Atrybuty", "Dokumenty", "Źródło", aktualizacja ? "Dopasowano po" : "", "Uwagi"].filter((x, i) => x || i !== 8).map((n) => <th key={n} className="px-3 py-2">{n}</th>)}</tr></thead>
+        <thead><tr className="border-b border-linia">{["Wiersz", "Producent", "Model", "Kategoria", "Moc kW", "Atrybuty", "Dokumenty", "Źródło", ...(aktualizacja ? ["Dopasowano po"] : []), "Uwagi"].map((n) => <th key={n} className="px-3 py-2">{n}</th>)}</tr></thead>
         <tbody>
           {pozycje.map((p) => (
             <tr key={p.wiersz} className="border-b border-linia align-top">

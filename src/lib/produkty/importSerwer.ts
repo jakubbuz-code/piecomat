@@ -53,7 +53,8 @@ export async function zapiszImport(raport: RaportImportu, ctx: KontekstImportu, 
       const kategoriaId = kategorie.get(d.kategoria);
       if (!kategoriaId) continue;
       const stary = poz.produktId ? istniejace.get(poz.produktId) : undefined;
-      const pola = polaProduktu(poz, stary?.atrybuty ?? null) as Prisma.ProduktUncheckedUpdateInput;
+      // zmiana kategorii: atrybuty starej kategorii nie przechodzą do nowej
+      const pola = polaProduktu(poz, stary && stary.kategoria === d.kategoria ? stary.atrybuty : null) as Prisma.ProduktUncheckedUpdateInput;
       const wspolne = { ...pola, atrybuty: pola.atrybuty as Prisma.InputJsonValue, model: d.model, producentId: await producentId(d.producent), kategoriaId };
       let id: string;
       if (poz.akcja === "nowy") {

@@ -163,7 +163,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
 
   const pasekPostepu = (
     <div className="flex gap-1.5" aria-hidden="true">
-      {KROKI.map((_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full ${i < krok || koniec ? "bg-plomien" : i === krok ? "bg-plomien/60" : "bg-popiol"}`} />)}
+      {KROKI.map((_, i) => <span key={i} className={`h-1.5 flex-1 rounded-none ${i < krok || koniec ? "bg-plomien" : i === krok ? "bg-plomien/60" : "bg-popiol"}`} />)}
     </div>
   );
 
@@ -175,7 +175,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
     <div className="flex flex-wrap gap-2" role="group">
       {opcje.map((o) => (
         <button key={o.w} type="button" aria-pressed={wartosc === o.w} onClick={() => zmien(o.w)}
-          className={`min-h-11 rounded-full border px-4 text-sm font-semibold ${wartosc === o.w ? "border-granat bg-granat text-white" : "border-popiol bg-white hover:border-plomien"}`}>{o.e}</button>
+          className={`min-h-11 rounded-none border px-4 text-sm font-semibold ${wartosc === o.w ? "border-granat bg-granat text-white" : "border-ramka-pola/50 bg-white hover:border-granat"}`}>{o.e}</button>
       ))}
     </div>
   );
@@ -192,16 +192,16 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
           {demo && <> <Demo /></>}
         </p>
         {moc != null ? (
-          <a href="#pasujace" onClick={() => setPokaz(true)} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold">{ilePasuje} {odmianaModeli(ilePasuje)}</a>
+          <a href="#pasujace" onClick={() => setPokaz(true)} className="rounded-none bg-white/10 px-3 py-1.5 text-sm font-semibold">{ilePasuje} {odmianaModeli(ilePasuje)}</a>
         ) : (
           <span className="text-xs text-biel/60">{koniec ? "Gotowe" : `Pytanie ${krok + 1}/${KROKI.length}`}</span>
         )}
       </div>
     </div>
 
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
+    <div className="grid gap-6">
       {/* Karta domu (komputer i tablet) */}
-      <aside className="hidden rounded-[22px] border border-white/10 bg-white/5 p-6 text-biel md:block lg:sticky lg:top-24 lg:order-last" aria-live="polite" aria-label="Karta Twojego domu">
+      <aside className="tabliczka-ciemna hidden border border-granat bg-granat p-6 text-biel md:block lg:order-last" aria-live="polite" aria-label="Karta Twojego domu">
         <p className="font-naglowek text-xl font-extrabold text-biel">Karta Twojego domu</p>
         <p className="text-sm text-biel/60">Uzupełnia się z każdą odpowiedzią</p>
         <p className="mt-4 font-naglowek text-[clamp(2.5rem,1.6rem+3vw,4rem)] leading-none font-extrabold tracking-[-0.04em] whitespace-nowrap text-biel">{mocDuza}</p>
@@ -219,7 +219,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
           <dt className="text-biel/60">Ciepła woda</dt><dd className="text-right font-semibold text-biel">{odp.osoby ? `${odp.osoby} os.` : "w suwakach"}</dd>
         </dl>
         {moc != null && (
-          <div className="mt-4 flex items-center gap-3 rounded-2xl bg-granat/60 px-4 py-3">
+          <div className="mt-4 flex items-center gap-3 rounded-none bg-granat/60 px-4 py-3">
             <span className="text-sm text-biel/70">Pasujące modele</span>
             <span className="mr-auto font-naglowek text-2xl font-extrabold text-biel">{ilePasuje}</span>
             <a href="#pasujace" onClick={() => setPokaz(true)} className="przycisk min-h-10 px-4 text-sm">Zobacz</a>
@@ -228,7 +228,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
       </aside>
 
       {/* Rozmowa */}
-      <div id="przewodnik" className="scroll-mt-32 rounded-[24px] bg-white p-5 text-granat shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)] md:p-7" onKeyDown={klawisz}>
+      <div id="przewodnik" className="arkusz scroll-mt-32 p-5 text-granat md:p-8" onKeyDown={klawisz}>
         {suwaki ? (
           <>
             <p className="text-sm font-bold text-pomocniczy">Dopracuj suwakami</p>
@@ -246,7 +246,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
               </div>
               <div><p className="etykieta">Ogrzewanie w pokojach</p>{kafelki("ocieplenie", OGRZEWANIA, odp.ogrzewanie, (w) => setOdp((o) => ({ ...o, ogrzewanie: w as Odpowiedzi["ogrzewanie"] })))}</div>
             </div>
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-biel px-4 py-3">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-none bg-biel px-4 py-3">
               <p><span className="block text-xs text-pomocniczy">Zapotrzebowanie na moc</span><span className="font-naglowek text-2xl font-extrabold">{zakres ? tekstZakresu(zakres) : "do weryfikacji"}</span>{moc != null && <span className="ml-2 text-sm text-pomocniczy">środek ok. {kw(moc)}</span>}</p>
               <button type="button" onClick={() => setSuwaki(false)} className="przycisk px-6">Gotowe</button>
             </div>
@@ -263,7 +263,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
                 <input id="pcm-metraz" type="range" min={30} max={400} step={5} value={odp.metraz} aria-valuetext={`${odp.metraz} metrów kwadratowych`} onChange={(e) => { start(); setOdp((o) => ({ ...o, metraz: Number(e.target.value) })); }} className="mt-3 h-10 w-full accent-[#f97316]" />
                 <div className="mt-2 flex flex-wrap gap-2">
                   {SZYBKIE_METRAZE.map((m) => (
-                    <button key={m} type="button" aria-pressed={odp.metraz === m} onClick={() => setOdp((o) => ({ ...o, metraz: m }))} className={`min-h-11 rounded-full border px-4 font-semibold ${odp.metraz === m ? "border-granat bg-granat text-white" : "border-popiol bg-white hover:border-plomien"}`}>{m} m²</button>
+                    <button key={m} type="button" aria-pressed={odp.metraz === m} onClick={() => setOdp((o) => ({ ...o, metraz: m }))} className={`min-h-11 rounded-none border px-4 font-semibold ${odp.metraz === m ? "border-granat bg-granat text-white" : "border-ramka-pola/50 bg-white hover:border-granat"}`}>{m} m²</button>
                   ))}
                 </div>
               </div>
@@ -289,7 +289,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
                   const zaznaczona = odp[k.pole] === o.w;
                   return (
                     <button key={o.w} type="button" onClick={() => wybierz(k.pole, o.w)} aria-pressed={zaznaczona} aria-keyshortcuts={i < 9 ? String(i + 1) : undefined}
-                      className={`relative flex min-h-24 flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition hover:-translate-y-0.5 hover:border-plomien ${zaznaczona ? "border-granat bg-biel" : "border-popiol bg-white"}`}>
+                      className={`relative flex min-h-24 flex-col items-start gap-1 rounded-none border-2 p-3.5 text-left transition hover:-translate-y-0.5 hover:border-granat ${zaznaczona ? "border-granat bg-biel" : "border-ramka-pola/50 bg-white"}`}>
                       <span className="absolute top-2 right-2.5 hidden text-xs font-semibold text-pomocniczy/70 md:block" aria-hidden="true">{i + 1}</span>
                       {o.ikona && <Ikona nazwa={o.ikona} className="mb-1 h-6 w-6 text-granat" />}
                       <span className="font-semibold leading-tight">{o.e}</span>
@@ -333,17 +333,17 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
 
             {/* Jeden wyraźny wybór: lead (oględziny) albo e-mail (karta domu). Afiliacja – osobno, niżej. */}
             <div className="mt-5 grid gap-3 sm:grid-cols-2" role="group" aria-label="Co dalej">
-              <div className="flex flex-col rounded-2xl border-2 border-zar bg-zar/5 p-4">
+              <div className="flex flex-col rounded-none border-2 border-zar bg-zar/5 p-4">
                 <Link href={`/zapytanie?${parametry}&zrodlo=przewodnik`} onClick={() => zdarzenieLejka("FORMULARZ_OTWARTY")} className="przycisk w-full text-base">Umów bezpłatne oględziny <Ikona nazwa="strzalka" /></Link>
                 <p className="mt-2 text-sm text-pomocniczy">Jeden instalator z Twojego powiatu, w wybranej przez Ciebie porze. Dane domu już wpiszemy.</p>
               </div>
-              <div className="flex flex-col rounded-2xl border-2 border-popiol p-4">
+              <div className="flex flex-col rounded-none border-2 border-popiol p-4">
                 <button type="button" aria-expanded={karta} aria-controls="pcm-karta" onClick={() => setKarta((x) => !x)} className="przycisk-drugi w-full text-base"><Ikona nazwa="dokument" className="h-5 w-5" /> Wyślij mi kartę domu (PDF)</button>
                 <p className="mt-2 text-sm text-pomocniczy">Na e-mail, bez telefonu. Pokażesz ją domownikom albo instalatorowi.</p>
               </div>
             </div>
             {karta && (
-              <div id="pcm-karta" className="mt-3 rounded-2xl bg-biel p-4">
+              <div id="pcm-karta" className="mt-3 rounded-none bg-biel p-4">
                 <FormularzKartyDomu parametry={parametry} zgodaMarketing={zgodaMarketing} linkPdf={`/api/karta-domu?${parametry}`} />
               </div>
             )}
@@ -362,7 +362,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
               {lista.length > 0 ? (
                 <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
                   {lista.map((p, i) => (
-                    <Link key={p.slug} href={`/produkty/${p.slug}`} className={`flex flex-col gap-1 rounded-2xl border-2 p-3.5 transition hover:-translate-y-0.5 ${i === 0 ? "border-dotacja bg-dotacja/5" : "border-popiol hover:border-plomien"}`}>
+                    <Link key={p.slug} href={`/produkty/${p.slug}`} className={`flex flex-col gap-1 rounded-none border-2 p-3.5 transition hover:-translate-y-0.5 ${i === 0 ? "border-dotacja bg-dotacja/5" : "border-popiol hover:border-granat"}`}>
                       <span className={`text-xs font-bold ${i === 0 ? "text-dotacja" : "text-pomocniczy"}`}>{i === 0 ? "Pierwsza propozycja" : p.kategoriaNazwa}</span>
                       <span className="font-semibold leading-tight">{p.nazwa}</span>
                       <span className="font-naglowek text-xl font-extrabold">{p.cenaOd != null ? <><span className="text-sm font-medium text-pomocniczy">od </span>{kwota(p.cenaOd)}</> : <span className="text-base">wycena po kontakcie</span>}</span>
@@ -399,7 +399,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
     </div>
     <div id="pasujace" className="scroll-mt-32">
       {moc != null && pokaz && (
-        <section className="mt-6 rounded-[24px] bg-white p-5 text-granat md:p-7" aria-labelledby="pcm-pasujace">
+        <section className="mt-6 rounded-none bg-white p-5 text-granat md:p-7" aria-labelledby="pcm-pasujace">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="pcm-pasujace" className="text-2xl md:text-3xl">Modele pasujące do {kw(moc)}</h2>
             <span className="text-sm text-pomocniczy">{ilePasuje} {odmianaModeli(ilePasuje)} wg zakresu mocy z karty producenta</span>
@@ -408,7 +408,7 @@ export function Przewodnik({ wsp, produkty, zgodaMarketing, poczatkowe = null }:
             <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {pasujace.slice(0, 8).map((p) => (
                 <li key={p.slug}>
-                  <Link href={`/produkty/${p.slug}`} className="flex h-full flex-col gap-1 rounded-2xl border-2 border-popiol p-4 transition hover:border-plomien">
+                  <Link href={`/produkty/${p.slug}`} className="flex h-full flex-col gap-1 rounded-none border-2 border-popiol p-4 transition hover:border-granat">
                     <span className="text-xs font-bold text-pomocniczy">{p.kategoriaNazwa}</span>
                     <span className="font-semibold leading-tight">{p.nazwa}</span>
                     <span className="mt-auto pt-2 font-naglowek text-lg font-extrabold">{p.cenaOd != null ? <><span className="text-sm font-medium text-pomocniczy">od </span>{kwota(p.cenaOd)}</> : <span className="text-base">wycena po kontakcie</span>}</span>

@@ -5,6 +5,7 @@ import { Odznaka } from "@/components/ui/Odznaka";
 import { poradniki } from "@/lib/tresci/poradniki";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/poradniki" },
   title: "Poradniki",
   description: "Krótkie, rzeczowe poradniki o doborze ogrzewania domu, od mocy źródła ciepła po wybór między pompą a kotłem. Treści bez reklam udających porady.",
 };

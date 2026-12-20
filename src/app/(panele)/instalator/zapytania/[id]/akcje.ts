@@ -10,6 +10,9 @@ import { operatorVoip } from "@/lib/centralka/operator";
 import { STATUSY_PRACY } from "@/lib/zapytania/przejscia";
 import { cenaPrzyjecia, weryfikujKonfiguracje, zglosNiepoprawne, zmienStatus, type ZmianyBomFormularza } from "@/lib/zapytania/obsluga";
 import { ocenPlik } from "@/lib/pliki/serwer";
+import { oznaczSpotkanie, oznaczStracony } from "@/lib/centralka/pomostoweBaza";
+import { NAGRANIE_ATRAPY } from "@/lib/centralka/operator";
+import { czasWarszawy } from "@/lib/strefaCzasowa";
 
 export type Stan = { ok?: string; blad?: string } | undefined;
 
@@ -131,10 +134,33 @@ export async function akcjaSymulujPolaczenie(numer: string, polaczenieId: string
   const pol = await db().polaczenieTelefoniczne.findUnique({ where: { id: polaczenieId }, include: { zapytanie: { select: { numer: true } } } });
   if (!pol || pol.instalatorId !== s.instalatorId || pol.zapytanie.numer !== numer) return { blad: "Nie znaleziono połączenia." };
   const teraz = new Date();
+  // Rozmowa nagrywana: atrapa „nagrywa” (znacznik bez pliku – odsłuch w panelu to cisza oznaczona „demo”).
+  const nagranie = pol.nagrywane ? { nagranieUrl: `${NAGRANIE_ATRAPY}${pol.zewnetrzneId}` } : {};
   const zd = d.data.wynik === "odebrane"
-    ? [{ status: "ODEBRANE" as const, kiedy: teraz }, { status: "ZAKONCZONE" as const, kiedy: new Date(teraz.getTime() + (d.data.czas ?? 60) * 1000), czasSekund: d.data.czas ?? 60 }]
+    ? [{ status: "ODEBRANE" as const, kiedy: teraz }, { status: "ZAKONCZONE" as const, kiedy: new Date(teraz.getTime() + (d.data.czas ?? 60) * 1000), czasSekund: d.data.czas ?? 60, ...nagranie }]
     : [{ status: d.data.wynik === "zajete" ? "ZAJETE" as const : "NIEODEBRANE" as const, kiedy: teraz }];
   for (const e of zd) await obsluzZdarzenie(db(), { idPolaczenia: pol.zewnetrzneId, ...e }, operator);
   revalidatePath(`/instalator/zapytania/${numer}`);
   return { ok: "Zapisano wynik symulacji." };
+}
+
+// ───────── Połączenia pomostowe: wynik kontaktu ─────────
+
+export async function akcjaSpotkanie(numer: string, _: Stan, f: FormData): Promise<Stan> {
+  const s = await instalator();
+  const termin = czasWarszawy(String(f.get("termin") ?? ""));
+  if (!termin) return { blad: "Podaj datę i godzinę spotkania." };
+  const w = await oznaczSpotkanie({ instalatorId: s.instalatorId, numer, termin, kto: s.email });
+  if (!w.ok) return { blad: w.blad };
+  revalidatePath(`/instalator/zapytania/${numer}`);
+  revalidatePath("/instalator");
+  return { ok: "Spotkanie zapisane. Klient i Twoja firma dostali e-mail z danymi; dane klienta są widoczne powyżej." };
+}
+
+export async function akcjaStracony(numer: string, _: Stan, f: FormData): Promise<Stan> {
+  const s = await instalator();
+  const w = await oznaczStracony({ instalatorId: s.instalatorId, numer, powod: String(f.get("powod") ?? ""), opis: String(f.get("opis") ?? "").slice(0, 1000), kto: s.email });
+  if (!w.ok) return { blad: w.blad };
+  revalidatePath("/instalator");
+  redirect(`/instalator?stracony=${encodeURIComponent(numer)}`);
 }

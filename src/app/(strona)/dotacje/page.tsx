@@ -9,6 +9,7 @@ import { trybDemo } from "@/lib/demo/tryb";
 import { regulaDotacjiNaDzien } from "@/lib/dotacje/serwer";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/dotacje" },
   title: "Kalkulator dotacji Czyste Powietrze",
   description: "Kalkulator dotacji z programu Czyste Powietrze. Kwotę pokażemy po uzupełnieniu reguł z dokumentów NFOŚiGW. Piecomat nie jest związany z programem.",
 };

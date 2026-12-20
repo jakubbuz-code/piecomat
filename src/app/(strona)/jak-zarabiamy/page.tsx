@@ -6,6 +6,7 @@ import { SORTOWANIA, KRYTERIA_RANKINGU } from "@/lib/porownanie/modele";
 import { DOMYSLNA_WAZNOSC_GODZIN } from "@/lib/gdzieKupic/oferty";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/jak-zarabiamy" },
   title: "Jak zarabiamy i jak ustalamy kolejność",
   description: "Piecomat ma dwa źródła przychodu: linki partnerskie do sklepów i zapytania o montaż przekazywane instalatorom. Ranking i dobór od nich nie zależą – tu wyjaśniamy, jak powstaje kolejność.",
 };

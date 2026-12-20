@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { etykietaTerminu } from "@/lib/etykiety";
 import { TytulPanelu } from "@/components/panel/Powloka";
 import { Odznaka, Demo } from "@/components/ui/Odznaka";
 import { Ikona } from "@/components/ui/Ikona";
@@ -11,8 +12,8 @@ import { kategoria } from "@/lib/demo/katalog";
 import { kwota, kw, dataGodzina } from "@/lib/format";
 import { zakladki, licznikCzasu, pozostaloMin, rodzajOdznaki } from "@/components/panel/instalator/pomocnicze";
 
-export default async function SkrzynkaZapytan({ searchParams }: { searchParams: Promise<{ status?: string; odrzucono?: string }> }) {
-  const { status, odrzucono } = await searchParams;
+export default async function SkrzynkaZapytan({ searchParams }: { searchParams: Promise<{ status?: string; odrzucono?: string; stracony?: string }> }) {
+  const { status, odrzucono, stracony } = await searchParams;
   const sesja = await pobierzSesje();
   const id = sesja?.instalatorId ?? "i1";
   const moje = zapytania.filter((z) => z.instalatorId === id);
@@ -26,6 +27,7 @@ export default async function SkrzynkaZapytan({ searchParams }: { searchParams: 
       <>
         <TytulPanelu tytul="Skrzynka zapytań" opis="Zapytania przydzielone do Twojej firmy." />
         {odrzucono && <p role="status" className="mb-6 rounded-xl bg-popiol px-4 py-3 text-sm text-granat">Zapytanie {odrzucono.slice(0, 20)} odrzucone. Nadzór przekaże je dalej.</p>}
+        {stracony && <p role="status" className="mb-6 rounded-xl bg-popiol px-4 py-3 text-sm text-granat">Zapytanie {stracony.slice(0, 20)}: zapisano „kontakt stracony”. Zapytanie przekazano dalej.</p>}
         {bazaDostepna() && sesja?.instalatorId ? <ListaZBazy instalatorId={sesja.instalatorId} /> : <p className="karta p-5 text-sm text-pomocniczy">Skrzynka jest dostępna dla kont firm instalatorskich.</p>}
       </>
     );
@@ -35,6 +37,7 @@ export default async function SkrzynkaZapytan({ searchParams }: { searchParams: 
     <>
       <TytulPanelu tytul="Skrzynka zapytań" opis="Zapytania przydzielone do Twojej firmy." akcje={<Demo />} />
       {odrzucono && <p role="status" className="mb-6 rounded-xl bg-popiol px-4 py-3 text-sm text-granat">Zapytanie {odrzucono.slice(0, 20)} odrzucone. Nadzór przekaże je dalej.</p>}
+      {stracony && <p role="status" className="mb-6 rounded-xl bg-popiol px-4 py-3 text-sm text-granat">Zapytanie {stracony.slice(0, 20)}: zapisano „kontakt stracony”. Zapytanie przekazano dalej.</p>}
       {bazaDostepna() && <ListaZBazy instalatorId={id} />}
       {bazaDostepna() && <h2 className="mb-3 text-lg">Przykładowe zapytania (demo)</h2>}
       <nav aria-label="Statusy zapytań" className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
@@ -69,7 +72,7 @@ export default async function SkrzynkaZapytan({ searchParams }: { searchParams: 
                   <div><dt className="text-pomocniczy">Kategoria</dt><dd className="font-semibold">{kat?.nazwa ?? z.kategoria}</dd></div>
                   <div><dt className="text-pomocniczy">Moc</dt><dd className="font-semibold">{kw(z.zapotrzebowanieKw)}</dd></div>
                   <div><dt className="text-pomocniczy">Wycena</dt><dd className="font-semibold">{kwota(z.wycenaBrutto)}</dd></div>
-                  <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{z.termin}</dd></div>
+                  <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{etykietaTerminu(z.termin)}</dd></div>
                   <div><dt className="text-pomocniczy">Zdjęcia</dt><dd className="flex items-center gap-1 font-semibold"><Ikona nazwa="zdjecie" className="h-4 w-4" /> {z.zdjecia}</dd></div>
                 </dl>
                 {doPrzyjecia && (

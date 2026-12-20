@@ -15,6 +15,7 @@ const KLUCZE = ["moduly.przeglady", "moduly.wnioski", "moduly.opinie", "moduly.f
 describe.runIf(wlaczone)("faza D – przepływ na bazie", async () => {
   const { db } = await import("@/lib/db");
   const { zapiszModul } = await import("@/lib/moduly/serwer");
+  (await import("@/lib/centralka/baza")).ustawPomostoweTestowo({ ...(await import("@/lib/centralka/pomostowe")).domyslnePomostowe, wlaczony: false });
   const { domyslneWnioskow, domyslnePrzegladow, domyslneOpinii } = await import("@/lib/moduly/ustawienia");
   const { NIE_PRZEKAZANO_ATRAPA } = await import("@/lib/finansowanie/reguly");
   const { tokenZdjec } = await import("@/lib/pliki/token");

@@ -73,7 +73,7 @@ export function TabelaPorownania({ grupy, kolumny, kod, linkDodaj }: { grupy: Gr
             return (
               <tbody key={g.klucz}>
                 <tr className="bg-biel">
-                  <th scope="colgroup" colSpan={kolumny.length + 1} className="p-0 text-xs font-bold tracking-wide text-pomocniczy uppercase">
+                  <th scope="colgroup" colSpan={kolumny.length + 1} className="p-0 font-mono text-xs font-medium tracking-[0.1em] text-akcent-tekst uppercase">
                     <span className="sticky left-0 inline-block px-3 py-2">{g.tytul}</span>
                   </th>
                 </tr>

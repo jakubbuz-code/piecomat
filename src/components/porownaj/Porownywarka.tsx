@@ -64,7 +64,7 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
               const bezParametrow = p.mocKw == null && p.cenaBrutto == null;
               const niedozwolone = przepisy[p.slug]?.status === "niedozwolone";
               return (
-                <li key={p.slug} className={`karta flex flex-col p-4 md:p-5 ${niedozwolone ? "opacity-80" : ""}`}>
+                <li key={p.slug} className={`karta flex flex-col border-t-2 border-t-granat p-4 md:p-5 ${niedozwolone ? "opacity-80" : ""}`}>
                   <div className="flex flex-wrap gap-1.5">
                     {p.demo && <Demo />}
                     {p.status === "do_weryfikacji" && <DoWeryfikacji />}
@@ -78,7 +78,7 @@ export function Porownywarka({ kategoria, nazwaKategorii, poziom, produkty, zMon
                   <h3 className="text-lg leading-snug"><Link href={linkProduktu(p.slug)} className="hover:underline">{p.model}</Link></h3>
 
                   {/* Miejsce na <PasmoMocy> (komponent grafika) – pasmo modulacji mocy względem zapotrzebowania domu. */}
-                  <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                  <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-ramka pt-3 text-sm [&_dd]:font-mono [&_dd]:text-[0.84rem]">
                     <dt className="text-pomocniczy">Moc</dt>
                     <dd className={`font-semibold ${p.mocKw == null ? "font-normal text-pomocniczy italic" : ""}`}>{p.mocKw != null ? kw(p.mocKw) : DO_WERYFIKACJI}{p.zakresMocy && <span className="font-normal text-pomocniczy"> ({p.zakresMocy[0].toLocaleString("pl-PL")}–{p.zakresMocy[1].toLocaleString("pl-PL")})</span>}</dd>
                     {(maAtr("scop55") || maAtr("sprawnosc")) && <><dt className="text-pomocniczy">Efektywność</dt><dd className={ef ? "font-semibold" : "text-pomocniczy italic"}>{ef ? ef.etykieta : DO_WERYFIKACJI}</dd></>}

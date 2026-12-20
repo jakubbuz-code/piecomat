@@ -67,7 +67,7 @@ async function ObszarZBazy({ id }: { id: string }) {
 
         <section className="karta p-5">
           <h2 className="mb-3 text-lg">Warunki ustawiane przez Piecomat</h2>
-          <p className="text-sm">Typ zapytań i cena zapytania: <DoWeryfikacji /></p>
+          <p className="text-sm">Typ zapytań i cena za umówione spotkanie: <DoWeryfikacji /></p>
           <p className="mt-2 text-sm text-pomocniczy">Ustala nadzór Piecomatu. Zmiany zgłoś opiekunowi.</p>
         </section>
       </div>
@@ -116,7 +116,7 @@ async function ObszarDemo({ instalatorId }: { instalatorId?: string }) {
           <h2 className="mb-3 text-lg">Warunki ustawiane przez Piecomat</h2>
           <label className="etykieta" htmlFor="typ">Typ zapytań</label>
           <input id="typ" className="pole" readOnly value="Wyłączne" />
-          <label className="etykieta mt-3" htmlFor="cena">Cena zapytania</label>
+          <label className="etykieta mt-3" htmlFor="cena">Cena za umówione spotkanie</label>
           <input id="cena" className="pole" readOnly value="Ustalana indywidualnie przez Piecomat" />
           <p className="mt-2 text-sm text-pomocniczy">Pola tylko do odczytu. Zmiany zgłoś opiekunowi z Piecomatu. Wartości pokazowe.</p>
         </section>

@@ -148,7 +148,7 @@ export function FormularzZapytania({ ukryte, kod, miejsce, instalator, tresci, p
         <Zgoda nazwa="zgodaPrzeglady">{tresci.przypomnienia_przeglady?.tresc}</Zgoda>
       </fieldset>
       <button className="przycisk min-h-14 w-full text-base" disabled={trwa}>{trwa ? "Wysyłanie…" : "Umawiam oględziny"}</button>
-      <p className="text-sm text-pomocniczy">Instalator płaci nam za przyjęte zapytanie. Ty nie płacisz nic, a oględziny i wycena do niczego nie zobowiązują.</p>
+      <p className="text-sm text-pomocniczy">Instalator płaci nam za umówione z Tobą spotkanie. Ty nie płacisz nic, a oględziny i wycena do niczego nie zobowiązują.</p>
       <p className="text-xs text-pomocniczy">Administratorem danych jest Piecomat. Szczegóły w <Link className="link" href="/polityka-prywatnosci">polityce prywatności</Link>.{pokazowy && " Wersja pokazowa: zapytanie nie jest zapisywane ani przekazywane."}</p>
     </form>
   );

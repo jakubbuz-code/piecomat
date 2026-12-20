@@ -2,7 +2,8 @@ export interface PrzydzialDoStatystyk {
   instalatorId: string;
   przydzielono: Date;
   zakonczono: Date | null;
-  wynik: "AKTYWNY" | "PRZYJETY" | "ODRZUCONY" | "WYGASLY" | "COFNIETY";
+  /** SPOTKANIE (połączenia pomostowe) liczy się jak przyjęcie, STRACONY – jak odrzucenie. */
+  wynik: "AKTYWNY" | "PRZYJETY" | "ODRZUCONY" | "WYGASLY" | "COFNIETY" | "SPOTKANIE" | "STRACONY";
 }
 
 export interface StatystykaInstalatora {
@@ -26,8 +27,9 @@ export function statystykiCzasuReakcji(lista: PrzydzialDoStatystyk[]): Statystyk
   const grupy = new Map<string, PrzydzialDoStatystyk[]>();
   for (const p of lista) grupy.set(p.instalatorId, [...(grupy.get(p.instalatorId) ?? []), p]);
   return [...grupy].map(([instalatorId, l]) => {
-    const ile = (w: PrzydzialDoStatystyk["wynik"]) => l.filter((p) => p.wynik === w).length;
-    const czasy = l.filter((p) => p.wynik === "PRZYJETY" && p.zakonczono).map((p) => (p.zakonczono!.getTime() - p.przydzielono.getTime()) / 60_000);
+    const jako = (w: PrzydzialDoStatystyk["wynik"]) => (w === "SPOTKANIE" ? "PRZYJETY" : w === "STRACONY" ? "ODRZUCONY" : w);
+    const ile = (w: PrzydzialDoStatystyk["wynik"]) => l.filter((p) => jako(p.wynik) === w).length;
+    const czasy = l.filter((p) => jako(p.wynik) === "PRZYJETY" && p.zakonczono).map((p) => (p.zakonczono!.getTime() - p.przydzielono.getTime()) / 60_000);
     const zakonczone = ile("PRZYJETY") + ile("ODRZUCONY") + ile("WYGASLY");
     const m = mediana(czasy);
     return {

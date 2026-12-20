@@ -90,7 +90,7 @@ export default async function Moduly() {
           <p className="mt-1 text-pomocniczy">Poza godzinami zapytania trafiają do kolejki na następny dzień roboczy.</p>
         </div>
       </Sekcja>
-      <Sekcja tytul="15i Portfel instalatora i KSeF" opis="Przełącznik, cena zapytania i fakturowanie ustawia się w zakładce portfela.">
+      <Sekcja tytul="15i Portfel instalatora i KSeF" opis="Przełącznik, cena za umówione spotkanie i fakturowanie ustawia się w zakładce portfela.">
         <Link className="link" href="/panel/portfel">Przejdź do ustawień portfela</Link>
       </Sekcja>
       <Sekcja tytul="Okresy retencji RODO" opis="Ustawiane w zakładce RODO.">

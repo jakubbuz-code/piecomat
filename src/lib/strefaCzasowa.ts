@@ -18,3 +18,17 @@ export function polnocWarszawy(tekst: string): Date | null {
   const naStrefe = (tz: string) => new Date(utc.toLocaleString("en-US", { timeZone: tz })).getTime();
   return new Date(utc.getTime() - (naStrefe(STREFA_PL) - naStrefe("UTC")));
 }
+
+/** „RRRR-MM-DDTGG:MM” (pole datetime-local) w czasie polskim → Date (UTC). null = zły format. */
+export function czasWarszawy(tekst: string): Date | null {
+  const t = tekst.trim();
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(t);
+  if (!m) return null;
+  const polnoc = polnocWarszawy(m[1]);
+  const g = Number(m[2]), min = Number(m[3]);
+  if (!polnoc || g > 23 || min > 59) return null;
+  // Godzina ścienna: liczymy od północy w UTC, potem korekta o przesunięcie strefy w tej chwili (zmiana czasu w nocy).
+  const utc = new Date(`${m[1]}T${m[2]}:${m[3]}:00Z`);
+  const naStrefe = (tz: string) => new Date(utc.toLocaleString("en-US", { timeZone: tz })).getTime();
+  return new Date(utc.getTime() - (naStrefe(STREFA_PL) - naStrefe("UTC")));
+}

@@ -37,7 +37,7 @@ export async function zapiszUstawieniaPortfela(_: StanAkcji, f: FormData): Promi
   if (b) return { blad: b };
   await zapiszKonfiguracje(KLUCZ_PORTFELA, u, s.email);
   revalidatePath("/panel/portfel");
-  return { ok: u.wlaczony && u.cenaZapytaniaGrosze == null ? "Zapisano. Cena zapytania pusta – opłaty nie będą pobierane (do ustalenia)." : "Zapisano." };
+  return { ok: u.wlaczony && u.cenaZapytaniaGrosze == null ? "Zapisano. Cena za umówione spotkanie pusta – do ustalenia w umowie; firmy bez własnej ceny nie przyjmą zapytań ani nie oznaczą spotkania." : "Zapisano." };
 }
 
 export async function zapiszUstawieniaFaktur(_: StanAkcji, f: FormData): Promise<StanAkcji> {

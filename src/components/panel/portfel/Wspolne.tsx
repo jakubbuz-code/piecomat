@@ -5,7 +5,7 @@ import { zlote } from "@/lib/portfel/ustawienia";
 
 export const ETYKIETY_WPISU = {
   DOLADOWANIE: "doładowanie",
-  OPLATA_ZAPYTANIE: "opłata za zapytanie",
+  OPLATA_ZAPYTANIE: "opłata za umówione spotkanie",
   ZWROT_ZAPYTANIE: "zwrot (uznane zgłoszenie)",
   KOREKTA: "korekta nadzoru",
 } as const;

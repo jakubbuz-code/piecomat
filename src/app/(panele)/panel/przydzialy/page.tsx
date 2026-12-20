@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { etykietaKategorii } from "@/lib/etykiety";
 import { Demo } from "@/components/ui/Odznaka";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { KomunikatDemo, OdznakaStatusu, Sekcja } from "@/components/panel/nadzor/Wspolne";
@@ -95,7 +96,7 @@ export default async function Przydzialy() {
                 <td className="px-4 py-3 font-semibold"><Link className="link" href={`/panel/zapytania/${z.numer}`}>{z.numer}</Link></td>
                 <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(z.utworzono)}</td>
                 <td className="px-4 py-3">{z.wojewodztwo ?? "—"}{z.powiat ? `, ${z.powiat}` : ""}</td>
-                <td className="px-4 py-3">{z.kategoria ?? "—"}</td>
+                <td className="px-4 py-3">{etykietaKategorii(z.kategoria, "—")}</td>
                 <td className="px-4 py-3 text-pomocniczy">{byli.join(", ") || "—"}</td>
                 <td className="px-4 py-3"><PrzydzielRecznie numer={z.numer} firmy={aktywne} sugerowane={sug.filter((id) => !z.przydzialy.some((p) => p.instalatorId === id))} /></td>
               </tr>

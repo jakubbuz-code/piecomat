@@ -3,10 +3,10 @@
  * Muszą być zgodne z @theme w src/app/globals.css (pilnuje tego tokeny.test.ts).
  */
 export const kolory = {
-  atrament: "#141A26",
-  papier: "#F6F4EF",
+  atrament: "#14182B",
+  papier: "#FBF8F1",
   karta: "#FFFFFF",
-  linia: "#E2DED5",
+  linia: "#D8D0BF",
   tekst2: "#4A5263",
   ramkaPola: "#857F74",
   zar: "#C2410C",

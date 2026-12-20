@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { etykietaKategorii, etykietaWersji } from "@/lib/etykiety";
 import { db } from "@/lib/db";
 import { Tabela, TytulPanelu } from "@/components/panel/Powloka";
 import { Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { Demo, Odznaka } from "@/components/ui/Odznaka";
 import { dataGodzina, kwota } from "@/lib/format";
+import { TabelaPotwierdzen } from "@/components/panel/nadzor/PotwierdzeniaKlientow";
 
 const kolor = { DOSTARCZONE: "ok", MAIL_AWARYJNY: "blad", BLAD: "blad", PONAWIANE: "weryfikacja", W_KOLEJCE: "neutralna" } as const;
 const etykieta = (s: string) => s.toLowerCase().replaceAll("_", " ");
@@ -37,6 +39,8 @@ export async function SzczegolyZapytaniaZBazy({ numer }: { numer: string }) {
     },
   });
   if (!z) return null;
+  const potwierdzenia = await db().potwierdzenieKlienta.findMany({ where: { zapytanieId: z.id }, orderBy: { wyslano: "asc" }, include: { wynikKontaktu: { select: { instalator: { select: { nazwa: true } } } } } });
+  const teraz = new Date();
   const log = await db().logAudytu.findMany({ where: { obiekt: "Zapytanie", obiektId: { in: [z.id, z.numer] } }, orderBy: { kiedy: "desc" }, take: 30 });
   const wynik = (z.wynikDoboru ?? null) as { mocKw?: number | null; doWeryfikacji?: boolean; powodyWeryfikacji?: string[] } | null;
   const wycena = (z.wycena ?? null) as { suma?: number | null; cennik?: string } | null;
@@ -63,8 +67,8 @@ export async function SzczegolyZapytaniaZBazy({ numer }: { numer: string }) {
         <section className="karta p-5">
           <h2 className="text-lg">Wynik doboru i wycena</h2>
           <dl className="mt-3 grid grid-cols-[150px_1fr] gap-y-2 text-sm">
-            <dt className="text-pomocniczy">Kategoria</dt><dd>{z.kategoria ?? "brak danych"}</dd>
-            <dt className="text-pomocniczy">Produkt / wersja</dt><dd>{z.produktSlug ? <Link className="link" href={`/produkty/${z.produktSlug}`}>{z.produktSlug}</Link> : "brak"}{z.wersja ? ` · ${z.wersja}` : ""}</dd>
+            <dt className="text-pomocniczy">Kategoria</dt><dd>{etykietaKategorii(z.kategoria)}</dd>
+            <dt className="text-pomocniczy">Produkt / wersja</dt><dd>{z.produktSlug ? <Link className="link" href={`/produkty/${z.produktSlug}`}>{z.produktSlug}</Link> : "brak"}{z.wersja ? ` · ${etykietaWersji(z.wersja)}` : ""}</dd>
             <dt className="text-pomocniczy">Zapotrzebowanie</dt><dd>{wynik?.mocKw != null ? `${wynik.mocKw} kW` : "do weryfikacji"}</dd>
             <dt className="text-pomocniczy">Wycena</dt><dd>{kwota(wycena?.suma ?? null)}{wycena?.cennik ? ` (${wycena.cennik})` : ""}</dd>
           </dl>
@@ -105,6 +109,11 @@ export async function SzczegolyZapytaniaZBazy({ numer }: { numer: string }) {
           ))}
         </Tabela>
       </Sekcja>
+      {potwierdzenia.length > 0 && (
+        <Sekcja tytul="Potwierdzenia klienta" opis="Odpowiedzi klienta na pytania po oznaczeniu wyniku kontaktu przez firmę.">
+          <TabelaPotwierdzen teraz={teraz} zZapytaniem={false} lista={potwierdzenia.map((p) => ({ ...p, firma: p.wynikKontaktu.instalator.nazwa }))} />
+        </Sekcja>
+      )}
       <Sekcja tytul="Log dostarczenia">
         <Tabela naglowki={["Kanał", "Status", "Próby", "Czas", "Kiedy", "Odpowiedź"]}>
           {z.dostarczenia.map((d) => (

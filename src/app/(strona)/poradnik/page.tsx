@@ -8,6 +8,7 @@ import { aktualneTresci } from "@/lib/zgody/serwer";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/poradnik" },
   title: "Darmowy poradnik o Czystym Powietrzu",
   description: "Podaj adres e-mail, a wyślemy poradnik w PDF o programie Czyste Powietrze i wymianie źródła ciepła. Zapisy programu sprawdź w oficjalnych dokumentach.",
 };

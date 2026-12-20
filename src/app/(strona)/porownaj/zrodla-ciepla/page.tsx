@@ -14,6 +14,7 @@ import { WykresKosztu, type SeriaWykresu } from "@/components/porownaj/WykresKos
 import type { SP } from "@/components/porownaj/pomocnicze";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/porownaj/zrodla-ciepla" },
   title: "Porównanie źródeł ciepła dla Twojego domu",
   description: "Pompa ciepła, pellet, drewno czy gaz? Orientacyjny koszt z montażem, koszt roczny i wykres kosztu łącznego w czasie. Założenia widoczne i do zmiany.",
 };

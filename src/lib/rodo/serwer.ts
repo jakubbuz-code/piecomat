@@ -1,4 +1,5 @@
 import "server-only";
+import { usunNagraniaUOperatora, usunNagraniaZapytania } from "@/lib/centralka/nagrania";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { normalizujTelefon } from "@/lib/leady/przyjmij";
@@ -109,7 +110,7 @@ export async function eksportDanych(fraza: string, kto: string) {
   };
 }
 
-async function anonimizujWTransakcji(tx: Prisma.TransactionClient, id: string, teraz: Date) {
+async function anonimizujWTransakcji(tx: Prisma.TransactionClient, id: string, teraz: Date, nagrania: string[] = []) {
   const z = await tx.zapytanie.findUnique({ where: { id } });
   if (!z || z.zanonimizowano) return false;
   const p = polaPoAnonimizacji(z.zrodlo, teraz);
@@ -122,6 +123,10 @@ async function anonimizujWTransakcji(tx: Prisma.TransactionClient, id: string, t
   await tx.wiadomoscEmail.deleteMany({ where: { zapytanieId: id } });
   // Centralka: numer pośredniczący zwalniany (rekordy połączeń nie zawierają danych osobowych klienta).
   await tx.numerPosredniczacy.updateMany({ where: { zapytanieId: id, zwolniono: null }, data: { zwolniono: teraz } });
+  // Połączenia pomostowe: nagrania rozmów (głos klienta) usuwane – odnośniki teraz, pliki u operatora po transakcji.
+  // Opis „kontaktu straconego” może zawierać dane klienta; token pytania „Czy instalator był?” unieważniony.
+  nagrania.push(...(await usunNagraniaZapytania(tx, id, teraz)));
+  await tx.wynikKontaktu.updateMany({ where: { zapytanieId: id }, data: { opis: null, ankietaSkrot: null } });
   // Faza D: komentarze i odpowiedzi w opiniach (ocena zostaje jako statystyka), wnioski finansowe, numer seryjny,
   // notatki serwisowe i uwagi wniosku. Przypomnienia wyłączone na stałe. Pliki wniosku usuwa usunPlikiZapytania.
   await tx.opinia.updateMany({ where: { zapytanieId: id }, data: { komentarz: null, odpowiedz: null } });
@@ -144,11 +149,13 @@ export async function anonimizujOsobe(fraza: string, kto: string, podstawa: stri
   const teraz = new Date();
   let ile = 0;
   for (const z of lista) {
+    const nagrania: string[] = [];
     await db().$transaction(async (tx) => {
-      if (await anonimizujWTransakcji(tx, z.id, teraz)) ile++;
+      if (await anonimizujWTransakcji(tx, z.id, teraz, nagrania)) ile++;
       await tx.logAudytu.create({ data: { akcja: "rodo.anonimizacja.zadanie", obiekt: "Zapytanie", obiektId: z.id, zmiany: { kto, podstawa, numer: z.numer } } });
     });
     await usunPlikiZapytania(z.id, teraz); // pliki na dysku – poza transakcją bazy; nieusunięte dokończy retencja
+    await usunNagraniaUOperatora(nagrania);
   }
   const go = gdzieOfertyOsoby(fraza);
   if (go) await anonimizujOferty(go, teraz);
@@ -211,7 +218,9 @@ export async function wykonajRetencje(teraz = new Date(), limit = 500) {
   if (gZap) {
     const stare = await db().zapytanie.findMany({ where: { utworzono: { lt: gZap }, zanonimizowano: null }, select: { id: true }, take: limit });
     for (const z of stare) {
-      await db().$transaction(async (tx) => { if (await anonimizujWTransakcji(tx, z.id, teraz)) wynik.zanonimizowane++; });
+      const nagrania: string[] = [];
+      await db().$transaction(async (tx) => { if (await anonimizujWTransakcji(tx, z.id, teraz, nagrania)) wynik.zanonimizowane++; });
+      await usunNagraniaUOperatora(nagrania);
       dodajPliki(await usunPlikiZapytania(z.id, teraz));
     }
     // Zgłoszenia ofert dodatkowych – ten sam okres co zapytania.

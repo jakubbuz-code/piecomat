@@ -15,6 +15,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:produkcja": "tsx prisma/seed-produkcja.ts",
     "db:seed:oferty-demo": "tsx scripts/oferty-demo.ts",
+    "db:seed:polaczenia-demo": "tsx scripts/polaczenia-demo.ts",
     "konto:utworz": "tsx scripts/utworz-konto.ts",
     "e2e": "node scripts/e2e.mjs"
   },

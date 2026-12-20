@@ -4,13 +4,13 @@ import { KomunikatDemo, Sekcja } from "@/components/panel/nadzor/Wspolne";
 import { FormularzAkcji } from "@/components/panel/portfel/FormularzAkcji";
 import { Demo, Odznaka } from "@/components/ui/Odznaka";
 import { bazaDostepna, db } from "@/lib/db";
-import { dataGodzina } from "@/lib/format";
 import { wymagajRoli } from "@/lib/sesja";
 import { wczytajCentralke } from "@/lib/centralka/baza";
 import { operatorVoip } from "@/lib/centralka/operator";
 import { statystykiPolaczen, type StatystykaPolaczen } from "@/lib/centralka/statystyki";
-import { czasRozmowy, ETYKIETY_POLACZENIA } from "@/lib/centralka/zdarzenia";
+import { czasRozmowy } from "@/lib/centralka/zdarzenia";
 import { nowySekretWebhooka, zapiszCentralke } from "./akcje";
+import { SekcjePomostowe } from "@/components/panel/nadzor/Pomostowe";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,7 @@ async function dane() {
 
 export default async function CentralkaNadzor() {
   await wymagajRoli("nadzor", "admin");
-  const naglowek = <TytulPanelu tytul="Centralka Piecomatu" opis="Kontakt instalatora z klientem przez numer centralki (15j): połączenia z panelu, numery pośredniczące, zapis połączeń przy zapytaniu." />;
+  const naglowek = <TytulPanelu tytul="Centralka Piecomatu" opis="Kontakt instalatora z klientem przez numer Piecomatu (15j, połączenia pomostowe): połączenia z panelu, nagrania, wynik kontaktu, kolejka konsultanta i wskaźniki wiarygodności firm." />;
   if (!bazaDostepna()) return <>{naglowek}<KomunikatDemo>Centralka wymaga bazy danych.</KomunikatDemo></>;
   const [u, polaczenia, zapytania, firmy, wpis] = await dane();
   const nazwa = new Map(firmy.map((f) => [f.id, f.nazwa]));
@@ -69,21 +69,7 @@ export default async function CentralkaNadzor() {
         </>)}
       </Sekcja>
 
-      <Sekcja tytul="Ostatnie połączenia">
-        <Tabela naglowki={["Kiedy", "Zapytanie", "Firma", "Kto", "Status", "Czas"]}>
-          {polaczenia.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-pomocniczy">Brak połączeń.</td></tr>}
-          {polaczenia.slice(0, 50).map((p) => (
-            <tr key={p.id}>
-              <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(p.rozpoczeto)}</td>
-              <td className="px-4 py-3"><Link className="link" href={`/panel/zapytania/${p.zapytanie.numer}`}>{p.zapytanie.numer}</Link></td>
-              <td className="px-4 py-3">{nazwa.get(p.instalatorId)}</td>
-              <td className="px-4 py-3">{p.kto}{p.kierunek === "przez_numer" ? " (numer pośredniczący)" : ""}</td>
-              <td className="px-4 py-3"><Odznaka rodzaj={p.odebrane ? "ok" : "neutralna"}>{ETYKIETY_POLACZENIA[p.status]}</Odznaka> {p.nagrywane && "· nagrywane "}{p.demo && <Demo />}</td>
-              <td className="px-4 py-3">{p.odebrane ? czasRozmowy(p.czasSekund) : "—"}</td>
-            </tr>
-          ))}
-        </Tabela>
-      </Sekcja>
+      <SekcjePomostowe />
     </>
   );
 }

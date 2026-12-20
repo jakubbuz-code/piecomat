@@ -34,7 +34,7 @@ export default async function PortfelFirmy({ params }: { params: Promise<{ insta
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="karta p-5"><p className="text-sm text-pomocniczy">Saldo</p><p className={`text-2xl font-bold ${s < 0n ? "text-red-700" : ""}`}>{zlote(s)}</p>
           {niskieSaldo(u, s) && <Odznaka rodzaj="weryfikacja">niskie saldo</Odznaka>}</div>
-        <div className="karta p-5"><p className="text-sm text-pomocniczy">Cena zapytania dla firmy</p><p className="text-2xl font-bold">{u.wlaczony ? zlote(cenaZapytania(u, i.cenaZapytaniaGrosze)) : "wyłączone"}</p></div>
+        <div className="karta p-5"><p className="text-sm text-pomocniczy">Cena za umówione spotkanie dla firmy</p><p className="text-2xl font-bold">{u.wlaczony ? zlote(cenaZapytania(u, i.cenaZapytaniaGrosze)) : "wyłączone"}</p></div>
         <div className="karta p-5"><p className="text-sm text-pomocniczy">Liczba operacji</p><p className="text-2xl font-bold">{wpisy.length}</p></div>
       </div>
 
@@ -47,9 +47,9 @@ export default async function PortfelFirmy({ params }: { params: Promise<{ insta
         </FormularzAkcji>
       </Sekcja>
 
-      <Sekcja tytul="Cena zapytania dla tej firmy" opis="Nadpisuje cenę ogólną. Puste pole = cena ogólna z ustawień.">
+      <Sekcja tytul="Cena za umówione spotkanie dla tej firmy" opis="Nadpisuje cenę ogólną. Puste pole = cena ogólna z ustawień.">
         <FormularzAkcji akcja={cenaFirmy.bind(null, i.id)} przycisk="Zapisz cenę firmy" className="karta flex flex-wrap items-end gap-3 p-5">
-          <div><label className="etykieta" htmlFor="cenaFirmy">Cena (zł)</label><input id="cenaFirmy" name="cena" inputMode="decimal" className="pole" defaultValue={doPola(i.cenaZapytaniaGrosze)} placeholder="cena ogólna" /></div>
+          <div><label className="etykieta" htmlFor="cenaFirmy">Cena za umówione spotkanie (zł)</label><input id="cenaFirmy" name="cena" inputMode="decimal" className="pole" defaultValue={doPola(i.cenaZapytaniaGrosze)} placeholder="cena ogólna" /></div>
         </FormularzAkcji>
       </Sekcja>
 

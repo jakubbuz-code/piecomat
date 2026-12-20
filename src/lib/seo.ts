@@ -58,14 +58,45 @@ export function breadcrumbJsonLd(elementy: ElementOkruszka[]) {
   };
 }
 
-/** Poradnik: tytuł, opis i wydawca. Bez daty publikacji i autora, których brak w danych. */
-export function artykulJsonLd(p: { tytul: string; opis: string; sciezka: string }) {
+/** Strona redakcji – autor treści (poradniki, metodologia doboru i porównań). */
+export const sciezkaRedakcji = "/redakcja";
+
+/** Autor poradników: zespół redakcyjny opisany na /redakcja (bez nazwisk, których nie mamy). */
+export function autorRedakcjaJsonLd() {
+  return {
+    "@type": "Organization",
+    name: `Redakcja ${marka.nazwa}`,
+    url: `${adresSerwisu}${sciezkaRedakcji}`,
+  };
+}
+
+/** Serwis jako całość. Bez SearchAction – serwis nie ma wyszukiwarki pełnotekstowej pod jednym adresem. */
+export function serwisJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: marka.nazwa,
+    url: adresSerwisu,
+    inLanguage: "pl-PL",
+    publisher: { "@type": "Organization", name: marka.nazwa, url: adresSerwisu },
+  };
+}
+
+/**
+ * Poradnik: tytuł, opis, autor (Redakcja → /redakcja), wydawca i data aktualizacji (gdy w formacie RRRR-MM-DD).
+ * Bez daty publikacji, której brak w danych.
+ */
+export function artykulJsonLd(p: { tytul: string; opis: string; sciezka: string; aktualizacja?: string }) {
+  const data = p.aktualizacja && /^\d{4}-\d{2}-\d{2}$/.test(p.aktualizacja) ? p.aktualizacja : undefined;
   return {
     "@context": "https://schema.org",
     "@type": "Article",
     headline: p.tytul,
     description: p.opis,
+    inLanguage: "pl-PL",
     mainEntityOfPage: `${adresSerwisu}${p.sciezka}`,
+    author: autorRedakcjaJsonLd(),
     publisher: organizacjaJsonLd(),
+    ...(data ? { dateModified: data } : {}),
   };
 }

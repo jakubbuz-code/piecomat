@@ -22,7 +22,7 @@ import { SORTOWANIA, dostepneFiltry, filtruj, slugiZParametru, sortowanieZParame
 export async function generateMetadata({ params }: { params: Promise<{ kategoria: string }> }): Promise<Metadata> {
   const { kategoria } = await params;
   const k = (await pobierzKatalog()).kategoria(kategoria);
-  return k ? { title: `Porównywarka: ${k.nazwa}`, description: `Porównaj ${k.nazwa.toLowerCase()}: moc, efektywność, hałas, ceny w sklepach i koszt z montażem. Kolejność bez wpływu reklam i prowizji.` } : { title: "Nie znaleziono kategorii" };
+  return k ? { title: `Porównywarka: ${k.nazwa}`, description: `Porównaj ${k.nazwa.toLowerCase()}: moc, efektywność, hałas, ceny w sklepach i koszt z montażem. Kolejność bez wpływu reklam i prowizji.`, alternates: { canonical: `/porownaj/${k.slug}` } } : { title: "Nie znaleziono kategorii" };
 }
 
 export default async function Porownywarka_({ params, searchParams }: { params: Promise<{ kategoria: string }>; searchParams: Promise<SP> }) {

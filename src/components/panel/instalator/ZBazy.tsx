@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { etykietaKategorii, etykietaPaliwa, etykietaOcieplenia, etykietaOgrzewania, etykietaRokuBudowy, etykietaTerminu, etykietaWersji } from "@/lib/etykiety";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { TytulPanelu, Tabela } from "@/components/panel/Powloka";
@@ -14,6 +15,11 @@ import type { StatusZapytania } from "@/generated/prisma/enums";
 import { ETYKIETY_KONFIGURACJI, ETYKIETY_STATUSU, POWODY_NIEPOPRAWNEGO, STATUSY_PRACY, mozeOplacic, mozeZglosic, widocznyKontakt } from "@/lib/zapytania/przejscia";
 import { ETYKIETY_STATUSU_PLIKU, mozeWyswietlic, plikiKlientaWidoczne } from "@/lib/pliki/dostep";
 import { KontaktCentralka } from "./Centralka";
+import { KartaPomostowa } from "./KartaPomostowa";
+import { wczytajPomostowe } from "@/lib/centralka/baza";
+import { wskaznikiZBazy } from "@/lib/centralka/pomostoweBaza";
+import { KafelkiWskaznikow } from "@/components/panel/WskaznikiWiarygodnosci";
+import { bezPrzyjecia as trybBezPrzyjecia } from "@/lib/centralka/pomostowe";
 import { ETYKIETY_ZAMOWIENIA_KLIENTA, type WpisHistorii } from "@/lib/sprzedaz/reguly";
 import { schematPozycjiBom } from "@/lib/hurtownie/zamowienia";
 import { ObslugaPoPrzyjeciu } from "./ObslugaPoPrzyjeciu";
@@ -36,17 +42,31 @@ const mocTekst = (z: { mocKw: number | null; wynikDoboru: unknown }) => {
 };
 const sumaWyceny = (w: unknown) => kwota((w as WycenaLeada | null)?.sumaBrutto ?? null);
 
+/** Granica okresu wskaźników (poza renderem – Date.now). */
+const dniTemu = (dni: number) => new Date(Date.now() - dni * 86_400_000);
+
 const czytelnie = (v: unknown) => (v == null || v === "" ? "brak danych" : v === "nie_wiem" ? "nie wiem" : String(v).replaceAll("_", " "));
 
 /** Zapytania firmy zapisane w bazie (prawdziwe zgłoszenia z formularza). */
 export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
   // Własne zapytania oraz te, które u tej firmy wygasły (instalator widzi, że wygasło; klient nie widzi przekazania).
   const lista = await db().zapytanie.findMany({
-    where: { OR: [{ instalatorId }, { przydzialy: { some: { instalatorId, wynik: "WYGASLY" } } }] },
+    where: { OR: [{ instalatorId }, { przydzialy: { some: { instalatorId, wynik: { in: ["WYGASLY", "STRACONY"] } } } }] },
     orderBy: { utworzono: "desc" }, take: 50, include: { zgloszenie: true },
   });
+  const pom = await wczytajPomostowe(db());
+  const [wsk, firma] = pom.wlaczony
+    ? await Promise.all([wskaznikiZBazy(dniTemu(90), instalatorId), db().instalator.findUnique({ where: { id: instalatorId }, select: { zablokowanoPrzydzialy: true, powodBlokady: true } })])
+    : [[], null];
   return (
     <section className="mb-8">
+      {firma?.zablokowanoPrzydzialy && <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800"><strong>Nowe przydziały zapytań są wstrzymane</strong> od {dataGodzina(firma.zablokowanoPrzydzialy)}{firma.powodBlokady ? ` (${firma.powodBlokady})` : ""}. Skontaktuj się z Piecomatem.</p>}
+      {pom.wlaczony && (
+        <div className="mb-6">
+          <h2 className="mb-2 text-lg">Twoje wskaźniki (90 dni)</h2>
+          <KafelkiWskaznikow w={wsk[0]} />
+        </div>
+      )}
       <h2 className="mb-3 text-lg">Zapytania z formularza ({lista.length})</h2>
       <Tabela naglowki={["Numer", "Data", "Rodzaj", "Kategoria", "Moc", "Wycena", "Lokalizacja", "Termin", "Status"]}>
         {lista.length === 0 && <tr><td colSpan={9} className="px-4 py-6 text-pomocniczy">Brak zapytań przydzielonych do Twojej firmy.</td></tr>}
@@ -55,14 +75,14 @@ export async function ListaZBazy({ instalatorId }: { instalatorId: string }) {
             <td className="px-4 py-3 font-semibold"><Link className="link" href={`/instalator/zapytania/${z.numer}`}>{z.numer}</Link></td>
             <td className="px-4 py-3 whitespace-nowrap">{dataGodzina(z.utworzono)}</td>
             <td className="px-4 py-3">{ETYKIETY_TYPU[z.typZapytania]}</td>
-            <td className="px-4 py-3">{czytelnie(z.kategoria)}</td>
+            <td className="px-4 py-3">{etykietaKategorii(z.kategoria)}</td>
             <td className="px-4 py-3 whitespace-nowrap">{mocTekst(z)}</td>
             <td className="px-4 py-3 whitespace-nowrap">{sumaWyceny(z.wycena)}</td>
             <td className="px-4 py-3">{widocznyKontakt(z.status) && z.instalatorId === instalatorId ? `${z.kodPocztowy}, ` : ""}{z.gminaId ? `${z.gminaId}, ` : ""}{z.powiat ? `pow. ${z.powiat}` : "—"}</td>
-            <td className="px-4 py-3">{czytelnie(z.termin)}</td>
+            <td className="px-4 py-3">{etykietaTerminu(z.termin)}</td>
             <td className="px-4 py-3"><div className="flex flex-wrap gap-1">
-              {z.instalatorId !== instalatorId ? <Odznaka rodzaj="blad">Wygasło</Odznaka> : <Odznaka rodzaj={odznaka(z.status)}>{ETYKIETY_STATUSU[z.status]}</Odznaka>}
-              {z.instalatorId === instalatorId && z.status === "PRZYDZIELONE" && z.terminPrzyjecia && <Odznaka rodzaj="weryfikacja">przyjmij do {dataGodzina(z.terminPrzyjecia)}</Odznaka>}
+              {z.instalatorId !== instalatorId ? <Odznaka rodzaj="blad">Przekazane dalej</Odznaka> : <Odznaka rodzaj={odznaka(z.status)}>{z.status === "PRZYDZIELONE" && trybBezPrzyjecia(pom) ? "Do kontaktu" : ETYKIETY_STATUSU[z.status]}</Odznaka>}
+              {z.instalatorId === instalatorId && z.status === "PRZYDZIELONE" && z.terminPrzyjecia && <Odznaka rodzaj="weryfikacja">{pom.wlaczony ? "umów spotkanie do" : "przyjmij do"} {dataGodzina(z.terminPrzyjecia)}</Odznaka>}
               {z.zgloszenie && <Odznaka rodzaj="weryfikacja">zgłoszone</Odznaka>}
             </div></td>
           </tr>
@@ -78,17 +98,22 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
   const z = await db().zapytanie.findUnique({ where: { numer }, include: { zgloszenie: true, zamowienieKlienta: { select: { numer: true, status: true, historia: true } }, przydzialy: { where: { instalatorId } }, pliki: { where: { usunieto: null, status: { not: "CZERWONY" } }, orderBy: { utworzono: "asc" } } } });
   if (!z) notFound();
   if (z.instalatorId !== instalatorId) {
-    const wygasl = z.przydzialy.find((p) => p.wynik === "WYGASLY");
+    const wygasl = z.przydzialy.find((p) => p.wynik === "WYGASLY" || p.wynik === "STRACONY");
     if (!wygasl) notFound();
     return (
       <>
         <Link href="/instalator" className="link mb-3 inline-flex items-center gap-1 text-sm"><Ikona nazwa="wstecz" className="h-4 w-4" /> Skrzynka zapytań</Link>
         <TytulPanelu tytul={`Zapytanie ${z.numer}`} opis={dataGodzina(z.utworzono)} akcje={<Odznaka rodzaj="blad">Wygasło</Odznaka>} />
-        <p className="karta p-5 text-sm">Czas na przyjęcie minął {wygasl.termin ? dataGodzina(wygasl.termin) : ""}. Zapytanie przekazano dalej, dane klienta nie są już dostępne.</p>
+        <p className="karta p-5 text-sm">{wygasl.wynik === "STRACONY" ? "Oznaczono „kontakt stracony”." : `Czas minął ${wygasl.termin ? dataGodzina(wygasl.termin) : ""}.`} Zapytanie przekazano dalej, dane klienta nie są już dostępne.</p>
       </>
     );
   }
   const kontakt = widocznyKontakt(z.status);
+  const pom = await wczytajPomostowe(db());
+  const bezPrzyj = trybBezPrzyjecia(pom);
+  // Połączenia pomostowe: dane klienta po „spotkanie umówione” (tryb za_spotkanie / za_rozmowe) albo po przyjęciu.
+  const poCzym = bezPrzyj ? "po umówieniu spotkania" : "po przyjęciu";
+  const przedSpotkaniem = (["PRZYDZIELONE", "PRZYJETE", "KONTAKT"] as StatusZapytania[]).includes(z.status) && (bezPrzyj || z.status !== "PRZYDZIELONE");
   const warunki = z.status === "PRZYDZIELONE" ? await warunkiPrzyjecia(instalatorId) : null;
   const oplata = warunki?.cenaGrosze != null ? `${zlote(warunki.cenaGrosze)} zł` : null;
   // Pliki klienta (nawet nazwy i liczba) dopiero po przyjęciu – ta sama reguła co dane kontaktowe.
@@ -106,15 +131,16 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px] [&>*]:min-w-0">
         <div className="space-y-6">
+          {pom.wlaczony && !z.zanonimizowano && (przedSpotkaniem || kontakt) && <KartaPomostowa zapytanieId={z.id} instalatorId={instalatorId} numer={z.numer} przedSpotkaniem={przedSpotkaniem} />}
           <section className="karta p-5">
             <h2 className="mb-3 text-lg">Dane klienta</h2>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div><dt className="text-pomocniczy">Imię</dt><dd className="font-semibold">{kontakt ? z.imie : "widoczne po przyjęciu"}</dd></div>
-              <div><dt className="text-pomocniczy">Telefon</dt><dd className="font-semibold">{kontakt ? z.telefon.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3") : <>••• ••• ••• <span className="font-normal text-pomocniczy">(widoczny po przyjęciu)</span></>}</dd></div>
-              <div><dt className="text-pomocniczy">E-mail</dt><dd className="font-semibold">{kontakt ? (z.email ?? "nie podano") : "widoczny po przyjęciu"}</dd></div>
-              <div><dt className="text-pomocniczy">Lokalizacja</dt><dd className="font-semibold">{kontakt ? `${z.kodPocztowy}, ` : ""}{z.gminaId ? `gm. ${z.gminaId}, ` : ""}{z.powiat ? `pow. ${z.powiat}` : ""}{z.wojewodztwo ? `, woj. ${z.wojewodztwo}` : ""}{!kontakt && <span className="block font-normal text-pomocniczy">kod pocztowy po przyjęciu</span>}</dd></div>
-              <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{czytelnie(z.termin)}</dd></div>
-              <div><dt className="text-pomocniczy">Urządzenie</dt><dd className="font-semibold">{czytelnie(z.produktSlug ?? z.kategoria)}{z.wersja ? ` (wersja: ${z.wersja})` : ""}</dd></div>
+              <div><dt className="text-pomocniczy">Imię</dt><dd className="font-semibold">{kontakt ? z.imie : `widoczne ${poCzym}`}</dd></div>
+              <div><dt className="text-pomocniczy">Telefon</dt><dd className="font-semibold">{kontakt ? z.telefon.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3") : <>••• ••• ••• <span className="font-normal text-pomocniczy">(widoczny {poCzym})</span></>}</dd></div>
+              <div><dt className="text-pomocniczy">E-mail</dt><dd className="font-semibold">{kontakt ? (z.email ?? "nie podano") : `widoczny ${poCzym}`}</dd></div>
+              <div><dt className="text-pomocniczy">Lokalizacja</dt><dd className="font-semibold">{kontakt ? `${z.kodPocztowy}, ` : ""}{z.gminaId ? `gm. ${z.gminaId}, ` : ""}{z.powiat ? `pow. ${z.powiat}` : ""}{z.wojewodztwo ? `, woj. ${z.wojewodztwo}` : ""}{!kontakt && <span className="block font-normal text-pomocniczy">kod pocztowy {poCzym}</span>}</dd></div>
+              <div><dt className="text-pomocniczy">Termin inwestycji</dt><dd className="font-semibold">{etykietaTerminu(z.termin)}</dd></div>
+              <div><dt className="text-pomocniczy">Urządzenie</dt><dd className="font-semibold">{z.produktSlug ? czytelnie(z.produktSlug) : etykietaKategorii(z.kategoria)}{z.wersja ? ` (wersja: ${etykietaWersji(z.wersja)})` : ""}</dd></div>
             </dl>
           </section>
           <WartoscZapytania z={z} kontakt={kontakt} />
@@ -122,10 +148,10 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
             <h2 className="mb-3 text-lg">Dane domu</h2>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div><dt className="text-pomocniczy">Metraż</dt><dd className="font-semibold">{dom.metraz != null ? `${dom.metraz} m²` : "brak danych"}</dd></div>
-              <div><dt className="text-pomocniczy">Rok budowy</dt><dd className="font-semibold">{czytelnie(dom.rokBudowy)}</dd></div>
-              <div><dt className="text-pomocniczy">Ocieplenie</dt><dd className="font-semibold">{czytelnie(dom.ocieplenie)}</dd></div>
-              <div><dt className="text-pomocniczy">Obecne ogrzewanie</dt><dd className="font-semibold">{czytelnie(dom.ogrzewanie)}</dd></div>
-              <div><dt className="text-pomocniczy">Paliwo</dt><dd className="font-semibold">{czytelnie(dom.paliwo)}</dd></div>
+              <div><dt className="text-pomocniczy">Rok budowy</dt><dd className="font-semibold">{etykietaRokuBudowy(dom.rokBudowy as string | null)}</dd></div>
+              <div><dt className="text-pomocniczy">Ocieplenie</dt><dd className="font-semibold">{etykietaOcieplenia(dom.ocieplenie as string | null)}</dd></div>
+              <div><dt className="text-pomocniczy">Obecne ogrzewanie</dt><dd className="font-semibold">{etykietaOgrzewania(dom.ogrzewanie as string | null)}</dd></div>
+              <div><dt className="text-pomocniczy">Paliwo</dt><dd className="font-semibold">{etykietaPaliwa(dom.paliwo as string | null)}</dd></div>
               <div><dt className="text-pomocniczy">Osoby</dt><dd className="font-semibold">{czytelnie(dom.osoby)}</dd></div>
             </dl>
           </section>
@@ -158,6 +184,8 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
               <li><span className="text-pomocniczy">{dataGodzina(z.utworzono)}</span> · utworzono zapytanie</li>
               {historia.map((h) => {
                 const m = (h.zmiany ?? {}) as Record<string, string | null>;
+                // Połączenia pomostowe: wpisy innych firm (wcześniejsze przydziały) i odsłuchy nadzoru nie są pokazywane.
+                if ((h.akcja.startsWith("pomostowe.") || h.akcja === "portfel.oplata") && ((m.instalatorId && m.instalatorId !== instalatorId) || h.akcja === "pomostowe.odsluch")) return null;
                 const opis = h.akcja === "zapytanie.status" ? `status: ${ETYKIETY_STATUSU[m.po as StatusZapytania] ?? m.po}`
                   : h.akcja === "zapytanie.status.api" ? `status przez API: ${m.po}`
                   : h.akcja === "zapytanie.zgloszenie" ? `zgłoszono jako niepoprawne (${m.powod})`
@@ -166,6 +194,14 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                   : h.akcja === "centralka.polaczenie" ? "połączenie przez centralkę"
                   : h.akcja === "centralka.status" ? `centralka: ${m.po === "ZAKONCZONE" ? "rozmowa zakończona" : String(m.po).toLowerCase()}`
                   : h.akcja === "centralka.numer" ? "przypisano numer pośredniczący"
+                  : h.akcja === "pomostowe.spotkanie" ? `spotkanie umówione na ${m.termin ? dataGodzina(m.termin) : "—"} (${m.kto})`
+                  : h.akcja === "pomostowe.stracony" ? `kontakt stracony: ${m.powod} (${m.kto})`
+                  : h.akcja === "pomostowe.sms" ? `SMS do klienta: zadzwoni firma ${m.firma}`
+                  : h.akcja === "pomostowe.przychodzace" ? "klient oddzwonił na numer Piecomatu"
+                  : h.akcja === "pomostowe.wizyta" ? `klient odpowiedział: wizyta ${String(m.wizytaPotwierdzona) === "true" ? "się odbyła" : "nie odbyła się"}`
+                  : h.akcja === "pomostowe.odsluch" ? `odsłuch nagrania (${m.kto})`
+                  : h.akcja === "pomostowe.sprzecznosc" ? "nadzór stwierdził sprzeczność (nagranie a oznaczenie kontaktu)"
+                  : h.akcja === "portfel.oplata" ? "pobrano opłatę za lead"
                   : h.akcja === "zapytanie.plik" ? "klient przesłał plik"
                   : h.akcja === "instalacja.zapis" ? `zapisano montaż: ${m.urzadzenie} (${m.kto})`
                   : h.akcja.startsWith("wniosek.") ? `wniosek o dotację: ${({ "wniosek.utworzenie": "utworzono", "wniosek.zmiana": "zmiana", "wniosek.dokument": "dodano dokument", "wniosek.odhaczenie": "lista dokumentów" } as Record<string, string>)[h.akcja] ?? h.akcja} (${m.kto})`
@@ -184,17 +220,24 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
         </div>
 
         <aside className="space-y-6">
-          {z.status === "PRZYDZIELONE" && (
+          {z.status === "PRZYDZIELONE" && bezPrzyj && (
+            <section className="karta p-5">
+              <h2 className="mb-3 text-lg">Nie możesz obsłużyć?</h2>
+              <p className="mb-3 text-sm text-pomocniczy">Odrzucenie przekazuje zapytanie kolejnej firmie. {oplata ? <>Opłata za lead ({oplata}) – {pom.trybRozliczeniaLeada === "za_rozmowe" ? "po pierwszej rozmowie z klientem" : "przy „Spotkanie umówione”"}.</> : "Rozliczenia wyłączone – bez opłaty."}</p>
+              <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} bezPrzyjecia />
+            </section>
+          )}
+          {z.status === "PRZYDZIELONE" && !bezPrzyj && (
             <section className="karta p-5">
               <h2 className="mb-3 text-lg">Przyjęcie</h2>
               {z.terminPrzyjecia && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">Przyjmij do {dataGodzina(z.terminPrzyjecia)}. Potem zapytanie przejdzie do kolejnej firmy.</p>}
               <p className="mb-2 text-sm text-pomocniczy">Po przyjęciu zobaczysz imię, numer telefonu, e-mail i kod pocztowy klienta.</p>
-              <p className="mb-4 text-sm">{oplata ? <>Opłata za zapytanie: <strong>{oplata}</strong> · saldo portfela: <strong>{zlote(warunki!.saldoGrosze)} zł</strong></> : "Rozliczenia wyłączone – przyjęcie bez opłaty."}</p>
+              <p className="mb-4 text-sm">{oplata ? <>Przyjęcie bezpłatne. Opłata za umówione spotkanie: <strong>{oplata}</strong> · saldo portfela: <strong>{zlote(warunki!.saldoGrosze)} zł</strong></> : "Rozliczenia wyłączone – bez opłaty."}</p>
               {oplata && !warunki!.umowaZaakceptowana && <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">Zaakceptuj aktualną <Link className="link" href="/instalator/umowa">umowę z Piecomatem</Link>, aby przyjmować płatne zapytania.</p>}
               <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} oplata={oplata} />
             </section>
           )}
-          {kontakt && !z.zanonimizowano && <KontaktCentralka zapytanieId={z.id} instalatorId={instalatorId} numer={z.numer} zamkniete={z.status === "WYGRANA" || z.status === "PRZEGRANA"} />}
+          {kontakt && !z.zanonimizowano && !pom.wlaczony && <KontaktCentralka zapytanieId={z.id} instalatorId={instalatorId} numer={z.numer} zamkniete={z.status === "WYGRANA" || z.status === "PRZEGRANA"} />}
           {kontakt && (
             <section className="karta p-5">
               <h2 className="mb-2 text-lg">Weryfikacja konfiguracji</h2>
@@ -231,7 +274,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                 </div>
               ) : (
                 <>
-                  <p className="mb-3 text-sm text-pomocniczy">Np. fałszywy numer. Nadzór rozpatrzy zgłoszenie; uznane zgłoszenie jest podstawą zwrotu opłaty za zapytanie.</p>
+                  <p className="mb-3 text-sm text-pomocniczy">Np. fałszywy numer. Nadzór rozpatrzy zgłoszenie; uznane zgłoszenie jest podstawą zwrotu opłaty za spotkanie.</p>
                   <ZglosNiepoprawne numer={z.numer} powody={POWODY_NIEPOPRAWNEGO} />
                 </>
               )}

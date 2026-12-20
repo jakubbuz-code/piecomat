@@ -18,6 +18,7 @@ describe.runIf(wlaczone)("sprzedaż zestawów – przepływ na bazie", async () 
   vi.stubEnv("DEMO_MODE", "");
   const { db } = await import("@/lib/db");
   const sprzedaz = await import("./serwer");
+  (await import("@/lib/centralka/baza")).ustawPomostoweTestowo({ ...(await import("@/lib/centralka/pomostowe")).domyslnePomostowe, wlaczony: false });
   const { zaksiegujZwrot, saldoZamowienia, BladSprzedazy } = await import("./ksiega");
   const { weryfikujKonfiguracje } = await import("@/lib/zapytania/obsluga");
   const { podpisanePowiadomienie } = await import("./operator");

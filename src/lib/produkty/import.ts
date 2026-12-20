@@ -368,3 +368,31 @@ export function szablonCsv(kat: KategoriaImportu | null, wiersze: string[][] = [
   const linie = [naglowkiSzablonu(kat), ...wiersze].map((w) => w.map(poleCsv).join(";"));
   return "\ufeff" + linie.join("\r\n") + "\r\n";
 }
+
+/** Produkt z bazy do eksportu w formacie importu (do poprawek w Excelu i ponownego importu). */
+export interface ProduktDoEksportu {
+  producent: string; model: string; kategoria: string; kodProducenta: string | null; ean: string | null;
+  mocNominalnaKw: number | null; mocMinKw: number | null; mocMaxKw: number | null; klasaEnergetyczna: string | null;
+  listaZum: TakNie; ekoprojekt: TakNie; wymaga3Faz: TakNie; gwarancjaLata: number | null; wymiary: string | null; wagaKg: number | null;
+  zasilanie: string | null; opis: string | null; sourceUrl: string | null; kartaUrl: string | null; dtrUrl: string | null;
+  atrybuty: Record<string, unknown> | null;
+}
+
+const liczbaPl = (n: number | null) => (n == null ? "" : String(n).replace(".", ","));
+const takNiePl = (v: TakNie) => (v === "TAK" ? "tak" : v === "NIE" ? "nie" : "");
+
+/** Wiersz CSV w kolejności naglowkiSzablonu(kat); brak danych = puste pole. */
+export function wierszEksportu(p: ProduktDoEksportu, kat: KategoriaImportu | null): string[] {
+  const podstawowe: Record<KolumnaPodstawowa, string> = {
+    producent: p.producent, model: p.model, kategoria: p.kategoria, kod_producenta: p.kodProducenta ?? "", ean: p.ean ?? "",
+    moc_nominalna_kw: liczbaPl(p.mocNominalnaKw), moc_min_kw: liczbaPl(p.mocMinKw), moc_max_kw: liczbaPl(p.mocMaxKw),
+    klasa_energetyczna: p.klasaEnergetyczna ?? "", lista_zum: takNiePl(p.listaZum), ekoprojekt: takNiePl(p.ekoprojekt), wymaga_3_faz: takNiePl(p.wymaga3Faz),
+    gwarancja_lata: p.gwarancjaLata == null ? "" : String(p.gwarancjaLata), wymiary: p.wymiary ?? "", waga_kg: liczbaPl(p.wagaKg), zasilanie: p.zasilanie ?? "",
+    opis: p.opis ?? "", zrodlo_url: p.sourceUrl ?? "", karta_techniczna_url: p.kartaUrl ?? "", dtr_url: p.dtrUrl ?? "",
+  };
+  const atr = (kat?.atrybuty ?? []).map((a) => {
+    const v = p.atrybuty?.[a.klucz];
+    return v == null ? "" : typeof v === "number" ? liczbaPl(v) : String(v);
+  });
+  return [...KOLUMNY_PODSTAWOWE.map((k) => podstawowe[k]), ...atr];
+}

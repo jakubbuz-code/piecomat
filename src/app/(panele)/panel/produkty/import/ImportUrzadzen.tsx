@@ -75,13 +75,14 @@ export function ImportUrzadzen({ kategorie, limitMb }: { kategorie: { slug: stri
     <div className="space-y-6">
       <div className="karta p-5">
         <h2 className="text-lg">1. Pobierz szablon</h2>
-        <p className="mt-1 text-sm text-pomocniczy">Plik CSV (średnik, UTF-8) otwiera się w Excelu z polskimi znakami. Kolumny „atr:…” to parametry wybranej kategorii (np. SCOP, głośność).</p>
+        <p className="mt-1 text-sm text-pomocniczy">Plik CSV (średnik, UTF-8) otwiera się w Excelu z polskimi znakami. Kolumny „atr:…” to parametry wybranej kategorii (np. SCOP, głośność). „Obecne urządzenia” to eksport z bazy w tym samym formacie (bez produktów demo) – popraw w Excelu i zaimportuj ponownie.</p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div><label className="etykieta" htmlFor="s-kat">Kategoria</label>
             <select id="s-kat" className="pole" value={kategoria} onChange={(e) => ustawKategorie(e.target.value)}>
               {kategorie.map((k) => <option key={k.slug} value={k.slug}>{k.nazwa} ({k.slug}{k.atrybuty ? `, ${k.atrybuty} atr.` : ""})</option>)}
             </select></div>
           <a className="przycisk-drugi" href={`/api/panel/produkty/szablon?kategoria=${encodeURIComponent(kategoria)}`}>Pobierz szablon CSV</a>
+          <a className="przycisk-drugi" href={`/api/panel/produkty/eksport?kategoria=${encodeURIComponent(kategoria)}`}>Pobierz obecne urządzenia kategorii</a>
           <a className="link text-sm" href="/api/panel/produkty/szablon">szablon bez atrybutów (różne kategorie)</a>
         </div>
       </div>

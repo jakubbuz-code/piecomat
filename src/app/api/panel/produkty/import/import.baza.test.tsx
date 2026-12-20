@@ -65,6 +65,12 @@ describe.runIf(wlaczone)("import urządzeń – baza", () => {
     expect(po.gwarancjaLata).toBe(5);
     expect(po.mocNominalnaKw?.toNumber()).toBe(7.5);
     expect(po.dokumenty).toHaveLength(1);
+    // eksport kategorii w formacie importu zawiera zaimportowany produkt (bez produktów demo)
+    const { GET } = await import("../eksport/route");
+    const eksport = await (await GET(new Request("http://localhost/api/panel/produkty/eksport?kategoria=pompa-ciepla-powietrze-woda"))).text();
+    expect(eksport).toContain(`${PRODUCENT};PC 8;pompa-ciepla-powietrze-woda;;;7,5;;;;tak;;;5;`);
+    const demo = await db().produkt.findFirst({ where: { demo: true, kategoria: { slug: "pompa-ciepla-powietrze-woda" } }, select: { model: true } });
+    if (demo) expect(eksport).not.toContain(`;${demo.model};`);
     expect(await db().producent.count({ where: { nazwa: { equals: PRODUCENT, mode: "insensitive" } } })).toBe(1);
   });
 

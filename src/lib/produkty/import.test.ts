@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { naglowkiSzablonu, normalizujNaglowek, parsujTakNie, polaProduktu, przygotujImport, przygotujImportZBajtow, szablonCsv, type KontekstImportu, type ProduktIstniejacy } from "./import";
+import { wierszEksportu, naglowkiSzablonu, normalizujNaglowek, parsujTakNie, polaProduktu, przygotujImport, przygotujImportZBajtow, szablonCsv, type KontekstImportu, type ProduktIstniejacy } from "./import";
 
 const ZRODLO = "https://producent.example/karta.pdf";
 
@@ -158,5 +158,21 @@ describe("import urządzeń – szablon i kodowanie", () => {
     const zBom = przygotujImportZBajtow(new TextEncoder().encode(szablonCsv(ctx().kategorie[1]) + `Kospel;Żółw;kociol-pellet${";".repeat(18)};`), ctx());
     expect(zBom.bledy).toEqual([]);
     expect(zBom.nowe[0].dane.model).toBe("Żółw");
+  });
+});
+
+describe("import urządzeń – eksport w formacie importu", () => {
+  it("eksport → ponowny import daje te same wartości (przecinek dziesiętny, tak/nie, puste = brak danych)", () => {
+    const k = ctx().kategorie[0];
+    const w = wierszEksportu({
+      producent: "Viessmann", model: "Vitocal; 10", kategoria: k.slug, kodProducenta: "Z1", ean: "5901234123457", mocNominalnaKw: 9.5, mocMinKw: null, mocMaxKw: 12,
+      klasaEnergetyczna: "A+++", listaZum: "TAK", ekoprojekt: "NIEZNANE", wymaga3Faz: "NIE", gwarancjaLata: 5, wymiary: null, wagaKg: 110.5, zasilanie: "230 V",
+      opis: "Opis \"z cudzysłowem\"", sourceUrl: ZRODLO, kartaUrl: ZRODLO, dtrUrl: null, atrybuty: { scop35: 4.8, glosnosc: 55, fgaz: "tak", stary: 1 },
+    }, k);
+    expect(w[naglowkiSzablonu(k).indexOf("moc_nominalna_kw")]).toBe("9,5");
+    const r = przygotujImport(szablonCsv(k, [w]).replace(/^\ufeff/, ""), ctx());
+    expect(r.bledy).toEqual([]);
+    expect(r.nowe[0].dane).toMatchObject({ model: "Vitocal; 10", mocNominalnaKw: 9.5, mocMinKw: null, mocMaxKw: 12, listaZum: "TAK", ekoprojekt: "NIEZNANE", wymaga3Faz: "NIE", gwarancjaLata: 5, wagaKg: 110.5, opis: 'Opis "z cudzysłowem"', atrybuty: { scop35: 4.8, glosnosc: 55, fgaz: "tak" } });
+    expect(r.nowe[0].dane.dokumenty).toEqual([{ rodzaj: "karta_techniczna", url: ZRODLO }]);
   });
 });

@@ -58,6 +58,7 @@ export default async function Produkty({ searchParams }: { searchParams: Promise
         <Link className="link" href="/panel/produkty">Wszystkie</Link>
         <Link className="link" href="/panel/produkty?f=weryfikacja">Do weryfikacji</Link>
         <Link className="link" href="/panel/produkty?f=osprzet">Osprzęt i materiały</Link>
+        <Link className="link font-semibold" href="/panel/produkty/import">Import urządzeń z pliku CSV (Excel)</Link>
       </p>
       <div className="mt-4">
         <Tabela naglowki={["Producent", "Model", "Kategoria", "Klasa", "Moc", "Ceny", "Dokumenty", "Lista ZUM", "Status", ""]}>

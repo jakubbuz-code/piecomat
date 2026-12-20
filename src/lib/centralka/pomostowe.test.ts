@@ -81,9 +81,10 @@ describe("sprzeczności", () => {
 });
 
 describe("tryb rozliczenia leada", () => {
-  it("moduł wyłączony = dotychczasowa opłata przy przyjęciu", () => {
-    expect(oplataPrzy(domyslnePomostowe, "przyjecie")).toBe(true);
-    expect(oplataPrzy(domyslnePomostowe, "spotkanie")).toBe(false);
+  it("moduł wyłączony = opłata za umówione spotkanie (decyzja 19.12), nie przy przyjęciu ani rozmowie", () => {
+    expect(oplataPrzy(domyslnePomostowe, "przyjecie")).toBe(false);
+    expect(oplataPrzy(domyslnePomostowe, "spotkanie")).toBe(true);
+    expect(oplataPrzy(domyslnePomostowe, "rozmowa", 9999)).toBe(false);
   });
   it("za_spotkanie: tylko przy spotkaniu; za_przyjecie: tylko przy przyjęciu", () => {
     expect([oplataPrzy(U, "przyjecie"), oplataPrzy(U, "spotkanie"), oplataPrzy(U, "rozmowa", 999)]).toEqual([false, true, false]);

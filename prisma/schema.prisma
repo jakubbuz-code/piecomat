@@ -648,7 +648,7 @@ model Instalator {
   zgloszenia          ZgloszenieNiepoprawne[]
   przydzialyZapytan   PrzydzialZapytania[]
   stawkiPrac          StawkaPrac[]
-  cenaZapytaniaGrosze Int? // cena zapytania dla tej firmy (nadpisuje cenę ogólną z Konfiguracja); null = cena ogólna
+  cenaZapytaniaGrosze Int? // cena za UMÓWIONE SPOTKANIE dla tej firmy (nazwa historyczna; nadpisuje cenę ogólną z Konfiguracja); null = cena ogólna
   wpisyPortfela       WpisPortfela[]
   platnosci           PlatnoscPortfela[]
   faktury             Faktura[]

@@ -148,7 +148,7 @@ export async function przyjmijZapytanie(dane: NoweZapytanie, zal: Zaleznosci, op
   const zapytanie = await zal.magazyn.utworzZapytanie({
     ...dane, telefon, numer, instalatorId, status: opcje.wstrzymajDoSms ? "OCZEKUJE_NA_SMS" : statusDocelowy,
   });
-  // Podwyższone ryzyko: zapisujemy, ale nie wysyłamy (instalator płaci za zapytanie) do czasu potwierdzenia kodem SMS.
+  // Podwyższone ryzyko: zapisujemy, ale nie wysyłamy (instalator płaci za umówione spotkanie) do czasu potwierdzenia kodem SMS.
   if (opcje.wstrzymajDoSms) return { rodzaj: "oczekuje_na_sms", zapytanie };
   return { rodzaj: "przyjete", zapytanie, dostarczenia: await dostarczZapytanie(zapytanie, zal) };
 }

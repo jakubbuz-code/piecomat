@@ -8,11 +8,11 @@ import { dostarczKontakt } from "@/lib/leady/przyjmij";
 import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import { BladPortfela, OPCJE_TX, pobierzOplate, zwrocOplate } from "@/lib/portfel/ksiega";
 import { wczytajPortfel } from "@/lib/portfel/serwer";
-import { cenaZapytania } from "@/lib/portfel/ustawienia";
+import { CENA_DO_USTALENIA, cenaDoUstalenia, cenaZapytania } from "@/lib/portfel/ustawienia";
 import { trybDemo } from "@/lib/portfel/tryb";
 import { operatorVoip } from "@/lib/centralka/operator";
 import { wczytajPomostowe } from "@/lib/centralka/baza";
-import { bezPrzyjecia } from "@/lib/centralka/pomostowe";
+import { bezPrzyjecia, oplataPrzy } from "@/lib/centralka/pomostowe";
 import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
 import { BladSprzedazy, zablokujZamowienie } from "@/lib/sprzedaz/ksiega";
 import { zmienStatusKlientaTx } from "@/lib/sprzedaz/zmiany";
@@ -36,7 +36,7 @@ async function mojeZapytanie(instalatorId: string, numer: string) {
   return z && z.instalatorId === instalatorId ? z : null;
 }
 
-/** Cena przyjęcia zapytania dla firmy [grosze] albo null (rozliczenia wyłączone – przyjęcie bezpłatne). */
+/** Cena za umówione spotkanie dla firmy [grosze] albo null (rozliczenia wyłączone albo cena do ustalenia w umowie). */
 export async function cenaPrzyjecia(instalatorId: string): Promise<number | null> {
   const [u, inst] = await Promise.all([wczytajPortfel(), db().instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } })]);
   return cenaZapytania(u, inst?.cenaZapytaniaGrosze);
@@ -48,7 +48,7 @@ export async function warunkiPrzyjecia(instalatorId: string): Promise<{ cenaGros
   return { cenaGrosze, saldoGrosze: Number(s), umowaZaakceptowana: umowa.zaakceptowana };
 }
 
-export const BRAK_UMOWY = "Aby przyjmować płatne zapytania, zaakceptuj aktualną umowę z Piecomatem (menu „Umowa z Piecomatem”).";
+export const BRAK_UMOWY = "Aby przyjmować zapytania i oznaczać płatne umówione spotkania, zaakceptuj aktualną umowę z Piecomatem (menu „Umowa z Piecomatem”).";
 
 export async function zmienStatus(instalatorId: string, numer: string, nowy: StatusZapytania, kto: string, powod?: string): Promise<Wynik & { poprzedni?: StatusZapytania }> {
   const z = await mojeZapytanie(instalatorId, numer);
@@ -63,14 +63,23 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
     await przekazDalej(z.id, "ODRZUCONY", zaleznosciProdukcyjne(), kto);
     return { ok: true, poprzedni: z.status };
   }
-  // Przyjęcie zapytania (wyjście ze statusu PRZYDZIELONE) pobiera opłatę z portfela (15i), gdy rozliczenia są włączone.
+  // Przyjęcie zapytania = wyjście ze statusu PRZYDZIELONE. Opłata (15i) – patrz platnyKrok niżej.
   const przyjecie = z.status === "PRZYDZIELONE";
   // Połączenia pomostowe (tryb za_spotkanie / za_rozmowe): zapytania się nie przyjmuje – instalator dzwoni przez centralkę
   // i oznacza „spotkanie umówione” (opłata i kontakt) albo „kontakt stracony”. Panel i API – ta sama reguła.
   const pom = await wczytajPomostowe(db());
   if (przyjecie && bezPrzyjecia(pom)) return { ok: false, blad: "W trybie połączeń pomostowych zadzwoń do klienta przez centralkę i oznacz „Spotkanie umówione” albo „Kontakt stracony”." };
-  // AUD-036: płatnego zapytania nie przyjmie firma bez zaakceptowanej, obowiązującej umowy (panel i API).
-  if (przyjecie && nowy === "PRZYJETE" && (await cenaPrzyjecia(instalatorId)) != null && !(await stanUmowy(instalatorId)).zaakceptowana) {
+  // Model rozliczeń (decyzja Kuby 19.12.2026): opłata za umówione spotkanie. Bez modułu pomostowego „spotkanie
+  // umówione” to pierwsze przejście w status „Oględziny”; przyjęcie zapytania jest bezpłatne.
+  const spotkanie = nowy === "OGLEDZINY" && !pom.wlaczony;
+  const platnyKrok = (przyjecie && oplataPrzy(pom, "przyjecie")) || (spotkanie && oplataPrzy(pom, "spotkanie"));
+  // Rozliczenia włączone, a cena za spotkanie nieznana → blokada z komunikatem (nie działamy za darmo ani na zgadywanej kwocie).
+  if (przyjecie || spotkanie) {
+    const [u, inst] = await Promise.all([wczytajPortfel(), db().instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } })]);
+    if (cenaDoUstalenia(u, inst?.cenaZapytaniaGrosze)) return { ok: false, blad: CENA_DO_USTALENIA };
+  }
+  // AUD-036: płatnego zapytania nie przyjmie ani płatnego spotkania nie oznaczy firma bez zaakceptowanej umowy (panel i API).
+  if ((przyjecie || platnyKrok) && (await cenaPrzyjecia(instalatorId)) != null && !(await stanUmowy(instalatorId)).zaakceptowana) {
     return { ok: false, blad: BRAK_UMOWY };
   }
   const zamkniecie = nowy === "WYGRANA" || nowy === "PRZEGRANA";
@@ -84,13 +93,16 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
         if (!n.count) throw new BladPortfela("KONFLIKT_KLUCZA", "Zapytanie zostało już przyjęte albo przekazane dalej.");
         // Połączenia pomostowe w trybie „za_przyjecie”: przydział trwa dalej – termin dotyczy umówienia spotkania.
         if (!pom.wlaczony) await zakonczPrzydzial(tx, z.id, "PRZYJETY");
+      } else {
+        await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
+      }
+      if (platnyKrok) {
         // Ustawienia i cena firmy czytane w tej samej transakcji co opłata (spójność ze zmianą ceny w trakcie).
+        // Opłata idempotentna (klucz: zapytanie + firma) – powrót do „Oględzin” nie pobiera drugi raz.
         const u = await wczytajPortfel(tx);
         const inst = await tx.instalator.findUnique({ where: { id: instalatorId }, select: { cenaZapytaniaGrosze: true } });
         const op = await pobierzOplate(tx, { zapytanieId: z.id, numer: z.numer, instalatorId, cenaGrosze: cenaZapytania(u, inst?.cenaZapytaniaGrosze), blokadaUjemnegoSalda: u.blokadaUjemnegoSalda, kto, demo: trybDemo() });
-        if (op?.nowy) await log(tx, "portfel.oplata", z.id, { kto, instalatorId, kwotaGrosze: op.wpis.kwotaGrosze, saldoPoGrosze: String(op.wpis.saldoPoGrosze) });
-      } else {
-        await tx.zapytanie.update({ where: { id: z.id }, data: { status: nowy, przyjeto } });
+        if (op?.nowy) await log(tx, "portfel.oplata", z.id, { kto, instalatorId, kwotaGrosze: op.wpis.kwotaGrosze, saldoPoGrosze: String(op.wpis.saldoPoGrosze), za: "umówione spotkanie" });
       }
       if (zamkniecie) {
         // Zamknięte zapytanie: numer pośredniczący centralki (15j) przestaje przekierowywać połączenia.
@@ -104,7 +116,7 @@ export async function zmienStatus(instalatorId: string, numer: string, nowy: Sta
     }, OPCJE_TX);
   } catch (e) {
     if (e instanceof BladPortfela) {
-      return { ok: false, blad: e.kod === "BRAK_SRODKOW" ? "Brak wystarczających środków w portfelu. Doładuj portfel, aby przyjąć zapytanie." : e.message };
+      return { ok: false, blad: e.kod === "BRAK_SRODKOW" ? "Brak wystarczających środków w portfelu. Doładuj portfel, aby oznaczyć umówione spotkanie." : e.message };
     }
     throw e;
   }

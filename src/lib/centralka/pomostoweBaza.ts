@@ -9,7 +9,7 @@ import { dostarczKontakt, normalizujTelefon, type Zaleznosci } from "@/lib/leady
 import { magazynPrisma } from "@/lib/leady/magazynPrisma";
 import { BladPortfela, OPCJE_TX, pobierzOplate } from "@/lib/portfel/ksiega";
 import { wczytajPortfel } from "@/lib/portfel/serwer";
-import { cenaZapytania } from "@/lib/portfel/ustawienia";
+import { CENA_DO_USTALENIA, cenaDoUstalenia, cenaZapytania } from "@/lib/portfel/ustawienia";
 import { trybDemo } from "@/lib/portfel/tryb";
 import { stanUmowy } from "@/lib/zgody/umowa";
 import { zapiszZdarzenie } from "@/lib/sciezka/serwer";
@@ -84,6 +84,7 @@ export async function oznaczSpotkanie(o: { instalatorId: string; numer: string; 
   const oplata = oplataPrzy(pom, "spotkanie");
   if (oplata) {
     const [u, inst] = await Promise.all([wczytajPortfel(), db().instalator.findUnique({ where: { id: o.instalatorId }, select: { cenaZapytaniaGrosze: true } })]);
+    if (cenaDoUstalenia(u, inst?.cenaZapytaniaGrosze)) return { ok: false, blad: CENA_DO_USTALENIA };
     if (cenaZapytania(u, inst?.cenaZapytaniaGrosze) != null && !(await stanUmowy(o.instalatorId)).zaakceptowana) {
       return { ok: false, blad: "Aby oznaczać płatne spotkania, zaakceptuj aktualną umowę z Piecomatem (menu „Umowa z Piecomatem”)." };
     }

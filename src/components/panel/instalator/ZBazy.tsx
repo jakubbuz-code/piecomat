@@ -231,7 +231,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
               <h2 className="mb-3 text-lg">Przyjęcie</h2>
               {z.terminPrzyjecia && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">Przyjmij do {dataGodzina(z.terminPrzyjecia)}. Potem zapytanie przejdzie do kolejnej firmy.</p>}
               <p className="mb-2 text-sm text-pomocniczy">Po przyjęciu zobaczysz imię, numer telefonu, e-mail i kod pocztowy klienta.</p>
-              <p className="mb-4 text-sm">{oplata ? <>Opłata za zapytanie: <strong>{oplata}</strong> · saldo portfela: <strong>{zlote(warunki!.saldoGrosze)} zł</strong></> : "Rozliczenia wyłączone – przyjęcie bez opłaty."}</p>
+              <p className="mb-4 text-sm">{oplata ? <>Przyjęcie bezpłatne. Opłata za umówione spotkanie: <strong>{oplata}</strong> · saldo portfela: <strong>{zlote(warunki!.saldoGrosze)} zł</strong></> : "Rozliczenia wyłączone – bez opłaty."}</p>
               {oplata && !warunki!.umowaZaakceptowana && <p className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">Zaakceptuj aktualną <Link className="link" href="/instalator/umowa">umowę z Piecomatem</Link>, aby przyjmować płatne zapytania.</p>}
               <PrzyjmijOdrzuc numer={z.numer} powody={POWODY_ODRZUCENIA} oplata={oplata} />
             </section>
@@ -273,7 +273,7 @@ export async function SzczegolyZBazy({ instalatorId, numer }: { instalatorId: st
                 </div>
               ) : (
                 <>
-                  <p className="mb-3 text-sm text-pomocniczy">Np. fałszywy numer. Nadzór rozpatrzy zgłoszenie; uznane zgłoszenie jest podstawą zwrotu opłaty za zapytanie.</p>
+                  <p className="mb-3 text-sm text-pomocniczy">Np. fałszywy numer. Nadzór rozpatrzy zgłoszenie; uznane zgłoszenie jest podstawą zwrotu opłaty za spotkanie.</p>
                   <ZglosNiepoprawne numer={z.numer} powody={POWODY_NIEPOPRAWNEGO} />
                 </>
               )}

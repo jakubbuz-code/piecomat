@@ -63,7 +63,7 @@ export default function DlaInstalatorow() {
         <div className="grid gap-4 md:grid-cols-3">
           <div className="karta p-5"><p className="font-naglowek text-lg font-bold">Czas reakcji</p><p className="mt-1 text-sm text-pomocniczy">Nadzór ustawia limit czasu na przyjęcie zapytania. Po jego przekroczeniu zapytanie trafia do kolejnego instalatora z regionu. Klient tego nie widzi, a Ty widzisz, że zapytanie wygasło.</p></div>
           <div className="karta p-5"><p className="font-naglowek text-lg font-bold">Centralka Piecomatu</p><p className="mt-1 text-sm text-pomocniczy">Kontakt z klientem przez numer centralki, z zapisem połączeń przy zapytaniu. Nagrywanie tylko jako opcja, z komunikatem dla rozmówców.</p></div>
-          <div className="karta p-5"><div className="flex items-center gap-2"><p className="font-naglowek text-lg font-bold">Portfel</p><Odznaka rodzaj="neutralna">wkrótce</Odznaka></div><p className="mt-1 text-sm text-pomocniczy">Przedpłata i automatyczna opłata za przyjęte zapytanie, zwrot za zapytanie uznane za niepoprawne, faktury przez KSeF. Cena zapytania ustalana indywidualnie.</p></div>
+          <div className="karta p-5"><div className="flex items-center gap-2"><p className="font-naglowek text-lg font-bold">Portfel</p><Odznaka rodzaj="neutralna">wkrótce</Odznaka></div><p className="mt-1 text-sm text-pomocniczy">Przedpłata i automatyczna opłata za umówione spotkanie (potwierdzone przez klienta) – przyjęcie zapytania jest bezpłatne. Gdy klient zaprzeczy spotkaniu albo zapytanie okaże się niepoprawne, opłata nie jest naliczana albo wraca do portfela. Faktury przez KSeF. Cena za spotkanie ustalana w umowie.</p></div>
         </div>
       </Kontener>
 

@@ -15,7 +15,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ db: () => p, bazaDostepna: () => true }));
 vi.mock("@/lib/portfel/ustawienia", async (oryg) => ({
   ...(await oryg<typeof import("@/lib/portfel/ustawienia")>()),
-  // Rozliczenia włączone bez ceny ogólnej: płacą tylko firmy testowe (cena firmy), żadna firma nie jest pomijana za saldo.
+  // Rozliczenia włączone bez ceny ogólnej: płacą firmy z ceną firmy (kwoty testowe); firma bez ceny = „cena do ustalenia w umowie” – blokada.
   scalPortfel: () => ({ wlaczony: true, cenaZapytaniaGrosze: null, blokadaUjemnegoSalda: false, progNiskiegoSaldaGrosze: null }),
 }));
 vi.mock("@/lib/zgody/umowa", () => ({ stanUmowy: async () => ({ aktualna: null, zaakceptowana: true, akceptacje: [] }) }));
@@ -129,7 +129,7 @@ const godz = (t: Date, h: number) => new Date(t.getTime() + h * 3_600_000);
 describe.skipIf(!p)("połączenia pomostowe – baza", () => {
   it("pełny przebieg za_spotkanie: SMS i 48 h, min. prób, przekazanie, kontakt i opłata dopiero przy spotkaniu", async () => {
     baza.ustawPomostoweTestowo(U);
-    const a = await firma({ kolejnosc: 1 }), b = await firma({ kolejnosc: 2, cena: 2500 });
+    const a = await firma({ kolejnosc: 1, cena: 100 }), b = await firma({ kolejnosc: 2, cena: 2500 });
     const t0 = new Date();
     const { z, zal, telefon } = await noweZapytanie(a, t0);
 
@@ -229,6 +229,36 @@ describe.skipIf(!p)("połączenia pomostowe – baza", () => {
     expect((await p!.przydzialZapytania.findFirstOrThrow({ where: { zapytanieId: z.id } })).wynik).toBe("SPOTKANIE");
   });
 
+  it("moduł pomostowy wyłączony: przyjęcie bezpłatne, opłata raz przy „Oględziny” (umówione spotkanie)", async () => {
+    baza.ustawPomostoweTestowo({ ...U, wlaczony: false });
+    const a = await firma({ kolejnosc: 91, cena: 1500 });
+    const { z } = await noweZapytanie(a, new Date());
+    expect(await zmienStatus(a, z.numer, "PRZYJETE", "a@test")).toMatchObject({ ok: true });
+    expect(await p!.wpisPortfela.count({ where: { instalatorId: a } })).toBe(0);
+    expect(await zmienStatus(a, z.numer, "KONTAKT", "a@test")).toMatchObject({ ok: true });
+    expect(await p!.wpisPortfela.count({ where: { instalatorId: a } })).toBe(0);
+    expect(await zmienStatus(a, z.numer, "OGLEDZINY", "a@test")).toMatchObject({ ok: true });
+    expect((await p!.wpisPortfela.findMany({ where: { instalatorId: a } })).map((w) => w.kwotaGrosze)).toEqual([-1500]);
+    // Powrót do „Oględzin” nie pobiera drugi raz.
+    expect(await zmienStatus(a, z.numer, "OFERTA", "a@test")).toMatchObject({ ok: true });
+    expect(await zmienStatus(a, z.numer, "OGLEDZINY", "a@test")).toMatchObject({ ok: true });
+    expect(await p!.wpisPortfela.count({ where: { instalatorId: a } })).toBe(1);
+  });
+
+  it("cena za umówione spotkanie nieustalona (null) przy włączonych rozliczeniach: przyjęcie i spotkanie zablokowane", async () => {
+    baza.ustawPomostoweTestowo({ ...U, wlaczony: false });
+    const a = await firma({ kolejnosc: 92 });
+    const { z } = await noweZapytanie(a, new Date());
+    expect(await zmienStatus(a, z.numer, "PRZYJETE", "a@test")).toEqual({ ok: false, blad: expect.stringMatching(/do ustalenia w umowie/) });
+    expect((await p!.zapytanie.findUniqueOrThrow({ where: { id: z.id } })).status).toBe("PRZYDZIELONE");
+    baza.ustawPomostoweTestowo(U);
+    const b = await firma({ kolejnosc: 93 });
+    const n = await noweZapytanie(b, new Date());
+    await rozmowa(b, n.z.numer, new Date(), 70);
+    expect(await pb.oznaczSpotkanie({ instalatorId: b, numer: n.z.numer, termin: godz(new Date(), 30), kto: "b@test", zal: n.zal })).toEqual({ ok: false, blad: expect.stringMatching(/do ustalenia w umowie/) });
+    expect(await p!.wpisPortfela.count({ where: { instalatorId: { in: [a, b] } } })).toBe(0);
+  });
+
   it("sprzeczności: 1 = ostrzeżenie (e-mail), 2 = blokada przydziałów; zdjęcie blokady", async () => {
     baza.ustawPomostoweTestowo(U);
     const a = await firma({ kolejnosc: 41 });
@@ -256,7 +286,7 @@ describe.skipIf(!p)("połączenia pomostowe – baza", () => {
 
   it("webhook połączenia przychodzącego: podpis, routing do przydzielonej firmy, idempotencja, konsultant", async () => {
     baza.ustawPomostoweTestowo(U);
-    const a = await firma({ kolejnosc: 51 });
+    const a = await firma({ kolejnosc: 51, cena: 100 });
     const { z, telefon } = await noweZapytanie(a, new Date());
     const { POST } = await import("@/app/api/centralka/przychodzace/route");
     const wyslij = (o: object, sekret = SEKRET) => {
@@ -283,7 +313,7 @@ describe.skipIf(!p)("połączenia pomostowe – baza", () => {
 
   it("„Czy instalator był?”: e-mail po terminie, odpowiedź jednorazowa, wynik zapisany", async () => {
     baza.ustawPomostoweTestowo(U);
-    const a = await firma({ kolejnosc: 61 });
+    const a = await firma({ kolejnosc: 61, cena: 100 });
     const { z, zal } = await noweZapytanie(a, new Date());
     await rozmowa(a, z.numer, new Date(), 70);
     const termin = godz(new Date(), 2);

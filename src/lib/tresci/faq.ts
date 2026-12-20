@@ -457,7 +457,7 @@ Piecomat to serwis prywatnej firmy, niezwiązany z programem Czyste Powietrze an
     id: "na-czym-zarabia-piecomat",
     grupa: "piecomat",
     pytanie: "Na czym zarabia Piecomat i czy to wpływa na ranking?",
-    odpowiedz: `Mamy dwa osobne źródła przychodu: linki partnerskie do sklepów (zawsze oznaczone „link partnerski”) oraz opłaty od instalatorów za przyjęte zapytania o montaż. Płatna widoczność nie wpływa na dobór ani ranking – pilnuje tego automatyczny test w kodzie serwisu.`,
+    odpowiedz: `Mamy dwa osobne źródła przychodu: linki partnerskie do sklepów (zawsze oznaczone „link partnerski”) oraz opłaty od instalatorów za umówione spotkania z klientem (potwierdzone przez klienta; gdy klient zaprzeczy, opłata nie jest naliczana albo wraca do instalatora). Płatna widoczność nie wpływa na dobór ani ranking – pilnuje tego automatyczny test w kodzie serwisu.`,
     zrodla: [],
     slowa: ["zarabiacie", "reklama", "ranking", "niezależność", "afiliacja", "link partnerski"],
   },

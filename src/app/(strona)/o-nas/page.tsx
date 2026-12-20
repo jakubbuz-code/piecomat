@@ -100,7 +100,7 @@ export default function ONas() {
             <p className="mt-3 text-pomocniczy">Dwa osobne źródła, których nie mieszamy:</p>
             <ul className="mt-3 space-y-2 text-sm text-pomocniczy">
               <li className="flex gap-2"><Ikona nazwa="check" className="mt-0.5 h-4 w-4 shrink-0 text-dotacja" /><span><strong className="text-granat">Linki partnerskie</strong> do sklepów – zawsze oznaczone „link partnerski”.</span></li>
-              <li className="flex gap-2"><Ikona nazwa="check" className="mt-0.5 h-4 w-4 shrink-0 text-dotacja" /><span><strong className="text-granat">Opłata od instalatora</strong> za przyjęte zapytanie o montaż – jedno zapytanie, jedna firma.</span></li>
+              <li className="flex gap-2"><Ikona nazwa="check" className="mt-0.5 h-4 w-4 shrink-0 text-dotacja" /><span><strong className="text-granat">Opłata od instalatora</strong> za umówione spotkanie z klientem – jedno zapytanie, jedna firma; gdy klient zaprzeczy spotkaniu, opłata nie jest naliczana.</span></li>
             </ul>
             <p className="mt-3 text-sm text-pomocniczy">Żadne z nich nie zmienia doboru ani rankingu.</p>
           </div>

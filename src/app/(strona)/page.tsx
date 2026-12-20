@@ -54,7 +54,7 @@ const zaufanie = [
 
 /** Krótkie FAQ na stronie głównej – pełna lista na /faq (zespół marki). */
 const faq = [
-  { p: "Czy dobór jest płatny?", o: "Nie. Dobór, porównanie, karta domu i szacunek dotacji są bezpłatne i nie wymagają konta. Instalator płaci nam za przyjęte zapytanie – Ty nie płacisz nic." },
+  { p: "Czy dobór jest płatny?", o: "Nie. Dobór, porównanie, karta domu i szacunek dotacji są bezpłatne i nie wymagają konta. Instalator płaci nam za umówione z Tobą spotkanie (potwierdzone przez Ciebie) – Ty nie płacisz nic." },
   { p: "Komu przekazujecie mój numer telefonu?", o: "Tylko jednemu instalatorowi z Twojego powiatu – i tylko wtedy, gdy sam umówisz oględziny. Jeśli instalator nie przyjmie zapytania na czas, przekazujemy je kolejnemu, nigdy kilku firmom naraz." },
   { p: "Skąd bierzecie moc dla mojego domu?", o: "Ze wskaźników zapotrzebowania na ciepło dla roku budowy i stanu ocieplenia, pomnożonych przez metraż. Dlatego pokazujemy zakres, a nie jedną liczbę. Dokładną moc potwierdza instalator." },
 ];
@@ -192,7 +192,7 @@ export default async function StronaGlowna({ searchParams }: { searchParams: Pro
                 </li>
               ))}
             </ul>
-            <p className="mt-5 text-sm text-biel/70">Instalator płaci nam za przyjęte zapytanie. Ty nie płacisz nic, a płatne wyróżnienia nie wpływają na dobór ani kolejność propozycji.</p>
+            <p className="mt-5 text-sm text-biel/70">Instalator płaci nam za umówione spotkanie z Tobą. Ty nie płacisz nic, a płatne wyróżnienia nie wpływają na dobór ani kolejność propozycji.</p>
             <a href="#przewodnik" className="przycisk mt-6 w-full sm:w-auto">Umów oględziny po 6 pytaniach</a>
           </div>
           <div>

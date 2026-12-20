@@ -95,14 +95,14 @@ export async function zapiszWpis(tx: Tx, w: NowyWpis) {
 }
 
 /**
- * Opłata za przyjęte zapytanie. cenaGrosze = null → rozliczenia wyłączone, nic nie pobieramy.
+ * Opłata za umówione spotkanie (do 19.12.2026: za przyjęte zapytanie). cenaGrosze = null → rozliczenia wyłączone, nic nie pobieramy.
  * demo = tryb pokazowy (DEMO_MODE): opłata demo może być pokryta środkami demo; rzeczywista – tylko rzeczywistymi.
  */
 export async function pobierzOplate(tx: Tx, o: { zapytanieId: string; numer: string; instalatorId: string; cenaGrosze: number | null; blokadaUjemnegoSalda: boolean; kto: string; demo: boolean }) {
   if (o.cenaGrosze == null) return null;
   return zapiszWpis(tx, {
     instalatorId: o.instalatorId, rodzaj: "OPLATA_ZAPYTANIE", kwotaGrosze: -o.cenaGrosze, kluczIdempotencji: kluczOplaty(o.zapytanieId, o.instalatorId),
-    kto: o.kto, zapytanieId: o.zapytanieId, opis: `Opłata za przyjęte zapytanie ${o.numer}`, pozwolUjemne: !o.blokadaUjemnegoSalda, demo: o.demo,
+    kto: o.kto, zapytanieId: o.zapytanieId, opis: `Opłata za umówione spotkanie – zapytanie ${o.numer}`, pozwolUjemne: !o.blokadaUjemnegoSalda, demo: o.demo,
   });
 }
 

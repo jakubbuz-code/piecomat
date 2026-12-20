@@ -334,7 +334,7 @@ describe.skipIf(!p)("połączenia pomostowe – baza", () => {
   it("potwierdzenie przez klienta: po spotkaniu NIE = spór i wstrzymana opłata; po „stracony” „umówiliśmy się” = podejrzenie obejścia; token jednorazowy i wygasa", async () => {
     baza.ustawPomostoweTestowo(U);
     const a = await firma({ kolejnosc: 71, cena: 5000 });
-    const b = await firma({ kolejnosc: 72 });
+    const b = await firma({ kolejnosc: 72, cena: 5000 });
     const { z, zal } = await noweZapytanie(a, new Date());
     await rozmowa(a, z.numer, new Date(), 60);
     wyslane.length = 0;

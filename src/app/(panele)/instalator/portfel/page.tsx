@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PortfelInstalatora({ searchParams }: { searchParams: Promise<{ doladowano?: string }> }) {
   const sesja = await wymagajRoli("instalator", "admin");
-  const naglowek = <TytulPanelu tytul="Portfel" opis="Przedpłata na opłaty za przyjęte zapytania. Uznane zgłoszenie niepoprawnego zapytania zwraca opłatę do portfela." />;
+  const naglowek = <TytulPanelu tytul="Portfel" opis="Przedpłata na opłaty za umówione spotkania (potwierdzone przez klienta). Przyjęcie zapytania jest bezpłatne. Gdy klient zaprzeczy spotkaniu albo zgłoszenie niepoprawnego zapytania zostanie uznane, opłata wraca do portfela po weryfikacji przez nadzór." />;
   if (!bazaDostepna()) return <>{naglowek}<KomunikatDemo>Portfel wymaga bazy danych (DATABASE_URL).</KomunikatDemo></>;
   const id = sesja.instalatorId;
   if (!id) return <>{naglowek}<KomunikatDemo>To konto nie jest przypisane do firmy instalatorskiej.</KomunikatDemo></>;
@@ -34,20 +34,20 @@ export default async function PortfelInstalatora({ searchParams }: { searchParam
   return (
     <>
       {naglowek}
-      {doladowano && <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{demo ? "Płatność testowa potwierdzona – środki demo dopisane do portfela." : "Płatność testowa potwierdzona – środki testowe (demo) zapisane osobno; nie pokrywają opłat za zapytania."}</p>}
+      {doladowano && <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{demo ? "Płatność testowa potwierdzona – środki demo dopisane do portfela." : "Płatność testowa potwierdzona – środki testowe (demo) zapisane osobno; nie pokrywają opłat za umówione spotkania."}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="karta p-5">
           <p className="text-sm text-pomocniczy">Saldo</p>
           <p className={`text-3xl font-bold ${s < 0n ? "text-red-700" : ""}`}>{zlote(s)}</p>
           {demo && <Odznaka rodzaj="weryfikacja">demo</Odznaka>}
-          {!demo && srodkiTestowe !== 0n && <p className="mt-1 text-sm text-pomocniczy">Środki testowe (demo): {zlote(srodkiTestowe)} – nie pokrywają opłat za zapytania.</p>}
+          {!demo && srodkiTestowe !== 0n && <p className="mt-1 text-sm text-pomocniczy">Środki testowe (demo): {zlote(srodkiTestowe)} – nie pokrywają opłat za umówione spotkania.</p>}
           <div className="mt-2 flex flex-wrap gap-1">
             {niskieSaldo(u, s) && <Odznaka rodzaj="weryfikacja">niskie saldo – doładuj portfel</Odznaka>}
-            {!stacNaZapytanie(u, inst?.cenaZapytaniaGrosze, s) && <Odznaka rodzaj="blad">brak środków – nowe płatne zapytania trafiają do innych firm</Odznaka>}
+            {!stacNaZapytanie(u, inst?.cenaZapytaniaGrosze, s) && <Odznaka rodzaj="blad">brak środków – nowe zapytania trafiają do innych firm</Odznaka>}
           </div>
         </div>
         <div className="karta p-5">
-          <p className="text-sm text-pomocniczy">Opłata za przyjęte zapytanie</p>
+          <p className="text-sm text-pomocniczy">Cena za umówione spotkanie</p>
           <p className="text-3xl font-bold">{u.wlaczony ? zlote(cena) : "rozliczenia wyłączone"}</p>
           <p className="mt-1 text-sm text-pomocniczy">{cena == null ? "Cena do ustalenia – przyjęcie zapytania nie pobiera opłaty." : "Pobierana automatycznie przy przyjęciu zapytania."}</p>
         </div>

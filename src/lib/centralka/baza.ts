@@ -11,7 +11,7 @@ import { KONCOWE, zastosujZdarzenie, type StanPolaczenia, type ZdarzenieOperator
 /**
  * Centralka (15j) – operacje na bazie. Klient bazy i operator przekazywane z zewnątrz (testy, serwer).
  * Zasady: dzwonić może tylko instalator, któremu przydzielono zapytanie, i dopiero po przyjęciu (ta sama reguła co dane
- * kontaktowe – opłata za zapytanie jest pobierana przy przyjęciu). Pierwsze odebrane połączenie z panelu = pierwszy kontakt (czas reakcji, 15a);
+ * kontaktowe – opłata za umówione spotkanie jest pobierana przy „spotkanie umówione”). Pierwsze odebrane połączenie z panelu = pierwszy kontakt (czas reakcji, 15a);
  * pierwsze odebrane połączenie przy statusie „Przyjęte” zmienia status na „Kontakt z klientem”.
  */
 

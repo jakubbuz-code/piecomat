@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cenaZapytania, doPola, domyslneFaktur, domyslnePortfela, naGrosze, niskieSaldo, poprawnyNip, scalFaktury, scalPortfel, sprawdzFaktury, sprawdzPortfel, stacNaZapytanie, zlote } from "./ustawienia";
+import { cenaDoUstalenia, cenaZapytania, doPola, domyslneFaktur, domyslnePortfela, naGrosze, niskieSaldo, poprawnyNip, scalFaktury, scalPortfel, sprawdzFaktury, sprawdzPortfel, stacNaZapytanie, zlote } from "./ustawienia";
 import { bladDoladowania } from "./ksiega";
 import { operatorPlatnosci } from "./platnosci";
 import { atrapaPlatnosciDozwolona, trybDemo } from "./tryb";
@@ -20,6 +20,14 @@ describe("ustawienia portfela – bez wymyślonych kwot", () => {
     expect(cenaZapytania(u, null)).toBeNull();
     expect(zlote(cenaZapytania(u, null))).toBe("do ustalenia");
     expect(stacNaZapytanie(u, null, 0)).toBe(true);
+  });
+
+  it("cena za umówione spotkanie do ustalenia w umowie: tylko przy włączonych rozliczeniach i braku ceny firmy i ogólnej", () => {
+    expect(cenaDoUstalenia(domyslnePortfela, null)).toBe(false);
+    const u = { ...domyslnePortfela, wlaczony: true };
+    expect(cenaDoUstalenia(u, null)).toBe(true);
+    expect(cenaDoUstalenia(u, 500)).toBe(false);
+    expect(cenaDoUstalenia({ ...u, cenaZapytaniaGrosze: 1000 }, null)).toBe(false);
   });
 
   it("wyłączony moduł ignoruje cenę; cena firmy nadpisuje cenę ogólną", () => {

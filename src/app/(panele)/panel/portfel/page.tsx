@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PortfelNadzor() {
   await wymagajRoli("nadzor", "admin");
-  const naglowek = <TytulPanelu tytul="Portfel instalatorów i faktury" opis="Przedpłaty instalatorów, opłaty za przyjęte zapytania, zwroty, korekty i faktury przez KSeF (15i)." />;
+  const naglowek = <TytulPanelu tytul="Portfel instalatorów i faktury" opis="Przedpłaty instalatorów, opłaty za umówione spotkania, zwroty, korekty i faktury przez KSeF (15i)." />;
   if (!bazaDostepna()) return <>{naglowek}<KomunikatDemo>Portfel wymaga bazy danych (DATABASE_URL).</KomunikatDemo></>;
   const [u, fu, s, firmy, wpisy] = await Promise.all([
     wczytajPortfel(), wczytajFaktury(), salda(db()),
@@ -37,7 +37,7 @@ export default async function PortfelNadzor() {
         <div className="karta overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-ramka text-pomocniczy">
-              <tr><th className="px-4 py-3">Firma</th><th className="px-4 py-3 text-right">Saldo</th><th className="px-4 py-3">Cena zapytania</th><th className="px-4 py-3">Stan</th></tr>
+              <tr><th className="px-4 py-3">Firma</th><th className="px-4 py-3 text-right">Saldo</th><th className="px-4 py-3">Cena za spotkanie</th><th className="px-4 py-3">Stan</th></tr>
             </thead>
             <tbody className="divide-y divide-ramka">
               {firmy.map((i) => {
@@ -60,12 +60,12 @@ export default async function PortfelNadzor() {
         </div>
       </Sekcja>
 
-      <Sekcja tytul="Rozliczenia zapytań" opis="Opłata za przyjęte zapytanie jest pobierana automatycznie przy przyjęciu. Pusta cena = do ustalenia: opłaty nie są pobierane.">
+      <Sekcja tytul="Rozliczenia za umówione spotkania" opis="Opłata jest pobierana automatycznie w chwili oznaczenia „spotkanie umówione” (bez modułu pomostowego: przejście w „Oględziny”); przyjęcie zapytania jest bezpłatne. Gdy klient zaprzeczy spotkaniu, nadzór zwraca opłatę. Pusta cena (ogólna i firmy) przy włączonych rozliczeniach = cena do ustalenia w umowie: przyjęcie i oznaczenie spotkania są blokowane.">
         <FormularzAkcji akcja={zapiszUstawieniaPortfela} przycisk="Zapisz ustawienia rozliczeń" className="karta space-y-4 p-5">
           <label className="flex items-center gap-3 font-semibold"><input type="checkbox" name="wlaczony" defaultChecked={u.wlaczony} className="h-5 w-5" /> Moduł portfela włączony</label>
           <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-            <div><label className="etykieta" htmlFor="cena">Cena przyjętego zapytania (zł, kwota pobierana z portfela)</label>
-              <input id="cena" name="cena" inputMode="decimal" className="pole" defaultValue={doPola(u.cenaZapytaniaGrosze)} placeholder="do ustalenia" /></div>
+            <div><label className="etykieta" htmlFor="cena">Cena za umówione spotkanie – ogólna (zł, kwota pobierana z portfela)</label>
+              <input id="cena" name="cena" inputMode="decimal" className="pole" defaultValue={doPola(u.cenaZapytaniaGrosze)} placeholder="do ustalenia w umowie" /></div>
             <div><label className="etykieta" htmlFor="prog">Próg niskiego salda (zł)</label>
               <input id="prog" name="prog" inputMode="decimal" className="pole" defaultValue={doPola(u.progNiskiegoSaldaGrosze)} placeholder="bez ostrzeżenia" /></div>
           </div>
@@ -80,7 +80,7 @@ export default async function PortfelNadzor() {
           {fu.stawkaVatProc == null && <p className="text-sm font-semibold text-amber-800">Stawka VAT: do ustalenia – faktury wyłączone.</p>}
           {braki.length > 0 && <p className="text-sm font-semibold text-amber-800">Dane sprzedawcy do uzupełnienia: {braki.join(", ")}.</p>}
           <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-            <div><label className="etykieta" htmlFor="vat">Stawka VAT (%)</label><input id="vat" name="vat" inputMode="numeric" className="pole" defaultValue={fu.stawkaVatProc ?? ""} placeholder="do ustalenia" /></div>
+            <div><label className="etykieta" htmlFor="vat">Stawka VAT (%)</label><input id="vat" name="vat" inputMode="numeric" className="pole" defaultValue={fu.stawkaVatProc ?? ""} placeholder="do ustalenia w umowie" /></div>
             <div><label className="etykieta" htmlFor="nazwa">Sprzedawca – nazwa</label><input id="nazwa" name="nazwa" className="pole" defaultValue={fu.sprzedawca.nazwa} /></div>
             <div><label className="etykieta" htmlFor="nip">Sprzedawca – NIP</label><input id="nip" name="nip" className="pole" defaultValue={fu.sprzedawca.nip} /></div>
             <div><label className="etykieta" htmlFor="adres">Sprzedawca – adres</label><input id="adres" name="adres" className="pole" defaultValue={fu.sprzedawca.adres} /></div>

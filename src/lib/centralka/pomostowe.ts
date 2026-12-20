@@ -16,7 +16,7 @@ export const TRYBY_ROZLICZENIA = ["za_spotkanie", "za_przyjecie", "za_rozmowe"] 
 export type TrybRozliczeniaLeada = (typeof TRYBY_ROZLICZENIA)[number];
 export const ETYKIETY_TRYBU: Record<TrybRozliczeniaLeada, string> = {
   za_spotkanie: "za umówione spotkanie (opłata przy „spotkanie umówione”)",
-  za_przyjecie: "za przyjęcie zapytania (dotychczasowe zasady)",
+  za_przyjecie: "za przyjęcie zapytania (stary model – niezgodny z decyzją z 19.12.2026)",
   za_rozmowe: "za rozmowę (opłata po pierwszej odebranej rozmowie trwającej co najmniej N sekund)",
 };
 
@@ -168,9 +168,12 @@ export function skutekSprzecznosci(liczba: number, u: Pick<UstawieniaPomostowe, 
 
 // ───────── Rozliczenie ─────────
 
-/** Moment pobrania opłaty za lead w trybie pomostowym. */
+/**
+ * Moment pobrania opłaty za lead. Model jednolity (decyzja Kuby 19.12.2026): opłata za umówione spotkanie – także gdy
+ * moduł pomostowy jest wyłączony (wtedy „spotkanie umówione” = przejście zapytania w status „Oględziny”).
+ */
 export function oplataPrzy(u: UstawieniaPomostowe, zdarzenie: "przyjecie" | "spotkanie" | "rozmowa", czasSekund = 0): boolean {
-  if (!u.wlaczony) return zdarzenie === "przyjecie";
+  if (!u.wlaczony) return zdarzenie === "spotkanie";
   switch (u.trybRozliczeniaLeada) {
     case "za_przyjecie": return zdarzenie === "przyjecie";
     case "za_spotkanie": return zdarzenie === "spotkanie";

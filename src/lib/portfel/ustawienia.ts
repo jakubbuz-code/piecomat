@@ -11,7 +11,10 @@ export const DO_USTALENIA = "do ustalenia";
 export interface UstawieniaPortfela {
   /** Przełącznik modułu (sekcja 15: każdy moduł ma przełącznik w panelu nadzoru). */
   wlaczony: boolean;
-  /** Kwota pobierana z portfela za przyjęte zapytanie; null = do ustalenia (rozliczenia wyłączone). */
+  /**
+   * Cena za umówione spotkanie (decyzja Kuby 19.12.2026: instalator płaci za spotkanie umówione z klientem, nie za przyjęte
+   * zapytanie). Nazwa pola historyczna – zostawiona, by nie migrować danych. null = cena do ustalenia w umowie.
+   */
   cenaZapytaniaGrosze: number | null;
   /** true = saldo nie może spaść poniżej zera (przyjęcie płatnego zapytania wymaga środków). */
   blokadaUjemnegoSalda: boolean;
@@ -54,10 +57,20 @@ export function scalFaktury(z: unknown): UstawieniaFaktur {
   return { stawkaVatProc: liczbaCalkowita(o.stawkaVatProc), sprzedawca: { nazwa: t(s.nazwa), nip: t(s.nip), adres: t(s.adres), rachunek: t(s.rachunek) } };
 }
 
-/** Cena zapytania dla firmy: cena firmy nadpisuje cenę ogólną. null = rozliczenia wyłączone. */
+/** Cena za umówione spotkanie dla firmy: cena firmy nadpisuje cenę ogólną. null = rozliczenia wyłączone albo cena do ustalenia. */
 export function cenaZapytania(u: UstawieniaPortfela, cenaFirmyGrosze: number | null | undefined): number | null {
   if (!u.wlaczony) return null;
   return cenaFirmyGrosze ?? u.cenaZapytaniaGrosze;
+}
+
+export const CENA_DO_USTALENIA = "Cena za umówione spotkanie do ustalenia w umowie – skontaktuj się z Piecomatem.";
+
+/**
+ * Rozliczenia włączone, ale ani firma, ani ustawienia ogólne nie mają ceny za umówione spotkanie (kwota nieznana –
+ * ustalana w umowie). Wtedy przyjęcie zapytania i oznaczenie spotkania są blokowane, zamiast działać za darmo.
+ */
+export function cenaDoUstalenia(u: UstawieniaPortfela, cenaFirmyGrosze: number | null | undefined): boolean {
+  return u.wlaczony && cenaZapytania(u, cenaFirmyGrosze) == null;
 }
 
 /** Czy firma może dostać kolejne płatne zapytanie (15i: brak środków → zapytanie trafia do kolejnej firmy). */
@@ -102,7 +115,7 @@ export function zlote(grosze: number | bigint | null | undefined, gdyBrak = DO_U
 export const doPola = (grosze: number | null | undefined) => (grosze == null ? "" : `${grosze < 0 ? "-" : ""}${Math.floor(Math.abs(grosze) / 100)},${String(Math.abs(grosze) % 100).padStart(2, "0")}`);
 
 export function sprawdzPortfel(u: UstawieniaPortfela): string | null {
-  if (u.cenaZapytaniaGrosze != null && (!Number.isSafeInteger(u.cenaZapytaniaGrosze) || u.cenaZapytaniaGrosze <= 0)) return "Cena zapytania musi być kwotą większą od zera albo pusta (do ustalenia).";
+  if (u.cenaZapytaniaGrosze != null && (!Number.isSafeInteger(u.cenaZapytaniaGrosze) || u.cenaZapytaniaGrosze <= 0)) return "Cena za umówione spotkanie musi być kwotą większą od zera albo pusta (do ustalenia w umowie).";
   if (u.progNiskiegoSaldaGrosze != null && (!Number.isSafeInteger(u.progNiskiegoSaldaGrosze) || u.progNiskiegoSaldaGrosze < 0)) return "Próg niskiego salda musi być kwotą nieujemną albo pusty.";
   return null;
 }
